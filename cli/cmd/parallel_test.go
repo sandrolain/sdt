@@ -15,10 +15,18 @@ import (
 
 var parallelHelperMode = flag.String("sdt-parallel-helper", "", "internal parallel command test helper")
 var parallelHelperDir = flag.String("sdt-parallel-dir", "", "internal parallel command test helper directory")
+var parallelHelperCoverage = flag.String("sdt-parallel-cover-dir", "", "internal parallel command test coverage directory")
 
 func TestParallelHelperProcess(t *testing.T) {
 	if *parallelHelperMode == "" {
 		return
+	}
+	// Each helper exits independently. Avoid competing for the parent test's
+	// coverage metadata file when several helpers exit at the same time.
+	if testing.CoverMode() != "" {
+		if err := os.Setenv("GOCOVERDIR", *parallelHelperCoverage); err != nil {
+			t.Fatal(err)
+		}
 	}
 	switch *parallelHelperMode {
 	case "success":
@@ -50,8 +58,12 @@ func TestParallelHelperProcess(t *testing.T) {
 	}
 }
 
-func parallelHelperArgv(mode string, extra ...string) []string {
+func parallelHelperArgv(t *testing.T, mode string, extra ...string) []string {
+	t.Helper()
 	argv := []string{os.Args[0], "-test.run=^TestParallelHelperProcess$", "-sdt-parallel-helper=" + mode}
+	if testing.CoverMode() != "" {
+		argv = append(argv, "-sdt-parallel-cover-dir="+t.TempDir())
+	}
 	return append(argv, extra...)
 }
 
@@ -90,8 +102,8 @@ func TestParseParallelArgs(t *testing.T) {
 
 func TestRunParallelCapturesOutputAndExitStatus(t *testing.T) {
 	results := runParallel([][]string{
-		parallelHelperArgv("success"),
-		parallelHelperArgv("fail"),
+		parallelHelperArgv(t, "success"),
+		parallelHelperArgv(t, "fail"),
 		{filepath.Join(t.TempDir(), "sdt-parallel-no-such-binary")},
 	})
 	if len(results) != 3 {
@@ -112,8 +124,8 @@ func TestRunParallelCapturesOutputAndExitStatus(t *testing.T) {
 func TestRunParallelStartsCommandsConcurrently(t *testing.T) {
 	dir := t.TempDir()
 	results := runParallel([][]string{
-		parallelHelperArgv("barrier", "-sdt-parallel-dir="+dir),
-		parallelHelperArgv("barrier", "-sdt-parallel-dir="+dir),
+		parallelHelperArgv(t, "barrier", "-sdt-parallel-dir="+dir),
+		parallelHelperArgv(t, "barrier", "-sdt-parallel-dir="+dir),
 	})
 	for i, result := range results {
 		if result.ExitCode != 0 || result.Stdout != "started together" {
@@ -130,7 +142,7 @@ func TestParallelCommandStructuredFormatsAndPartialExit(t *testing.T) {
 			exit = func(code int) { exited = code }
 			t.Cleanup(func() { exit = previousExit })
 
-			good, bad := parallelHelperArgv("success"), parallelHelperArgv("fail")
+			good, bad := parallelHelperArgv(t, "success"), parallelHelperArgv(t, "fail")
 			out, _, err := runRoot(t, "parallel", "--format", format, "--cmd", mustJSON(t, good), "--cmd", mustJSON(t, bad), "--quiet")
 			if err != nil {
 				t.Fatalf("run parallel: %v", err)

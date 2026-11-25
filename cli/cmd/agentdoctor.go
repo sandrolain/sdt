@@ -373,6 +373,7 @@ path is unchanged).
 
 Examples:
   sdt agent gate
+  sdt agent gate --base <plan-start-commit>
   sdt agent gate --record --plan 20261005-example.md
   sdt agent gate --format json`,
 	Args: cobra.NoArgs,
@@ -396,6 +397,7 @@ Examples:
 		}
 		report, err := newGateReport(root, cfg.Gate)
 		exitWithError(cmd, err)
+		report.ComparisonRef = strings.TrimSpace(getStringFlag(cmd, "base", false))
 		ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		failed := report.execute(ctx, root, cmd.ErrOrStderr())
@@ -581,6 +583,7 @@ func init() {
 	agentCmd.AddCommand(agentDoctorCmd, agentGateCmd)
 
 	agentGateCmd.Flags().Bool("record", false, "Append the run to the task file's `## Review` block (requires --plan; without it the gate writes nothing)")
+	agentGateCmd.Flags().String("base", "", "Comparison ref for delivery runners that support SDT_GATE_BASE")
 	agentGateCmd.Flags().String("plan", "", "Plan reference whose task file receives the record (required by --record)")
 	agentGateCmd.Flags().String("phase", "", "Plan phase whose task file receives the record (default: the plan's whole-plan file)")
 }

@@ -17,6 +17,20 @@ import (
 	"github.com/goccy/go-yaml"
 )
 
+func TestGatePassesComparisonRefToStep(t *testing.T) {
+	runInTempDir(t)
+	writeGateConfig(t, GateStep{Name: "check-base", Run: "test \"$SDT_GATE_BASE\" = 'plan/start'"})
+	t.Setenv("SDT_GATE_BASE", "inherited")
+	out := execute(t, agentGateCmd, nil, "--base", "plan/start", "--format", "json")
+	var report gateReport
+	if err := json.Unmarshal(out, &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.ComparisonRef != "plan/start" || report.Status != gateStatusPassed {
+		t.Fatalf("unexpected gate report: %s", out)
+	}
+}
+
 type gateClosedWriter struct{}
 
 func (gateClosedWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }

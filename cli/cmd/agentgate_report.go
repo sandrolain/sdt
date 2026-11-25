@@ -26,6 +26,7 @@ type gateReport struct {
 	SchemaVersion  int              `json:"schema_version" yaml:"schema_version"`
 	Revision       string           `json:"revision" yaml:"revision"`
 	RevisionReason string           `json:"revision_reason,omitempty" yaml:"revision_reason,omitempty"`
+	ComparisonRef  string           `json:"comparison_ref,omitempty" yaml:"comparison_ref,omitempty"`
 	Dirty          bool             `json:"dirty" yaml:"dirty"`
 	ConfigSHA256   string           `json:"config_sha256" yaml:"config_sha256"`
 	Started        time.Time        `json:"started" yaml:"started"`
@@ -91,6 +92,9 @@ func (r *gateReport) execute(ctx context.Context, root string, stderr io.Writer)
 			//#nosec G204 -- the project owner declares this shell command in .sdt.yaml
 			command := exec.CommandContext(ctx, "/bin/sh", "-c", step.Run)
 			command.Dir = root
+			if r.ComparisonRef != "" {
+				command.Env = append(command.Environ(), "SDT_GATE_BASE="+r.ComparisonRef)
+			}
 			// Descendants holding the pipe open must not prevent an interrupted
 			// gate from writing the unknown outcomes of the remaining checks.
 			command.WaitDelay = time.Second

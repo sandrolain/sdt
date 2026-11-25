@@ -81,7 +81,7 @@ func runAt(args []string, stdout, stderr io.Writer, workingDir string) error {
 	flags.SetOutput(stderr)
 	full := flags.Bool("full", false, "run the complete required local check set")
 	preview := flags.Bool("preview", false, "show the selected checks without running them")
-	baseRef := flags.String("base", "", "comparison ref; defaults to the current branch upstream")
+	baseRef := flags.String("base", os.Getenv("SDT_GATE_BASE"), "comparison ref; defaults to SDT_GATE_BASE or the current branch upstream")
 	group := flags.String("group", "", "run one full CI group: test, build, lint, web, vuln, or security")
 	format := flags.String("format", "json", "report format: json or text")
 	var addedPackages stringList
@@ -192,7 +192,7 @@ func inventoryChanges(root, requestedBase string) ([]Change, string, string) {
 		}
 		baseRef = strings.TrimSpace(upstream)
 	}
-	base, err := gitOutput(root, "merge-base", baseRef, "HEAD")
+	base, err := gitMergeBase(root, baseRef)
 	if err != nil {
 		return nil, "", "could not find a merge base for " + baseRef
 	}
@@ -221,6 +221,16 @@ func inventoryChanges(root, requestedBase string) ([]Change, string, string) {
 		return changes[i].Old < changes[j].Old
 	})
 	return changes, base, ""
+}
+
+func gitMergeBase(root, ref string) (string, error) {
+	// The executable and subcommand are fixed. Git receives the ref as a
+	// single revision argument after the option terminator.
+	//#nosec G204 G702 -- the caller supplies a Git revision, never a shell command.
+	cmd := exec.Command("git", "merge-base", "--", ref, "HEAD")
+	cmd.Dir = root
+	out, err := cmd.Output()
+	return string(out), err
 }
 
 func parseNameStatus(data []byte) ([]Change, error) {

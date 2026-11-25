@@ -48,7 +48,14 @@ func TestRunAtPreviewsTargetedGoSelectionWithoutReportingPass(t *testing.T) {
 	writeFixture(t, root, "pkg/value.go", "package pkg\n\nfunc Value() int { return 1 }\n")
 	gitFixture(t, root, "add", ".")
 	gitFixture(t, root, "commit", "-m", "base")
+	writeFixture(t, root, "internal/templates/toolbox.go", "package templates\n")
+	gitFixture(t, root, "add", ".")
+	gitFixture(t, root, "commit", "-m", "earlier template change")
+	t.Setenv("SDT_GATE_BASE", strings.TrimSpace(gitFixture(t, root, "rev-parse", "HEAD")))
 	writeFixture(t, root, "pkg/value.go", "package pkg\n\nfunc Value() int { return 2 }\n")
+	gitFixture(t, root, "add", ".")
+	gitFixture(t, root, "commit", "-m", "plan change")
+	writeFixture(t, root, "pkg/local.go", "package pkg\n")
 
 	previous, err := os.Getwd()
 	if err != nil {
@@ -56,7 +63,7 @@ func TestRunAtPreviewsTargetedGoSelectionWithoutReportingPass(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chdir(previous) })
 	var stdout, stderr bytes.Buffer
-	if err := runAt([]string{"--preview", "--base", "HEAD", "--format", "json"}, &stdout, &stderr, root); err != nil {
+	if err := runAt([]string{"--preview", "--format", "json"}, &stdout, &stderr, root); err != nil {
 		t.Fatalf("run preview: %v; stderr=%s", err, stderr.String())
 	}
 	var report gateReport
@@ -68,6 +75,11 @@ func TestRunAtPreviewsTargetedGoSelectionWithoutReportingPass(t *testing.T) {
 	}
 	if report.Plan.Mode != "targeted" || report.Plan.Base == "" {
 		t.Fatalf("selection = %+v", report.Plan)
+	}
+	assertChange(t, report.Plan.ChangedFiles, "M", "pkg/value.go", "")
+	assertChange(t, report.Plan.ChangedFiles, "?", "pkg/local.go", "")
+	if _, ok := findCheck(report.Plan.SelectedChecks, "web"); ok {
+		t.Fatalf("web selected for Go-only delivery: %+v", report.Plan)
 	}
 	testCheck, ok := findCheck(report.Plan.SelectedChecks, "test")
 	if !ok || !strings.Contains(strings.Join(testCheck.Packages, ","), "./pkg") {
