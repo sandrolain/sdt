@@ -131,7 +131,7 @@ test(hash): add tests for SHA-256 function
 
 - Update inline documentation (comments) for new code
 - Update README.md if adding new features
-- Run `task docs` to regenerate CLI documentation
+- Run `sdt context docs` to regenerate the agent command reference
 
 ## Pull Request Process
 
@@ -228,7 +228,7 @@ When adding a new command to the CLI:
 1. Create the command file in `cli/cmd/`
 2. Implement the command logic
 3. Add tests in `cli/cmd/*_test.go`
-4. Run `task docs` to update documentation
+4. Run `sdt context docs` to update the agent command reference
 5. Update README.md with the new command in the appropriate category
 
 ## Questions or Need Help?

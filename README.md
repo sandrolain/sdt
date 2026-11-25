@@ -136,7 +136,7 @@ task build-viewer                     # web SPA + embed + sdtviewer -> bin/sdtvi
 
 ## Documentation
 
-- `docs/` — per-command reference (regenerate with `sdt docs`)
+- `docs/` — [project guides](docs/getting-started.md), assets and public schemas
 - `context/instructions/cli.md` — curated CLI usage and examples for agents
 - `context/wiki/` — curated project knowledge distilled from source material
 - `AGENTS.md` — conventions for agents working on this repository

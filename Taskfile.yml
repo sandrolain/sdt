@@ -309,13 +309,6 @@ tasks:
       - go get -u ./...
       - task: tidy
 
-  # Documentation tasks
-  update-docs:
-    desc: Generate CLI documentation
-    cmds:
-      - go run ./cli docs
-      - echo "Documentation updated in ./docs/"
-
   # Clean tasks
   clean:
     desc: Clean build artifacts

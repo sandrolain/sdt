@@ -96,7 +96,6 @@ func init() {
 		verifyCmd:   {id: categoryDevelopmentMaintenance},
 		vmanCmd:     {id: categoryDevelopmentMaintenance},
 
-		docCmd:      {id: categorySDTDiagnostics},
 		gainCmd:     {id: categorySDTDiagnostics},
 		manifestCmd: {id: categorySDTDiagnostics},
 		schemaCmd:   {id: categorySDTDiagnostics},
