@@ -35,6 +35,7 @@ trivi-results.json
 /TODO.md
 .openchamber/
 .agents/
+.codex/
 skills-lock.json
 /scripts/verifydelivery/coverage.out
 /scripts/verifydelivery/context/

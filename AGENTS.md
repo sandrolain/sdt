@@ -96,6 +96,8 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
     is for bytes SDT produced.
     Learn a flag from `sdt schema`, never from `--help`.
     *Don't:* leave the corpus to a host tool, or hand-edit its state.
+12. **Agent permissions are host-enforced.** Treat prompt-only scopes as advisory;
+    verify actual sandbox/tool limits before delegation (`delegation.md`).
 
 ### Document ownership
 
@@ -384,6 +386,8 @@ cd web && bun run lint && bun run fmt:check    # oxlint + oxfmt
 ```
 
 ### Conventions
+
+- **Codex tester runs use a disposable Git worktree.** Inspect and discard all tester changes without applying them to the main checkout; the worktree isolates changes but does not prevent edits inside it.
 
 - **Language**: all code, comments, and documentation in English.
 - **The instrument surfaces.** `--progress` narrates on stderr only and every
