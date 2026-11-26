@@ -89,6 +89,54 @@ func Dirs(dir string) []string {
 	return names
 }
 
+// Differences reports template paths whose source bytes differ from the embedded set.
+func Differences(source fs.FS) ([]string, error) {
+	embedded, err := templateFiles(templatesFS)
+	if err != nil {
+		return nil, err
+	}
+	sourced, err := templateFiles(source)
+	if err != nil {
+		return nil, err
+	}
+	paths := map[string]struct{}{}
+	for name := range embedded {
+		paths[name] = struct{}{}
+	}
+	for name := range sourced {
+		paths[name] = struct{}{}
+	}
+	var differences []string
+	for name := range paths {
+		a, aok := embedded[name]
+		b, bok := sourced[name]
+		if !aok || !bok || !bytes.Equal(a, b) {
+			differences = append(differences, name)
+		}
+	}
+	sort.Strings(differences)
+	return differences, nil
+}
+
+func templateFiles(source fs.FS) (map[string][]byte, error) {
+	files := map[string][]byte{}
+	err := fs.WalkDir(source, ".", func(name string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() || !strings.HasSuffix(name, ".tmpl") {
+			return nil
+		}
+		content, err := fs.ReadFile(source, name)
+		if err != nil {
+			return err
+		}
+		files[name] = content
+		return nil
+	})
+	return files, err
+}
+
 // Render parses the embedded template at name (a path under templates/) and
 // executes it with data. funcs adds template functions and may be nil for
 // templates that need none.

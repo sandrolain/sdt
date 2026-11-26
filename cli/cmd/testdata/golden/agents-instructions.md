@@ -92,9 +92,6 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
     is for bytes SDT produced.
     Learn a flag from `sdt schema`, never from `--help`.
     *Don't:* leave the corpus to a host tool, or hand-edit its state.
-12. **Agent permissions are host-enforced.** Treat prompt-only scopes as advisory;
-    verify actual sandbox/tool limits before delegation (`delegation.md`).
-
 ### Document ownership
 
 - **`AGENTS.md`** — the hard rules and this block; the write-once `project` block

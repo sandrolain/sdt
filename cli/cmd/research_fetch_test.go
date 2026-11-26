@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,7 +11,7 @@ import (
 )
 
 // pageServer serves simple HTML pages for the fetch tests.
-func pageServer(t *testing.T) *httptest.Server {
+func pageServer(t *testing.T) *localTestServer {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/a", func(w http.ResponseWriter, r *http.Request) {
@@ -26,7 +25,7 @@ func pageServer(t *testing.T) *httptest.Server {
 	mux.HandleFunc("/missing", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 	})
-	ts := httptest.NewServer(mux)
+	ts := newTestServer(t, mux)
 	t.Cleanup(ts.Close)
 	return ts
 }

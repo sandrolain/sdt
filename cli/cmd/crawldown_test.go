@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +13,26 @@ import (
 
 	"github.com/spf13/pflag"
 )
+
+type localTestServer struct {
+	URL    string
+	server *http.Server
+	ln     net.Listener
+}
+
+func newTestServer(t *testing.T, handler http.Handler) *localTestServer {
+	t.Helper()
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Skipf("loopback listener unavailable: %v", err)
+	}
+	server := &http.Server{Handler: handler}
+	go func() { _ = server.Serve(ln) }()
+	return &localTestServer{URL: "http://" + ln.Addr().String(), server: server, ln: ln}
+}
+
+func (s *localTestServer) Close()               { _ = s.server.Close() }
+func (s *localTestServer) Client() *http.Client { return &http.Client{} }
 
 // resetCrawldownFlags resets the persistent flags of crawldownCmd to prevent
 // cross-test contamination — cobra/pflag does not reset Changed state between Execute calls.
@@ -23,11 +43,13 @@ func resetCrawldownFlags() {
 }
 
 func TestCrawldownCommand_SinglePage(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		fmt.Fprint(w, `<html><head><title>My Page</title></head><body><main><h1>Hello</h1><p>World content</p></main></body></html>`)
-	}))
+	})
+	srv := newTestServer(t, handler)
 	defer srv.Close()
+	url := srv.URL
 
 	buf := new(bytes.Buffer)
 	rootCmd.SetOut(buf)
@@ -37,7 +59,7 @@ func TestCrawldownCommand_SinglePage(t *testing.T) {
 		rootCmd.SetErr(nil)
 	}()
 
-	rootCmd.SetArgs([]string{"crawldown", srv.URL})
+	rootCmd.SetArgs([]string{"crawldown", url})
 	err := rootCmd.Execute()
 	if err != nil {
 		t.Fatalf("crawldown command failed: %v", err)
@@ -54,7 +76,7 @@ func TestCrawldownCommand_SinglePage(t *testing.T) {
 }
 
 func TestCrawldownCommand_CrawlMode(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		fmt.Fprint(w, `<html><head><title>Site Home</title></head><body><main><p>Welcome</p></main></body></html>`)
 	}))
@@ -102,7 +124,7 @@ func TestCrawldownCommand_CrawlMode(t *testing.T) {
 }
 
 func TestCrawldownCommand_DownloadDocs(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/doc/sample.pdf" {
 			w.Header().Set("Content-Type", "application/pdf")
 			_, _ = w.Write([]byte("%PDF-1.4\n%EOF"))
@@ -162,7 +184,7 @@ func TestCrawldownCommand_DownloadDocs(t *testing.T) {
 }
 
 func TestCrawldownCommand_DownloadDocsFromRootWithDepth(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/document.pdf/view" {
 			w.Header().Set("Content-Type", "application/pdf")
 			_, _ = w.Write([]byte("%PDF-1.4\n%EOF"))
@@ -223,7 +245,7 @@ func TestCrawldownCommand_DownloadDocsFromRootWithDepth(t *testing.T) {
 func TestCrawldownCommand_OutputFile(t *testing.T) {
 	resetCrawldownFlags()
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		fmt.Fprint(w, `<html><head><title>File Page</title></head><body><main><h1>File Output</h1><p>Written to file</p></main></body></html>`)
 	}))
@@ -252,7 +274,7 @@ func TestCrawldownCommand_OutputFile(t *testing.T) {
 }
 
 func TestCrawldownCommand_AllowedPath(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		if r.URL.Path == "/" || r.URL.Path == "" {
 			fmt.Fprint(w, `<html><head><title>Home</title></head><body><main>
@@ -331,7 +353,7 @@ func TestCrawldownCommand_AllowedPath(t *testing.T) {
 }
 
 func TestCrawldownCommand_AllowedPathRegex(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		if r.URL.Path == "/" || r.URL.Path == "" {
 			fmt.Fprint(w, `<html><head><title>Home</title></head><body><main>
@@ -446,7 +468,7 @@ func TestResolveCrawldownMode(t *testing.T) {
 	}
 }
 
-func newCrawldownTestServer(t *testing.T) *httptest.Server {
+func newCrawldownTestServer(t *testing.T) *localTestServer {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/a", func(w http.ResponseWriter, _ *http.Request) {
@@ -457,7 +479,7 @@ func newCrawldownTestServer(t *testing.T) *httptest.Server {
 		w.Header().Set("Content-Type", "text/html")
 		fmt.Fprint(w, `<html><head><title>Page B</title></head><body><main><p>beta content</p></main></body></html>`)
 	})
-	srv := httptest.NewServer(mux)
+	srv := newTestServer(t, mux)
 	t.Cleanup(srv.Close)
 	return srv
 }
@@ -566,7 +588,7 @@ func TestCrawldownCommand_NoFrontmatterAndNoTitle(t *testing.T) {
 	resetCmdFlags(rootCmd)
 	t.Cleanup(func() { resetCmdFlags(rootCmd) })
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		fmt.Fprint(w, `<html><head><title>My Page</title></head><body><main><h1>Hello</h1><p>World content</p></main></body></html>`)
 	}))
@@ -799,7 +821,7 @@ func TestCrawldownCommand_CaptureDownloadDocs(t *testing.T) {
 		w.Header().Set("Content-Type", "application/pdf")
 		_, _ = w.Write([]byte("%PDF-1.4\n%EOF"))
 	})
-	srv := httptest.NewServer(mux)
+	srv := newTestServer(t, mux)
 	defer srv.Close()
 
 	dir := t.TempDir()
@@ -897,7 +919,7 @@ func TestCrawldownCommand_Help(t *testing.T) {
 }
 
 func TestCrawldownCommand_StreamsAndQuiet(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		fmt.Fprint(w, `<html><head><title>Streams</title></head><body><main><h1>Hello</h1><p>World</p></main></body></html>`)
 	}))
@@ -962,7 +984,7 @@ func TestCrawldownCommand_StreamsAndQuiet(t *testing.T) {
 }
 
 func TestCrawldownCommand_CrawlReceiptKinds(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/doc/sample.pdf" {
 			w.Header().Set("Content-Type", "application/pdf")
 			w.Header().Set("Content-Disposition", `attachment; filename="report.pdf"`)
@@ -1014,7 +1036,7 @@ func TestCrawldownCommand_CrawlReceiptKinds(t *testing.T) {
 }
 
 func TestCrawldownCommand_RefusesOversizeDocument(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/doc/sample.pdf" {
 			w.Header().Set("Content-Type", "application/pdf")
 			_, _ = w.Write([]byte(strings.Repeat("%PDF-1.4\n", 10)))

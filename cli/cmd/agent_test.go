@@ -82,6 +82,33 @@ func TestAgentMergeBlock(t *testing.T) {
 	}
 }
 
+func TestWarnTemplateDriftOnlyInSDTCheckout(t *testing.T) {
+	root := runInTempDir(t)
+	if err := os.WriteFile(filepath.Join(root, ".sdt.yaml"), []byte("project: p\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module github.com/sandrolain/sdt\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(root, "internal/templates/added.tmpl"), "new template")
+	cmd := &cobra.Command{}
+	var stderr bytes.Buffer
+	cmd.SetErr(&stderr)
+	warnTemplateDrift(cmd, "AGENTS.md")
+	if !strings.Contains(stderr.String(), "embedded templates differ") || !strings.Contains(stderr.String(), "task build") {
+		t.Fatalf("expected actionable drift warning, got %q", stderr.String())
+	}
+
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/adopter\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stderr.Reset()
+	warnTemplateDrift(cmd, "AGENTS.md")
+	if stderr.Len() != 0 {
+		t.Fatalf("adopting project received an SDT development warning: %q", stderr.String())
+	}
+}
+
 func TestAgentReplaceSectionDriftParity(t *testing.T) {
 	name := "instructions/analysis"
 	body := "body line one\n\nbody line two"

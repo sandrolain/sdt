@@ -3,6 +3,7 @@
 package cmd
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/sandrolain/sdt/internal/delegation"
@@ -39,6 +40,9 @@ func TestRecordBrokerObservationPersistsRevisionCursorAndDeduplicates(t *testing
 		t.Fatal(err)
 	}
 	if err := recordBrokerObservation(store, identity); err != nil {
+		if strings.Contains(err.Error(), "worker process inspection is unavailable") {
+			t.Skipf("process enumeration is unavailable in this environment: %v", err)
+		}
 		t.Fatal(err)
 	}
 	third, err := store.ReadBrokerState()
@@ -73,6 +77,9 @@ func TestBrokerReconcilesLostWorkerWithoutWaitClient(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := recordBrokerObservation(store, identity); err != nil {
+		if strings.Contains(err.Error(), "worker process inspection is unavailable") {
+			t.Skipf("process enumeration is unavailable in this environment: %v", err)
+		}
 		t.Fatal(err)
 	}
 	task, err := store.Read("lost-worker")

@@ -224,6 +224,7 @@ Examples:
 		}
 
 		cfg := &ProjectConfig{Project: project, Group: group}
+		warnTemplateDrift(cmd, target)
 		previousConfig := ""
 		if data, err := os.ReadFile(sdtConfigFile); err == nil { //#nosec G304 -- the project config path
 			previousConfig = string(data)
@@ -301,6 +302,45 @@ Examples:
 		results = append(results, genResults...)
 		outputFileResults(cmd, results)
 	},
+}
+
+func warnTemplateDrift(cmd *cobra.Command, target string) {
+	_, root, err := findProjectConfigAt()
+	if err != nil || root == "" {
+		return
+	}
+	moduleFile, err := os.ReadFile(filepath.Join(root, "go.mod")) //#nosec G304 -- root is discovered from the project's .sdt.yaml
+	if err != nil {
+		return
+	}
+	module := ""
+	for _, line := range strings.Split(string(moduleFile), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 2 && fields[0] == "module" {
+			module = fields[1]
+			break
+		}
+	}
+	if module != "github.com/sandrolain/sdt" {
+		return
+	}
+	differences, err := templates.Differences(os.DirFS(filepath.Join(root, "internal", "templates")))
+	if err != nil {
+		cmd.PrintErrf("warning: could not compare embedded templates with source at %s: %v\n", root, err)
+		return
+	}
+	if len(differences) == 0 {
+		return
+	}
+	limit := len(differences)
+	if limit > 5 {
+		limit = 5
+	}
+	cmd.PrintErrf("warning: embedded templates differ from the SDT source checkout (%s): %s", root, strings.Join(differences[:limit], ", "))
+	if len(differences) > limit {
+		cmd.PrintErrf(" and %d more", len(differences)-limit)
+	}
+	cmd.PrintErrf("; rebuild with `task build` and retry `sdt agent init --target %s`.\n", target)
 }
 
 // agentRefreshGenerated re-renders every generated surface from the embedded

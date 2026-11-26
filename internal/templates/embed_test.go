@@ -1,10 +1,49 @@
 package templates
 
 import (
+	"os"
 	"sort"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
+
+func TestDifferencesReportsContentAndPathChangesInOrder(t *testing.T) {
+	got, err := Differences(fstest.MapFS{
+		"instructions/analysis.md.tmpl": &fstest.MapFile{Data: []byte("changed")},
+		"new/added.tmpl":                &fstest.MapFile{Data: []byte("added")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sort.StringsAreSorted(got) {
+		t.Fatalf("differences are not sorted: %v", got)
+	}
+	for _, want := range []string{"instructions/analysis.md.tmpl", "new/added.tmpl"} {
+		if !contains(got, want) {
+			t.Errorf("differences %v do not contain %q", got, want)
+		}
+	}
+}
+
+func TestDifferencesMatchesCheckedOutTemplates(t *testing.T) {
+	got, err := Differences(os.DirFS("."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("source templates differ from embedded templates: %v", got)
+	}
+}
+
+func contains(values []string, target string) bool {
+	for _, value := range values {
+		if value == target {
+			return true
+		}
+	}
+	return false
+}
 
 // TestListInstructions checks List returns the sorted .md.tmpl members of a
 // template directory, filtering everything else.
