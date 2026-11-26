@@ -73,6 +73,45 @@ describe("AgentThread", () => {
     ).toBe("https://example.com");
   });
 
+  it("keeps the conversation rendered after assistant chunks reuse a user message id", () => {
+    render(
+      <AgentThread
+        onSend={async () => undefined}
+        onCancel={() => undefined}
+        onAnswer={() => undefined}
+        onElicitation={() => undefined}
+        thread={{
+          sessionId: "sess-1",
+          messages: [
+            { id: "prompt-1", role: "user", parts: [{ kind: PART_TEXT, text: "run fixture" }] },
+            // This is the folded result after the bridge rejects the fixture's conflicting
+            // assistant text and thought chunks for the same message id.
+            {
+              id: "fixture-collision",
+              role: "user",
+              parts: [{ kind: PART_TEXT, text: "User echo." }],
+            },
+            {
+              id: "answer-1",
+              role: "assistant",
+              parts: [{ kind: PART_TEXT, text: "Fixture answer." }],
+            },
+          ],
+        }}
+      />,
+    );
+
+    const userMessages = document.querySelectorAll(".agent-panel__message--user");
+    expect(userMessages).toHaveLength(2);
+    expect(screen.getByText("run fixture").closest(".agent-panel__message--user")).toBeTruthy();
+    expect(screen.getByText("User echo.").closest(".agent-panel__message--user")).toBeTruthy();
+    expect(
+      screen.getByText("Fixture answer.").closest(".agent-panel__message--assistant"),
+    ).toBeTruthy();
+    expect(screen.queryByText("Assistant text.")).toBeNull();
+    expect(screen.queryByText("Assistant thought.")).toBeNull();
+  });
+
   it("keeps the newlines of what was typed or written", () => {
     show([{ kind: PART_TEXT, text: "prima riga\nseconda riga" }]);
 
