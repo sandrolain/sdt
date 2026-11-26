@@ -12,10 +12,65 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coder/acp-go-sdk"
 	"github.com/sandrolain/sdt/internal/acpbridge"
 	"github.com/sandrolain/sdt/internal/acpbridge/acptest"
+	"github.com/sandrolain/sdt/internal/acpfixture"
 )
+
+// TestDelegationACPFixtureProcessHelper is selected by RunACPAttempt as the declared
+// agent executable, exercising the stdio process transport used outside socket tests.
+func TestDelegationACPFixtureProcessHelper(t *testing.T) {
+	script := acpfixture.Script(os.Getenv("SDT_DELEGATION_ACP_FIXTURE_SCRIPT"))
+	if script == "" {
+		t.Skip("fixture helper only runs in the spawned agent process")
+	}
+	if err := acpfixture.Serve(os.Stdin, os.Stdout, script); err != nil {
+		t.Fatalf("serve fixture: %v", err)
+	}
+}
+
+func TestRunACPAttemptUsesSharedStdioScenarios(t *testing.T) {
+	for _, script := range []acpfixture.Script{acpfixture.ScriptModels, acpfixture.ScriptRejectModel, acpfixture.ScriptPermission} {
+		t.Run(string(script), func(t *testing.T) {
+			t.Setenv("SDT_DELEGATION_ACP_FIXTURE_SCRIPT", string(script))
+			store, workspace := runningTask(t)
+			if err := os.MkdirAll(workspace, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			options := ACPWorkerOptions{
+				Store: store, TaskID: "task-1", AttemptID: "attempt-1", Agent: "reviewer", Model: "fixture/alternate",
+				Command:   []string{os.Args[0], "-test.run=^TestDelegationACPFixtureProcessHelper$"},
+				Workspace: workspace, Brief: "Review this",
+			}
+			if script == acpfixture.ScriptPermission {
+				options.Model = ""
+				options.Policy = func(_ context.Context, capability, operation, scope string) (PermissionRule, error) {
+					return PermissionRule{Capability: capability, Operation: operation, Scope: scope, Decision: "allow", Version: "fixture-v1", Mandate: "fixture-test", ExpiresAt: time.Now().Add(time.Hour)}, nil
+				}
+			}
+			err := RunACPAttempt(context.Background(), options)
+			task, readErr := store.Read("task-1")
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			if script == acpfixture.ScriptModels || script == acpfixture.ScriptPermission {
+				if err != nil || task.Status != TaskResultReady {
+					t.Fatalf("fixture attempt status=%s error=%v", task.Status, err)
+				}
+				if len(task.Artifacts) != 1 {
+					t.Fatalf("artifacts = %+v, want a result", task.Artifacts)
+				}
+				if script == acpfixture.ScriptPermission && (len(task.Permissions) != 1 || task.Permissions[0].Disposition != "resolved" || task.Permissions[0].OptionID != "allow_once") {
+					t.Fatalf("permission fixture did not resolve its offered allow choice: %+v", task.Permissions)
+				}
+				return
+			}
+			if err == nil || task.Status != TaskFailed {
+				t.Fatalf("rejected model attempt status=%s error=%v", task.Status, err)
+			}
+		})
+	}
+}
 
 func runningTask(t *testing.T) (*Store, string) {
 	t.Helper()
@@ -71,12 +126,7 @@ func TestModelRejectionFailsACPAttempt(t *testing.T) {
 	if err := os.MkdirAll(workspace, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	peer := acptest.NewAgent(t, func(agent *acptest.Agent, method string, params json.RawMessage) any {
-		if method == "session/set_config_option" {
-			return acptest.RPCError{Code: -32602, Message: "model rejected"}
-		}
-		return acptest.AgentVersion(acp.ProtocolVersionNumber, "sess-1")(agent, method, params)
-	})
+	peer := acptest.NewAgent(t, acptest.Scripted(acpfixture.ScriptRejectModel))
 	err := RunACPAttempt(context.Background(), ACPWorkerOptions{
 		Store: store, TaskID: "task-1", AttemptID: "attempt-1", Agent: "reviewer", Model: "rejected-model",
 		Command: []string{"unused-test-command"}, Workspace: workspace, Brief: "Review this",
@@ -93,6 +143,35 @@ func TestModelRejectionFailsACPAttempt(t *testing.T) {
 	}
 	if task.Status != TaskFailed || len(task.Artifacts) != 0 {
 		t.Fatalf("rejected model left a result or wrong task state: %+v", task)
+	}
+}
+
+func TestACPAttemptRecordsAgentDisconnectWithoutResult(t *testing.T) {
+	store, workspace := runningTask(t)
+	peerScript := acptest.Scripted(acpfixture.ScriptAnswer)
+	peer := acptest.NewAgent(t, func(agent *acptest.Agent, method string, params json.RawMessage) any {
+		if method == "session/prompt" {
+			agent.Disconnect()
+			return nil
+		}
+		return peerScript(agent, method, params)
+	})
+	err := RunACPAttempt(context.Background(), ACPWorkerOptions{
+		Store: store, TaskID: "task-1", AttemptID: "attempt-1", Agent: "reviewer",
+		Command: []string{"unused-test-command"}, Workspace: workspace, Brief: "Review this",
+		bridgeStart: func(ctx context.Context, bridge *acpbridge.Bridge, _ []string, _ string) (string, error) {
+			return bridge.Activate(ctx, peer.Path())
+		},
+	})
+	if err == nil {
+		t.Fatal("disconnected ACP transport produced a successful attempt")
+	}
+	task, readErr := store.Read("task-1")
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if task.Status != TaskInterventionRequired || len(task.Artifacts) != 0 {
+		t.Fatalf("disconnect left status=%s artifacts=%d", task.Status, len(task.Artifacts))
 	}
 }
 

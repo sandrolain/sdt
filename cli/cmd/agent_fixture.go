@@ -22,19 +22,23 @@ var agentFixtureCmd = &cobra.Command{
 
 An ACP client spawns it like any agent — ` + "`agent.command: [\"sdt\", \"agent\", \"fixture\"]`" + ` in
 .sdt.yaml — and gets the script instead of a provider: ` + "`answer`" + ` streams a long markdown
-reply (code fence, table, callout, mermaid), ` + "`fail`" + ` refuses the turn the way a provider out
-of quota does, ` + "`ask`" + ` sends an elicitation so a question card can be driven.
+reply, ` + "`fail`" + ` returns a labeled simulated provider-limit error, ` + "`ask`" + ` sends an
+elicitation, ` + "`thought`" + ` streams thought and text, ` + "`empty`" + ` completes without assistant
+chunks, ` + "`permission`" + ` offers choices, and ` + "`models`" + ` / ` + "`reject-model`" + ` accept or refuse
+a model choice. ` + "`role-collision`" + ` sends assistant thought and text chunks with a user echo's id.
 
 No network, no key, no socket. It exists so a scripted conversation runs offline.`,
 	Args: cobra.NoArgs,
 	Run: func(cmd *cobra.Command, _ []string) {
 		script := acpfixture.Script(getStringFlag(cmd, "script", false))
 		switch script {
-		case acpfixture.ScriptAnswer, acpfixture.ScriptFail, acpfixture.ScriptAsk:
+		case acpfixture.ScriptAnswer, acpfixture.ScriptFail, acpfixture.ScriptAsk,
+			acpfixture.ScriptThought, acpfixture.ScriptEmpty, acpfixture.ScriptPermission,
+			acpfixture.ScriptModels, acpfixture.ScriptRejectModel, acpfixture.ScriptRoleCollision:
 		case "":
 			script = acpfixture.ScriptAnswer
 		default:
-			exitWithError(cmd, errors.New(`--script must be "answer", "fail" or "ask"`))
+			exitWithError(cmd, errors.New(`--script must be "answer", "fail", "ask", "thought", "empty", "permission", "models", "reject-model" or "role-collision"`))
 			return
 		}
 		if repeat := getIntFlag(cmd, "repeat", false); repeat > 0 {
@@ -48,7 +52,7 @@ No network, no key, no socket. It exists so a scripted conversation runs offline
 }
 
 func init() {
-	agentFixtureCmd.Flags().String("script", "answer", `Conversation to play: answer, fail or ask`)
+	agentFixtureCmd.Flags().String("script", "answer", `Scenario to play: answer, fail, ask, thought, empty, permission, models, reject-model or role-collision`)
 	agentFixtureCmd.Flags().Int("repeat", 1, "How many times the answer repeats (overflows the thread)")
 	agentCmd.AddCommand(agentFixtureCmd)
 }

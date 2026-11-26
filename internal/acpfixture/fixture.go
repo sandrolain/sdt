@@ -40,6 +40,18 @@ const (
 	// ScriptAsk asks a question (elicitation) and then answers, so the panel's question
 	// card can be driven without an agent that has one.
 	ScriptAsk Script = "ask"
+	// ScriptThought streams a thought and a short text answer.
+	ScriptThought Script = "thought"
+	// ScriptEmpty completes a turn without assistant chunks.
+	ScriptEmpty Script = "empty"
+	// ScriptPermission asks for one of two permission options before answering.
+	ScriptPermission Script = "permission"
+	// ScriptModels offers a model choice and accepts configuration changes.
+	ScriptModels Script = "models"
+	// ScriptRejectModel offers models and refuses a configuration change.
+	ScriptRejectModel Script = "reject-model"
+	// ScriptRoleCollision reuses one user message id for assistant thought and text chunks.
+	ScriptRoleCollision Script = "role-collision"
 )
 
 // LongAnswer is the text ScriptAnswer streams. It is deliberately longer than the panel's
@@ -95,115 +107,53 @@ func Serve(r io.Reader, w io.Writer, script Script) error {
 	scanner.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
 	// Unbuffered on purpose: the client waits for each line as it is produced, and a
 	// buffered writer that flushes at exit would deadlock the handshake.
-	var sessionID string
+	scenario := NewScenario(script)
 	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
-		}
-		var request struct {
-			ID     json.RawMessage `json:"id"`
-			Method string          `json:"method"`
-			Params json.RawMessage `json:"params"`
-		}
-		if err := json.Unmarshal([]byte(line), &request); err != nil {
-			return fmt.Errorf("acpfixture: request: %w", err)
-		}
-		if request.Method == "" {
-			// A response to the fixture's own request (the elicitation): the turn does not
-			// depend on it, and answering it with "method not found" would be noise.
-			continue
-		}
-		switch request.Method {
-		case "initialize":
-			if err := reply(w, request.ID, map[string]any{
-				"protocolVersion":   1,
-				"agentCapabilities": map[string]any{},
-				"authMethods":       []any{},
-			}); err != nil {
-				return err
-			}
-		case "session/new":
-			sessionID = "fixture-session"
-			if err := reply(w, request.ID, map[string]any{sessionIDField: sessionID}); err != nil {
-				return err
-			}
-		case "session/set_config_option":
-			if err := reply(w, request.ID, map[string]any{"configOptions": []any{}}); err != nil {
-				return err
-			}
-		case "session/cancel":
-			if err := reply(w, request.ID, nil); err != nil {
-				return err
-			}
-		case "session/prompt":
-			if err := turn(w, request.ID, sessionID, script); err != nil {
-				return err
-			}
-		default:
-			if err := replyError(w, request.ID, -32601, "method not found: "+request.Method); err != nil {
-				return err
-			}
+		if err := serveLine(w, scanner.Text(), scenario); err != nil {
+			return err
 		}
 	}
 	return scanner.Err()
 }
 
-// turn plays one prompt: the refusal, or the streamed answer and its ending.
-func turn(w io.Writer, id json.RawMessage, sessionID string, script Script) error {
-	if script == ScriptFail {
-		return replyError(w, id, -32000, "provider.free-limit: free usage limit reached (fixture)")
-	}
-	if script == ScriptAsk {
-		// An agent-to-client request: the bridge answers it with the reader's card. Its
-		// response arrives as a line this loop ignores, which is harmless: the turn does
-		// not depend on it.
-		if err := write(w, map[string]any{
-			jsonrpcField: jsonrpcVersion,
-			"id":         json.RawMessage("9001"),
-			"method":     "elicitation/create",
-			"params": map[string]any{
-				"requestId":    "fixture-question",
-				sessionIDField: sessionID,
-				"mode":         "form",
-				"message":      "Which fixture mode should run?",
-				"schema": map[string]any{
-					typeField: "object",
-					"properties": map[string]any{
-						modeField: map[string]any{typeField: "string", "title": "Mode", "enum": []string{"answer", "fail"}},
-					},
-					"required": []string{"mode"},
-				},
-			},
-		}); err != nil {
-			return err
-		}
-	}
-	for _, chunk := range chunks(strings.Repeat(LongAnswer, Repeat)) {
-		if err := notify(w, "session/update", map[string]any{
-			sessionIDField: sessionID,
-			"update": map[string]any{
-				"sessionUpdate": "agent_message_chunk",
-				"content":       map[string]any{typeField: "text", "text": chunk},
-			},
-		}); err != nil {
-			return err
-		}
-	}
-	return reply(w, id, map[string]any{"stopReason": "end_turn"})
+type rpcRequest struct {
+	ID     json.RawMessage `json:"id"`
+	Method string          `json:"method"`
+	Params json.RawMessage `json:"params"`
 }
 
-// chunks splits the answer into lines, kept with their newlines so the joined text is the
-// original: a reader sees the answer arrive, not appear.
-func chunks(text string) []string {
-	lines := strings.SplitAfter(text, "\n")
-	out := make([]string, 0, len(lines))
-	for _, line := range lines {
-		if line != "" {
-			out = append(out, line)
+func serveLine(w io.Writer, line string, scenario *Scenario) error {
+	line = strings.TrimSpace(line)
+	if line == "" {
+		return nil
+	}
+	var request rpcRequest
+	if err := json.Unmarshal([]byte(line), &request); err != nil {
+		return fmt.Errorf("acpfixture: request: %w", err)
+	}
+	if request.Method == "" {
+		// A response to a fixture request is not a new request for the peer to answer.
+		return nil
+	}
+	return writeScenarioResponse(w, request.ID, scenario.Handle(request.Method, request.Params))
+}
+
+func writeScenarioResponse(w io.Writer, id json.RawMessage, response Response) error {
+	for _, event := range response.Notifications {
+		if len(event.ID) > 0 {
+			if err := write(w, map[string]any{jsonrpcField: jsonrpcVersion, "id": event.ID, "method": event.Method, "params": event.Params}); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := notify(w, event.Method, event.Params); err != nil {
+			return err
 		}
 	}
-	return out
+	if response.Error != nil {
+		return replyError(w, id, response.Error.Code, response.Error.Message)
+	}
+	return reply(w, id, response.Result)
 }
 
 func reply(w io.Writer, id json.RawMessage, result any) error {

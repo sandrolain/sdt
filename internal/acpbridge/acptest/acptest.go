@@ -13,6 +13,7 @@ package acptest
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"os"
@@ -23,6 +24,7 @@ import (
 	"time"
 
 	"github.com/coder/acp-go-sdk"
+	"github.com/sandrolain/sdt/internal/acpfixture"
 )
 
 // The JSON-RPC frame's two names, spelled once: every message this peer writes goes
@@ -53,6 +55,28 @@ type RPCError struct {
 // Handler answers one request. It receives the agent so it can emit notifications
 // to the client before answering, which is how a real agent streams a turn.
 type Handler func(agent *Agent, method string, params json.RawMessage) any
+
+// Scripted adapts the shared named scenario catalogue to the controlled peer. Request
+// events run asynchronously because the session reader must remain free to receive their
+// replies; notifications are written before the request response, matching the stdio peer.
+func Scripted(script acpfixture.Script) Handler {
+	scenario := acpfixture.NewScenario(script)
+	return func(agent *Agent, method string, params json.RawMessage) any {
+		response := scenario.Handle(method, params)
+		for _, event := range response.Notifications {
+			if len(event.ID) > 0 {
+				answers := agent.Request(agent.t, event.Method, event.Params)
+				go func() { <-answers }()
+				continue
+			}
+			agent.Notify(agent.t, event.Method, event.Params)
+		}
+		if response.Error != nil {
+			return RPCError{Code: response.Error.Code, Message: response.Error.Message, Data: response.Error.Data}
+		}
+		return response.Result
+	}
+}
 
 // Agent is the peer: it records every method it is asked and answers with whatever
 // the handler returns.
@@ -117,6 +141,20 @@ func NewStream(t *testing.T, r io.Reader, w io.Writer, h Handler) *Agent {
 
 // Done is closed when the peer has stopped serving.
 func (a *Agent) Done() <-chan struct{} { return a.done }
+
+// Disconnect closes the active transport so a consumer test can observe an agent that
+// disappears mid-turn. The listener remains open until test cleanup, matching a peer
+// process that exited after accepting its connection.
+func (a *Agent) Disconnect() {
+	a.mu.Lock()
+	conn := a.conn
+	a.mu.Unlock()
+	if conn != nil {
+		if err := conn.Close(); err != nil {
+			a.t.Errorf("close fixture agent connection: %v", err)
+		}
+	}
+}
 
 // streamConn is a connection-shaped pair of streams: os.Stdin and os.Stdout are
 // two files, and the session loop only ever reads and writes. Closing it is a
@@ -188,7 +226,7 @@ func (a *Agent) serve() {
 // framing is exactly what this package exists to avoid.
 func (a *Agent) session(conn io.ReadWriteCloser) {
 	defer func() {
-		if err := conn.Close(); err != nil {
+		if err := conn.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
 			a.t.Logf("agent connection close: %v", err)
 		}
 	}()
@@ -263,6 +301,13 @@ func (a *Agent) ParamsFor(t *testing.T, method string) map[string]any {
 // because the session loop that reads the reply is the loop that called the handler, so
 // a caller blocking it would wait for an answer only it can deliver.
 func (a *Agent) Ask(t *testing.T, method string, params any) map[string]any {
+	return <-a.Request(t, method, params)
+}
+
+// Request sends an agent-to-client request before returning a channel for its answer.
+// This lets a handler send a request and then return its own response without blocking
+// the same reader that must deliver the client reply.
+func (a *Agent) Request(t *testing.T, method string, params any) <-chan map[string]any {
 	t.Helper()
 	a.mu.Lock()
 	a.requests++
@@ -279,22 +324,29 @@ func (a *Agent) Ask(t *testing.T, method string, params any) map[string]any {
 	}))
 	if err != nil {
 		t.Errorf("marshal the request to %s: %v", method, err)
-		return nil
+		answer := make(chan map[string]any, 1)
+		close(answer)
+		return answer
 	}
 	a.writeLine(line)
 
-	select {
-	case raw := <-wait:
-		var envelope map[string]any
-		if err := json.Unmarshal(raw, &envelope); err != nil {
-			t.Errorf("decode the reply to %s: %v", method, err)
-			return nil
+	answer := make(chan map[string]any, 1)
+	go func() {
+		select {
+		case raw := <-wait:
+			var envelope map[string]any
+			if err := json.Unmarshal(raw, &envelope); err != nil {
+				t.Errorf("decode the reply to %s: %v", method, err)
+				answer <- nil
+				return
+			}
+			answer <- envelope
+		case <-time.After(5 * time.Second):
+			t.Errorf("the client did not answer %s within 5s", method)
+			answer <- nil
 		}
-		return envelope
-	case <-time.After(5 * time.Second):
-		t.Errorf("the client did not answer %s within 5s", method)
-		return nil
-	}
+	}()
+	return answer
 }
 
 // deliver hands a reply to the goroutine waiting for it, if the id is one of the

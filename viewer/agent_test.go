@@ -5,15 +5,34 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/sandrolain/sdt/internal/acpbridge"
 	"github.com/sandrolain/sdt/internal/acpbridge/acptest"
+	"github.com/sandrolain/sdt/internal/acpfixture"
 )
+
+// TestViewerACPFixtureProcessHelper is selected as the agent command in the stdio
+// integration test, so the test exercises the viewer's real subprocess transport.
+func TestViewerACPFixtureProcessHelper(t *testing.T) {
+	script := acpfixture.Script(os.Getenv("SDT_VIEWER_ACP_FIXTURE_SCRIPT"))
+	if script == "" {
+		t.Skip("fixture helper only runs in the spawned agent process")
+	}
+	if err := acpfixture.Serve(os.Stdin, os.Stdout, script); err != nil {
+		t.Fatalf("serve fixture: %v", err)
+	}
+}
+
+func viewerFixtureCommand() string {
+	return fmt.Sprintf("agent:\n  command:\n    - %q\n    - -test.run=^TestViewerACPFixtureProcessHelper$\n", os.Args[0])
+}
 
 // newAgentViewer builds the viewer over a temp root, with the bridge available as a
 // loopback bind makes it.
@@ -480,6 +499,127 @@ func TestAgentStreamRelaysAPromptAndTheThread(t *testing.T) {
 	}
 	if state.SessionID != first.SessionID {
 		t.Fatalf("the stream jumped from session %q to %q", first.SessionID, state.SessionID)
+	}
+}
+
+func TestViewerRunsSharedScenariosOverDeclaredStdioProcess(t *testing.T) {
+	for _, script := range []acpfixture.Script{acpfixture.ScriptThought, acpfixture.ScriptEmpty, acpfixture.ScriptAsk, acpfixture.ScriptPermission, acpfixture.ScriptRoleCollision} {
+		t.Run(string(script), func(t *testing.T) {
+			t.Setenv("SDT_VIEWER_ACP_FIXTURE_SCRIPT", string(script))
+			s, err := newServer(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFixture(t, s.root, ".sdt.yaml", viewerFixtureCommand())
+			s.enableAgent("127.0.0.1")
+			ts := httptest.NewServer(s.mux())
+			t.Cleanup(ts.Close)
+			activated := post(t, ts, agentActivatePath, "", ts.URL)
+			if activated.StatusCode != http.StatusOK {
+				t.Fatalf("activation answered %d", activated.StatusCode)
+			}
+			stream := openStream(t, ts, ts.URL)
+			frame := stream.next(t)
+			prompt := acpbridge.PromptEnvelope{Type: acpbridge.EnvelopePrompt, Text: "run fixture", SessionID: frame.SessionID}
+			if script == acpfixture.ScriptPermission {
+				runViewerPermissionScenario(t, ts, stream, prompt, frame.SessionID)
+				return
+			}
+			response := command(t, ts, prompt)
+			if response.StatusCode != http.StatusOK {
+				t.Fatalf("prompt returned %d", response.StatusCode)
+			}
+			if script == acpfixture.ScriptAsk {
+				card := stream.nextUntil(t, "carrying the fixture question", func(state acpbridge.StateEnvelope) bool { return findElicitation(state) != nil })
+				question := findElicitation(card)
+				if question.Mode != acpbridge.ElicitationForm || question.Schema["properties"] == nil {
+					t.Fatal("fixture question did not preserve its form schema")
+				}
+				answer := command(t, ts, acpbridge.ElicitationEnvelope{Type: acpbridge.EnvelopeElicitation, RequestID: question.RequestID, Action: acpbridge.ActionAccept, Content: map[string]any{"mode": "answer"}, SessionID: frame.SessionID})
+				if answer.StatusCode != http.StatusOK {
+					t.Fatalf("question answer returned %d", answer.StatusCode)
+				}
+				resolved := stream.nextUntil(t, "recording the fixture answer", func(state acpbridge.StateEnvelope) bool {
+					question := findElicitation(state)
+					return question != nil && question.Decision == acpbridge.DecisionAccepted
+				})
+				if findElicitation(resolved).Content["mode"] != "answer" {
+					t.Fatal("fixture question did not retain the accepted form values")
+				}
+				return
+			}
+			if script == acpfixture.ScriptRoleCollision {
+				state := stream.nextUntil(t, "folding the role-collision scenario", func(state acpbridge.StateEnvelope) bool {
+					return len(state.Thread.Messages) == 2 && state.Thread.Messages[1].ID == "fixture-collision"
+				})
+				if state.Thread.Messages[0].Role != acpbridge.RoleUser || state.Thread.Messages[1].Role != acpbridge.RoleUser {
+					t.Fatalf("collision changed message roles: %q, %q", state.Thread.Messages[0].Role, state.Thread.Messages[1].Role)
+				}
+				for _, part := range state.Thread.Messages[1].Parts {
+					if strings.Contains(part.Text, "Assistant thought.") || strings.Contains(part.Text, "Assistant text.") {
+						t.Fatal("assistant content appeared in a user message")
+					}
+				}
+				return
+			}
+			state := stream.nextUntil(t, "showing the fixture result", func(state acpbridge.StateEnvelope) bool {
+				if script == acpfixture.ScriptEmpty {
+					return len(state.Thread.Messages) == 1
+				}
+				return len(state.Thread.Messages) == 2 && len(state.Thread.Messages[1].Parts) == 2
+			})
+			if script == acpfixture.ScriptEmpty && len(state.Thread.Messages) != 1 {
+				t.Fatalf("empty scenario produced assistant output: %+v", state.Thread.Messages)
+			}
+			if script == acpfixture.ScriptThought {
+				parts := state.Thread.Messages[1].Parts
+				if parts[0].Kind != acpbridge.PartThought || parts[0].Text != "Checking the fixture path." || parts[1].Text != "Fixture answer." {
+					t.Fatalf("thought/text parts = %+v", parts)
+				}
+			}
+		})
+	}
+}
+
+func runViewerPermissionScenario(t *testing.T, ts *httptest.Server, stream *streamReader, prompt acpbridge.PromptEnvelope, sessionID string) {
+	t.Helper()
+	type promptResult struct {
+		response *http.Response
+		err      error
+	}
+	finished := make(chan promptResult, 1)
+	go func() {
+		body, _ := json.Marshal(prompt)
+		request, err := http.NewRequest(http.MethodPost, ts.URL+agentCommandPath, bytes.NewReader(body))
+		if err == nil {
+			request.Header.Set("Origin", ts.URL)
+			var response *http.Response
+			response, err = ts.Client().Do(request)
+			finished <- promptResult{response: response, err: err}
+			return
+		}
+		finished <- promptResult{err: err}
+	}()
+	card := stream.nextUntil(t, "carrying the fixture permission", func(state acpbridge.StateEnvelope) bool { return findPermission(state) != nil })
+	permission := findPermission(card)
+	if len(permission.Options) != 2 || permission.Options[0].OptionID != "allow_once" {
+		t.Fatalf("fixture permission options = %+v", permission.Options)
+	}
+	response := command(t, ts, acpbridge.PermissionEnvelope{Type: acpbridge.EnvelopePermission, RequestID: permission.RequestID, OptionID: "reject_once", SessionID: sessionID})
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("permission answer returned %d", response.StatusCode)
+	}
+	select {
+	case result := <-finished:
+		if result.err != nil {
+			t.Fatalf("prompt request: %v", result.err)
+		}
+		defer result.response.Body.Close()
+		if result.response.StatusCode != http.StatusOK {
+			t.Fatalf("prompt returned %d", result.response.StatusCode)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("prompt did not finish after the permission answer")
 	}
 }
 

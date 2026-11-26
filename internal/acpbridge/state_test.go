@@ -1,8 +1,11 @@
 package acpbridge
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/coder/acp-go-sdk"
@@ -27,7 +30,15 @@ func agentChunk(text, id string) acp.SessionUpdate {
 }
 
 func thoughtChunk(text string) acp.SessionUpdate {
-	return acp.SessionUpdate{AgentThoughtChunk: &acp.SessionUpdateAgentThoughtChunk{Content: acp.TextBlock(text)}}
+	return thoughtChunkWithID(text, "")
+}
+
+func thoughtChunkWithID(text, id string) acp.SessionUpdate {
+	chunk := &acp.SessionUpdateAgentThoughtChunk{Content: acp.TextBlock(text)}
+	if id != "" {
+		chunk.MessageId = &id
+	}
+	return acp.SessionUpdate{AgentThoughtChunk: chunk}
 }
 
 func status(value string) *acp.ToolCallStatus {
@@ -145,6 +156,51 @@ func TestFoldScriptedSession(t *testing.T) {
 		t.Fatalf("plan_removed left %+v", final.Plan)
 	}
 	assertFoldedThread(t, final)
+}
+
+func TestFoldRejectsConflictingRoleForMessageID(t *testing.T) {
+	state := NewThreadState("sess-1")
+	var logs bytes.Buffer
+	state.log = slog.New(slog.NewTextHandler(&logs, nil))
+	userText := "private user message"
+	assistantText := "private assistant message"
+	assistantThought := "private assistant thought"
+	apply(t, state,
+		userChunk(userText, "private-message-id"),
+		agentChunk(assistantText, "private-message-id"),
+		thoughtChunkWithID(assistantThought, "private-message-id"),
+		agentChunk("private repeated assistant message", "private-message-id"),
+	)
+	snapshot := state.Snapshot()
+	if len(snapshot.Messages) != 1 {
+		t.Fatalf("conflicting chunks changed message count: %d", len(snapshot.Messages))
+	}
+	if snapshot.Messages[0].Role != RoleUser || len(snapshot.Messages[0].Parts) != 1 {
+		t.Fatalf("conflicting chunks changed user structure: role=%q parts=%d", snapshot.Messages[0].Role, len(snapshot.Messages[0].Parts))
+	}
+	if snapshot.Messages[0].Parts[0].Kind != PartText || snapshot.Messages[0].Parts[0].Text != userText {
+		t.Fatal("conflicting assistant chunks changed the user message")
+	}
+	if count := strings.Count(logs.String(), "rejected ACP chunk with conflicting message role"); count != 3 {
+		t.Fatalf("conflict diagnostics = %d, want one for each rejected chunk", count)
+	}
+	for _, secret := range []string{userText, assistantText, assistantThought, "private-message-id"} {
+		if strings.Contains(logs.String(), secret) {
+			t.Fatal("conflict diagnostic exposed message content or ID")
+		}
+	}
+
+	apply(t, state, agentChunk("assistant one", "assistant-1"), agentChunk(" assistant two", "assistant-1"))
+	snapshot = state.Snapshot()
+	if len(snapshot.Messages) != 2 {
+		t.Fatalf("same-role chunks produced %d messages, want 2", len(snapshot.Messages))
+	}
+	if snapshot.Messages[1].Role != RoleAssistant || len(snapshot.Messages[1].Parts) != 1 {
+		t.Fatalf("same-role chunks did not preserve one assistant message: role=%q parts=%d", snapshot.Messages[1].Role, len(snapshot.Messages[1].Parts))
+	}
+	if snapshot.Messages[1].Parts[0].Text != "assistant one assistant two" {
+		t.Fatal("same-role text chunks were not aggregated")
+	}
 }
 
 // assertFoldedThread checks the thread the scripted session ends with. It is a

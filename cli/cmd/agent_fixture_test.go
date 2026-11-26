@@ -30,6 +30,12 @@ func TestAgentFixturePlaysEveryDeclaredScript(t *testing.T) {
 		acpfixture.ScriptAnswer,
 		acpfixture.ScriptFail,
 		acpfixture.ScriptAsk,
+		acpfixture.ScriptThought,
+		acpfixture.ScriptEmpty,
+		acpfixture.ScriptPermission,
+		acpfixture.ScriptModels,
+		acpfixture.ScriptRejectModel,
+		acpfixture.ScriptRoleCollision,
 	} {
 		t.Run(string(script), func(t *testing.T) {
 			execute(t, agentFixtureCmd, nil, "--script", string(script))

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 
@@ -137,6 +138,7 @@ type Usage struct {
 type ThreadState struct {
 	mu       sync.Mutex
 	thread   Thread
+	log      *slog.Logger
 	listener func(Thread)
 	// loading is true while this thread is being loaded from the agent: a load replays
 	// the conversation, and a replay folded onto a conversation we already hold would
@@ -146,7 +148,14 @@ type ThreadState struct {
 
 // NewThreadState returns the empty thread of one session.
 func NewThreadState(sessionID string) *ThreadState {
-	return &ThreadState{thread: Thread{SessionID: sessionID}}
+	return newThreadState(sessionID, slog.New(slog.DiscardHandler))
+}
+
+func newThreadState(sessionID string, logger *slog.Logger) *ThreadState {
+	if logger == nil {
+		logger = slog.New(slog.DiscardHandler)
+	}
+	return &ThreadState{thread: Thread{SessionID: sessionID}, log: logger}
 }
 
 // Listen registers the function called with a snapshot after each applied update.
@@ -618,6 +627,10 @@ func (s *ThreadState) foldUsage(usage *acp.Usage) {
 // before it.
 func (s *ThreadState) appendText(role, kind, text, id string) {
 	index := s.message(role, id)
+	if index < 0 {
+		s.log.Warn("rejected ACP chunk with conflicting message role")
+		return
+	}
 	parts := s.thread.Messages[index].Parts
 	if n := len(parts); n > 0 && parts[n-1].Kind == kind {
 		parts[n-1].Text += text
@@ -627,11 +640,15 @@ func (s *ThreadState) appendText(role, kind, text, id string) {
 }
 
 // message returns the index of the message to write into: the one the chunk names,
-// else the last message of that role, else a new one.
+// else the last message of that role, else a new one. An ID already owned by another
+// role is rejected so assistant content cannot be folded into a user's message.
 func (s *ThreadState) message(role, id string) int {
 	if id != "" {
 		for i := range s.thread.Messages {
 			if s.thread.Messages[i].ID == id {
+				if s.thread.Messages[i].Role != role {
+					return -1
+				}
 				return i
 			}
 		}

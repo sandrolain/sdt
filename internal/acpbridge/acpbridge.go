@@ -329,7 +329,7 @@ func (b *Bridge) newSession(ctx context.Context, conn *acp.ClientSideConnection)
 	session := &Session{
 		id:      id,
 		conn:    conn,
-		state:   NewThreadState(id),
+		state:   newThreadState(id, b.log),
 		perms:   b.perms,
 		elicits: b.elicits,
 		ctx:     life,
