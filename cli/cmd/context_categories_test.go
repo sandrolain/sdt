@@ -126,7 +126,7 @@ func TestAgentInitSeedsCategoriesRegister(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, ctxCategoriesFilePath)); err == nil {
 		t.Fatal("register must not exist before init")
 	}
-	execute(t, agentInitCmd, nil, "--project", "p", "--group", "g", "--yes", "--gitignore", "none")
+	execute(t, agentInitCmd, nil, "--project", "p", "--group", "g", "--yes", "--gitignore", "work")
 	body := mustReadFile(t, filepath.Join(dir, ctxCategoriesFilePath))
 	if !strings.Contains(body, "context/categories.yaml") || !strings.Contains(body, "categories:") {
 		t.Errorf("expected the categories register template, got:\n%s", body)

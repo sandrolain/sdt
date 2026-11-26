@@ -543,9 +543,9 @@ func TestAgentInitPreservesConfig(t *testing.T) {
 	writeTestFile(t, ".sdt.yaml", "project: existing\n")
 	execute(t, agentInitCmd, nil, "--project", "new", "--group", "g", "--yes")
 	data, _ := os.ReadFile(filepath.Join(dir, ".sdt.yaml"))
-	for _, want := range []string{"project: existing", "group: g"} {
+	for _, want := range []string{"project: new", "group: g"} {
 		if !strings.Contains(string(data), want) {
-			t.Errorf("expected %q preserved in .sdt.yaml:\n%s", want, data)
+			t.Errorf("expected %q in .sdt.yaml:\n%s", want, data)
 		}
 	}
 }
@@ -819,7 +819,7 @@ func TestEnsureGitIgnoreCreate(t *testing.T) {
 		t.Errorf("expected created, got %+v", res)
 	}
 	data, _ := os.ReadFile(filepath.Join(dir, ".gitignore"))
-	want := "# sdt:start\n/context/tmp/\n/context/trash/\n/context/sdtdocs/\n# sdt:end\n"
+	want := "# sdt:start\n/context/tmp/\n/context/sdtdocs/\n# sdt:end\n"
 	if string(data) != want {
 		t.Errorf("expected root-anchored managed block %q, got:\n%s", want, data)
 	}
@@ -919,7 +919,7 @@ func TestEnsureGitIgnorePreservesTrailingContent(t *testing.T) {
 	if !strings.HasPrefix(body, "bin/\n") {
 		t.Errorf("expected existing content preserved:\n%s", body)
 	}
-	if !strings.HasSuffix(body, gitIgnoreBlockStart+"\n"+gitIgnoreTmpEntry+"\n"+gitIgnoreTrashEntry+"\n"+gitIgnoreDocsEntry+"\n"+gitIgnoreBlockEnd+"\n") {
+	if !strings.HasSuffix(body, gitIgnoreBlockStart+"\n"+gitIgnoreTmpEntry+"\n"+gitIgnoreDocsEntry+"\n"+gitIgnoreBlockEnd+"\n") {
 		t.Errorf("expected sdt block appended with markers:\n%s", body)
 	}
 }
@@ -939,14 +939,43 @@ func TestEnsureGitIgnoreAddsMissingInsideBlock(t *testing.T) {
 	if strings.Count(body, gitIgnoreDocsEntry) != 1 {
 		t.Errorf("expected docs entry added inside block:\n%s", body)
 	}
-	if !strings.Contains(body, gitIgnoreBlockStart+"\n"+gitIgnoreTmpEntry+"\n"+gitIgnoreTrashEntry+"\n"+gitIgnoreDocsEntry+"\n"+gitIgnoreBlockEnd) {
-		t.Errorf("expected missing entry inserted inside the sdt block:\n%s", body)
+	if !strings.Contains(body, gitIgnoreBlockStart+"\n"+gitIgnoreTmpEntry+"\n"+gitIgnoreDocsEntry+"\n"+gitIgnoreBlockEnd) {
+		t.Errorf("expected exact selected scope inside the sdt block:\n%s", body)
 	}
 	if strings.Count(body, gitIgnoreBlockEnd) != 1 {
 		t.Errorf("expected single end marker:\n%s", body)
 	}
 	if strings.Count(body, gitIgnoreTmpEntry) != 1 {
 		t.Errorf("expected no duplicate tmp entry:\n%s", body)
+	}
+}
+
+func TestEnsureGitIgnoreSwitchesManagedScope(t *testing.T) {
+	dir := runInTempDir(t)
+	original := "user-rule/\n" + gitIgnoreBlockStart + "\n" + gitIgnoreTmpEntry + "\n" + gitIgnoreTrashEntry + "\n" + gitIgnoreDocsEntry + "\n" + gitIgnoreBlockEnd + "\nexternal-rule/\n"
+	writeTestFile(t, ".gitignore", original)
+
+	res := ensureGitIgnore(gitIgnoreModeContext)
+	if res == nil || res.Status != statusUpdated {
+		t.Fatalf("expected context scope update, got %+v", res)
+	}
+	data, _ := os.ReadFile(filepath.Join(dir, ".gitignore"))
+	want := "user-rule/\n" + gitIgnoreBlockStart + "\n" + gitIgnoreContextEntry + "\n" + gitIgnoreBlockEnd + "\nexternal-rule/\n"
+	if string(data) != want {
+		t.Fatalf("context scope = %q, want %q", data, want)
+	}
+
+	res = ensureGitIgnore(gitIgnoreModeWork)
+	if res == nil || res.Status != statusUpdated {
+		t.Fatalf("expected work scope update, got %+v", res)
+	}
+	data, _ = os.ReadFile(filepath.Join(dir, ".gitignore"))
+	want = "user-rule/\n" + gitIgnoreBlockStart + "\n" + gitIgnoreTmpEntry + "\n" + gitIgnoreDocsEntry + "\n" + gitIgnoreBlockEnd + "\nexternal-rule/\n"
+	if string(data) != want {
+		t.Fatalf("work scope = %q, want %q", data, want)
+	}
+	if res = ensureGitIgnore(gitIgnoreModeWork); res == nil || res.Status != statusSkipped {
+		t.Errorf("expected idempotent work scope, got %+v", res)
 	}
 }
 
@@ -962,6 +991,39 @@ func TestAgentInitAddsGitIgnore(t *testing.T) {
 	data, _ := os.ReadFile(filepath.Join(dir, ".gitignore"))
 	if !strings.Contains(string(data), gitIgnoreTmpEntry) {
 		t.Errorf("expected %q in .gitignore:\n%s", gitIgnoreTmpEntry, data)
+	}
+	if !strings.Contains(string(data), gitIgnoreDocsEntry) || strings.Contains(string(data), gitIgnoreTrashEntry) {
+		t.Errorf("default scope must contain only tmp and sdtdocs:\n%s", data)
+	}
+}
+
+func TestAgentInitUsesStableAndStoredIdentity(t *testing.T) {
+	dir := runInTempDir(t)
+	dir = filepath.Join(dir, "sample-project")
+	if err := os.Mkdir(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	execute(t, agentInitCmd, nil, "--yes")
+	config := loadProjectConfig(sdtConfigFile)
+	wantDefault := filepath.Base(dir)
+	if config == nil || config.Project != wantDefault || config.Group != wantDefault {
+		t.Fatalf("first-run identity = %+v, want project/group %q", config, wantDefault)
+	}
+
+	execute(t, agentInitCmd, nil, "--project", "stored-project", "--group", "stored-group", "--yes")
+	execute(t, agentInitCmd, nil, "--yes")
+	config = loadProjectConfig(sdtConfigFile)
+	if config == nil || config.Project != "stored-project" || config.Group != "stored-group" {
+		t.Fatalf("rerun identity = %+v, want stored values", config)
+	}
+
+	execute(t, agentInitCmd, nil, "--project", "replacement", "--yes")
+	config = loadProjectConfig(sdtConfigFile)
+	if config == nil || config.Project != "replacement" || config.Group != "stored-group" {
+		t.Fatalf("explicit override identity = %+v, want replacement/stored-group", config)
 	}
 }
 
@@ -993,47 +1055,12 @@ func TestAgentInitAddsGitIgnoreWithoutGit(t *testing.T) {
 	}
 }
 
-func TestAgentInitGitIgnoreNone(t *testing.T) {
-	dir := runInTempDir(t)
-	if err := os.Mkdir(".git", 0o750); err != nil {
-		t.Fatal(err)
-	}
-	out := execute(t, agentInitCmd, nil, "--project", "p", "--gitignore", gitIgnoreModeNone)
-	if strings.Contains(string(out), ".gitignore") {
-		t.Errorf("expected no .gitignore handling with --gitignore none: %s", out)
-	}
-	if _, err := os.Stat(filepath.Join(dir, ".gitignore")); !os.IsNotExist(err) {
-		t.Error("expected no .gitignore created with --gitignore none")
-	}
-}
-
-func TestAgentInitGitIgnoreTmp(t *testing.T) {
-	dir := runInTempDir(t)
-	if err := os.Mkdir(".git", 0o750); err != nil {
-		t.Fatal(err)
-	}
-	execute(t, agentInitCmd, nil, "--project", "p", "--yes", "--gitignore", gitIgnoreModeTmp)
-	data, _ := os.ReadFile(filepath.Join(dir, ".gitignore"))
-	if !strings.Contains(string(data), gitIgnoreTmpEntry) {
-		t.Errorf("expected %q in .gitignore:\n%s", gitIgnoreTmpEntry, data)
-	}
-	if strings.Contains(string(data), gitIgnoreDocsEntry) {
-		t.Errorf("did not expect %q with --gitignore tmp:\n%s", gitIgnoreDocsEntry, data)
-	}
-}
-
-func TestAgentInitGitIgnoreDocs(t *testing.T) {
-	dir := runInTempDir(t)
-	if err := os.Mkdir(".git", 0o750); err != nil {
-		t.Fatal(err)
-	}
-	execute(t, agentInitCmd, nil, "--project", "p", "--yes", "--gitignore", gitIgnoreModeDocs)
-	data, _ := os.ReadFile(filepath.Join(dir, ".gitignore"))
-	if !strings.Contains(string(data), gitIgnoreDocsEntry) {
-		t.Errorf("expected %q in .gitignore:\n%s", gitIgnoreDocsEntry, data)
-	}
-	if strings.Contains(string(data), gitIgnoreTmpEntry) {
-		t.Errorf("did not expect %q with --gitignore docs:\n%s", gitIgnoreTmpEntry, data)
+func TestAgentInitGitIgnoreRejectsUnsupportedScopes(t *testing.T) {
+	for _, mode := range []string{gitIgnoreModeNone, gitIgnoreModeTmp, gitIgnoreModeDocs} {
+		runInTempDir(t)
+		shouldExitWithCode(t, 1, func() string {
+			return string(execute(t, agentInitCmd, nil, "--project", "p", "--gitignore", mode))
+		})
 	}
 }
 
@@ -1058,12 +1085,9 @@ func TestAgentInitGitIgnoreInvalid(t *testing.T) {
 
 func TestGitIgnoreEntriesForMode(t *testing.T) {
 	cases := map[string][]string{
-		gitIgnoreModeNone:    nil,
-		gitIgnoreModeTmp:     {"/context/tmp/"},
-		gitIgnoreModeDocs:    {"/context/sdtdocs/"},
-		gitIgnoreModeWork:    {"/context/tmp/", "/context/trash/", "/context/sdtdocs/"},
+		gitIgnoreModeWork:    {"/context/tmp/", "/context/sdtdocs/"},
 		gitIgnoreModeContext: {"/context/"},
-		"":                   {"/context/tmp/", "/context/trash/", "/context/sdtdocs/"},
+		"":                   {"/context/tmp/", "/context/sdtdocs/"},
 	}
 	for mode, want := range cases {
 		got := gitIgnoreEntriesForMode(mode)
@@ -1080,7 +1104,7 @@ func TestGitIgnoreEntriesForMode(t *testing.T) {
 }
 
 func TestResolveGitIgnoreModeFlag(t *testing.T) {
-	for _, mode := range []string{gitIgnoreModeNone, gitIgnoreModeTmp, gitIgnoreModeDocs, gitIgnoreModeWork, gitIgnoreModeContext} {
+	for _, mode := range []string{gitIgnoreModeWork, gitIgnoreModeContext} {
 		cmd := &cobra.Command{}
 		cmd.Flags().String("gitignore", "", "")
 		if err := cmd.Flags().Set("gitignore", mode); err != nil {
@@ -1190,36 +1214,25 @@ func withTTYPrompt(t *testing.T, fn func(cmd *cobra.Command)) {
 	fn(cmd)
 }
 
-func TestAgentPromptGitIgnoreModeParsing(t *testing.T) {
+func TestResolveGitIgnoreModePrompt(t *testing.T) {
 	withTTYPrompt(t, func(cmd *cobra.Command) {
+		cmd.Flags().String("gitignore", "", "")
 		cases := []struct {
 			in   string
 			want string
 		}{
-			{"1\n", gitIgnoreModeTmp},
-			{"2\n", gitIgnoreModeDocs},
-			{"1,2\n", gitIgnoreModeWork},
-			{"3\n", gitIgnoreModeContext},
-			{"tmp, docs\n", gitIgnoreModeWork},
-			{"context\n", gitIgnoreModeContext},
-			{"work\n", gitIgnoreModeWork},
+			{"yes\n", gitIgnoreModeContext},
+			{"no\n", gitIgnoreModeWork},
 			{"\n", gitIgnoreModeWork},
 			{"garbage\n", gitIgnoreModeWork},
-			{"5\n", gitIgnoreModeWork},
 		}
 		for _, c := range cases {
 			cmd.SetIn(strings.NewReader(c.in))
-			if got := agentPromptGitIgnoreMode(cmd, false, gitIgnoreModeWork); got != c.want {
+			if got := resolveGitIgnoreMode(cmd, false); got != c.want {
 				t.Errorf("input %q: expected %q, got %q", c.in, c.want, got)
 			}
 		}
 	})
-}
-
-func TestAgentPromptGitIgnoreModeYes(t *testing.T) {
-	if got := agentPromptGitIgnoreMode(&cobra.Command{}, true, gitIgnoreModeWork); got != gitIgnoreModeWork {
-		t.Errorf("expected default with yes, got %q", got)
-	}
 }
 
 func TestAgentInitYAMLOutput(t *testing.T) {
@@ -1612,7 +1625,7 @@ func agentInitWithProfiles(t *testing.T, profiles []string) {
 		"--project", "test-project",
 		"--group", "test-group",
 		"--yes",
-		"--gitignore", "none",
+		"--gitignore", "work",
 	}
 	for _, p := range profiles {
 		args = append(args, "--with", p)
@@ -2922,12 +2935,8 @@ func TestDefaultProjectName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := filepath.Base(cwd) + "_"
-	if got := defaultProjectName(); !strings.HasPrefix(got, want) {
-		t.Errorf("expected default to start with %q, got %q", want, got)
-	}
-	if len(defaultProjectName()) <= len(filepath.Base(cwd)) {
-		t.Error("expected default to include a short path hash")
+	if got, want := defaultProjectName(), filepath.Base(cwd); got != want {
+		t.Errorf("expected unsuffixed directory basename %q, got %q", want, got)
 	}
 }
 

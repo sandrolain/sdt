@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"bufio"
-	"crypto/sha256"
 	"fmt"
 	"io"
 	"os"
@@ -187,13 +186,13 @@ the generated (marker-delimited) content while preserving edits outside the
 markers, and to move obsolete instruction files to context/trash/
 instead of deleting them.
 
-The .gitignore entries for the context working directories are decided
-interactively: you are asked whether to ignore them at all, and which entries
-(tmp/, docs/, or the whole context/ directory). The file is created or
-updated in the execution directory — the same directory as .sdt.yaml — even
-when it is not a git repository; parent directories are never resolved. Use
---gitignore none|tmp|docs|work|context to pick non-interactively; work (tmp/ +
-docs/ entries) is the default. --yes accepts that default without prompting.
+The .gitignore scope is always configured. You are asked whether to ignore the
+whole context/ directory (default no); no ignores only context/tmp/ and
+context/sdtdocs/. The file is created or updated in the execution directory —
+the same directory as .sdt.yaml — even when it is not a git repository; parent
+directories are never resolved. Use --gitignore work|context to pick
+non-interactively; work is the default. --yes accepts that default without
+prompting.
 
 The write-once project block (<!-- sdt:begin:project -->) is optional: you
 are asked whether to insert it (default no), or pass --project-block to insert
@@ -215,23 +214,27 @@ Examples:
 		force := getBoolFlag(cmd, "force", false)
 		target := agentTargetPath(cmd)
 
-		// 1. Resolve project identity: flags > interactive prompt > default.
-		if project == "" {
-			project = agentPrompt(cmd, yes, "Project name", defaultProjectName())
-		}
-		if group == "" {
-			group = agentPrompt(cmd, yes, "Group name", defaultProjectName())
-		}
-
-		cfg := &ProjectConfig{Project: project, Group: group}
+		// Read existing identity before prompts so reruns display the stored values.
 		warnTemplateDrift(cmd, target)
 		previousConfig := ""
+		var existingConfig *ProjectConfig
 		if data, err := os.ReadFile(sdtConfigFile); err == nil { //#nosec G304 -- the project config path
 			previousConfig = string(data)
-			if existing := loadProjectConfig(sdtConfigFile); existing != nil {
-				cfg.fill(existing)
-			}
+			existingConfig = loadProjectConfig(sdtConfigFile)
 		}
+
+		cfg := &ProjectConfig{}
+		cfg.fill(existingConfig)
+		// Explicit flags win. Otherwise the stored identity is the prompt default,
+		// with the directory basename used for a first initialization.
+		if project == "" {
+			project = agentPrompt(cmd, yes, "Project name", firstNonEmpty(cfg.Project, defaultProjectName()))
+		}
+		if group == "" {
+			group = agentPrompt(cmd, yes, "Group name", firstNonEmpty(cfg.Group, defaultProjectName()))
+		}
+		cfg.Project = project
+		cfg.Group = group
 		// 1a. Generation profiles: the flag wins, the stored list is reused, and
 		// core is always included. An unknown slug is refused before anything is
 		// written, so a typo cannot silently shrink the generated set.
@@ -422,11 +425,6 @@ func agentPromptBool(cmd *cobra.Command, yes bool, label string, def bool) bool 
 	return def
 }
 
-// agentPromptGitIgnoreMode asks which context entries to ignore. Accepted
-// input is a comma-separated list of numbers or keywords: 1/tmp, 2/docs,
-// 3/context (entire directory), or work for both tmp and docs. Empty input and
-// unrecognized tokens fall back to def.
-
 func stdinIsTTY() bool {
 	fi, err := os.Stdin.Stat()
 	if err != nil {
@@ -440,8 +438,14 @@ func defaultProjectName() string {
 	if err != nil {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(cwd))
-	return fmt.Sprintf("%s_%x", filepath.Base(cwd), sum[:4])
+	return filepath.Base(cwd)
+}
+
+func firstNonEmpty(value, fallback string) string {
+	if value != "" {
+		return value
+	}
+	return fallback
 }
 
 // loadProjectConfig reads a project config file, returning nil on any error.
@@ -619,12 +623,12 @@ func sdtWorkReadmeContent() string {
 	return templates.Must("workspace/readme.md.tmpl", struct{ CommandsSection string }{CommandsSection: sdtWorkCommandsSection()}, nil)
 }
 
-// gitIgnore modes for --gitignore and the interactive entries prompt.
+// gitIgnore modes for --gitignore and the interactive scope prompt.
 const (
 	gitIgnoreModeNone    = "none"    // leave .gitignore untouched
 	gitIgnoreModeTmp     = "tmp"     // ignore context/tmp/
 	gitIgnoreModeDocs    = "docs"    // ignore context/sdtdocs/
-	gitIgnoreModeWork    = "work"    // ignore tmp/ + docs/ (default)
+	gitIgnoreModeWork    = "work"    // ignore tmp/ + sdtdocs/ (default)
 	gitIgnoreModeContext = "context" // ignore the whole context/
 )
 
@@ -635,7 +639,7 @@ func init() {
 	agentInitCmd.Flags().String("project", "", "Project name")
 	agentInitCmd.Flags().String("group", "", "Group name")
 	agentInitCmd.Flags().String("target", agentTargetDefault, "Output instruction file")
-	agentInitCmd.Flags().String("gitignore", "", "Which context entries to add to .gitignore (none, tmp, docs, work, context); prompts interactively when omitted")
+	agentInitCmd.Flags().String("gitignore", "", "Which context scope to ignore (work or context); prompts interactively when omitted")
 	agentInitCmd.Flags().Bool("force", false, "Refresh generated template content")
 	agentInitCmd.Flags().Bool("project-block", false, "Insert the write-once <!-- sdt:begin:project --> block (asks interactively when omitted)")
 	agentInitCmd.Flags().Bool(affirmativeYes, false, "Accept defaults without prompting")

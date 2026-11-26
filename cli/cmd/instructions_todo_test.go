@@ -12,7 +12,7 @@ func TestAgentInitSeedsTodoRegister(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, ctxTodoFilePath)); err == nil {
 		t.Fatal("register must not exist before init")
 	}
-	execute(t, agentInitCmd, nil, "--project", "p", "--group", "g", "--yes", "--gitignore", "none")
+	execute(t, agentInitCmd, nil, "--project", "p", "--group", "g", "--yes", "--gitignore", "work")
 	body := mustReadFile(t, filepath.Join(dir, ctxTodoFilePath))
 	if !strings.Contains(body, "context/todo.yaml") || !strings.Contains(body, "items:") {
 		t.Errorf("expected the todo register template, got:\n%s", body)

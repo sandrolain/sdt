@@ -121,7 +121,7 @@ func TestUnknownProfileIsRefused(t *testing.T) {
 // property of the project rather than of the command line that created it.
 func TestRefreshReusesTheStoredSelection(t *testing.T) {
 	dir := runInTempDir(t)
-	execute(t, agentInitCmd, nil, "--project", "p", "--group", "g", "--yes", "--gitignore", "none", "--with", "diagram")
+	execute(t, agentInitCmd, nil, "--project", "p", "--group", "g", "--yes", "--gitignore", "work", "--with", "diagram")
 
 	cfg := loadProjectConfig(sdtConfigFile)
 	if cfg == nil || strings.Join(cfg.Instructions.Profiles, ",") != "core,diagram" {
@@ -146,7 +146,7 @@ func TestRefreshReusesTheStoredSelection(t *testing.T) {
 // and a project that selected roles has the profiles written by the same command.
 func TestDoctorReportsOptionalProfilesAsHealthy(t *testing.T) {
 	runInTempDir(t)
-	execute(t, agentInitCmd, nil, "--project", "p", "--group", "g", "--yes", "--gitignore", "none")
+	execute(t, agentInitCmd, nil, "--project", "p", "--group", "g", "--yes", "--gitignore", "work")
 
 	for _, c := range agentDoctorChecks() {
 		if c.Name == doctorNameRoles && c.Status != doctorStatusOK {
@@ -158,7 +158,7 @@ func TestDoctorReportsOptionalProfilesAsHealthy(t *testing.T) {
 	}
 
 	dir := runInTempDir(t)
-	execute(t, agentInitCmd, nil, "--project", "p", "--group", "g", "--yes", "--gitignore", "none", "--with", "roles")
+	execute(t, agentInitCmd, nil, "--project", "p", "--group", "g", "--yes", "--gitignore", "work", "--with", "roles")
 	if _, err := os.Stat(filepath.Join(dir, sdtRolesDir, sdtRolesSharedFile)); err != nil {
 		t.Fatalf("selecting the roles profile did not write the shared rules: %v", err)
 	}

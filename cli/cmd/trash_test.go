@@ -10,12 +10,9 @@ import (
 	"github.com/sandrolain/sdt/internal/corpus"
 )
 
-// TestNoSurfaceNamesTheRemovedGraveyard pins the merge of `context/deprecated`
-// into the trash at every surface that used to name it. The directory itself is
-// what the decision removed, so a search of the source would be the weaker test:
-// what matters is that nothing generates, creates, verifies or ignores it any
-// more, and that all four now say trash.
-func TestNoSurfaceNamesTheRemovedGraveyard(t *testing.T) {
+// TestWorkspaceTrashLayout pins the merged trash layout while keeping the
+// default ignore scope limited to generated docs and temporary files.
+func TestWorkspaceTrashLayout(t *testing.T) {
 	runInTempDir(t)
 	ensureWorkDirs(false)
 
@@ -33,13 +30,12 @@ func TestNoSurfaceNamesTheRemovedGraveyard(t *testing.T) {
 	if !strings.Contains(strings.Join(agentVerifyWorkDirs, " "), sdtTrashDir) {
 		t.Errorf("the verify list must name %s", sdtTrashDir)
 	}
-	for _, e := range gitIgnoreWorkEntries {
-		if strings.Contains(e, "deprecated") {
-			t.Errorf("the gitignore entries still name %s", e)
-		}
+	if strings.Contains(strings.Join(gitIgnoreWorkEntries, " "), sdtTrashDir) {
+		t.Errorf("the minimal ignore scope must not include %s/", sdtTrashDir)
 	}
-	if !strings.Contains(strings.Join(gitIgnoreWorkEntries, " "), sdtTrashDir) {
-		t.Errorf("a bootstrapped project must ignore %s/", sdtTrashDir)
+	if !strings.Contains(strings.Join(gitIgnoreWorkEntries, " "), "context/tmp") ||
+		!strings.Contains(strings.Join(gitIgnoreWorkEntries, " "), "context/sdtdocs") {
+		t.Error("the minimal ignore scope must include context/tmp and context/sdtdocs")
 	}
 
 	readme := sdtWorkReadmeContent()

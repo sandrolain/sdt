@@ -212,7 +212,7 @@ func TestLintRoleFrontmatterKnown(t *testing.T) {
 
 func TestDoctorSurfacesRoleHealth(t *testing.T) {
 	dir := runInTempDir(t)
-	execute(t, agentInitCmd, nil, "--project", "p", "--group", "g", "--yes", "--gitignore", "none")
+	execute(t, agentInitCmd, nil, "--project", "p", "--group", "g", "--yes", "--gitignore", "work")
 	// No profiles yet: doctor reports the role check without failing the shell.
 	out := string(execute(t, agentDoctorCmd, nil))
 	if !strings.Contains(out, "roles") {

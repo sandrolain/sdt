@@ -96,7 +96,7 @@ func TestAgentInitSeedsTopicsRegister(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, ctxTopicsFilePath)); err == nil {
 		t.Fatal("register must not exist before init")
 	}
-	execute(t, agentInitCmd, nil, "--project", "p", "--group", "g", "--yes", "--gitignore", "none")
+	execute(t, agentInitCmd, nil, "--project", "p", "--group", "g", "--yes", "--gitignore", "work")
 	body := mustReadFile(t, filepath.Join(dir, ctxTopicsFilePath))
 	if !strings.Contains(body, "context/topics.yaml") || !strings.Contains(body, "topics:") {
 		t.Errorf("expected the topics register template, got:\n%s", body)

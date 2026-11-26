@@ -12,7 +12,7 @@ import (
 
 func TestAgentDoctorReportsChecks(t *testing.T) {
 	runInTempDir(t)
-	execute(t, agentInitCmd, nil, "--project", "p", "--group", "g", "--yes", "--gitignore", "none")
+	execute(t, agentInitCmd, nil, "--project", "p", "--group", "g", "--yes", "--gitignore", "work")
 
 	out := string(execute(t, agentDoctorCmd, nil))
 	for _, want := range []string{"agents.md", "instructions", "work-dirs", "project-config", "delivery-gate", "search-cache"} {
@@ -53,7 +53,7 @@ func TestAgentDoctorMissingAgentsFails(t *testing.T) {
 
 func TestContextBaselineCheckReportsSurfaces(t *testing.T) {
 	runInTempDir(t)
-	execute(t, agentInitCmd, nil, "--project", "p", "--group", "g", "--yes", "--gitignore", "none")
+	execute(t, agentInitCmd, nil, "--project", "p", "--group", "g", "--yes", "--gitignore", "work")
 
 	got := contextBaselineCheck()
 	if got.Status != doctorStatusOK {
