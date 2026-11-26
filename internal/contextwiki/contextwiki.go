@@ -377,22 +377,46 @@ func ParseFrontmatterMap(fm, key string) (map[string][]string, bool) {
 			}
 			continue
 		}
-		indent := len(line) - len(strings.TrimLeft(line, " "))
-		if indent == 0 {
+		if len(line) == len(strings.TrimLeft(line, " ")) {
 			break // next top-level key
 		}
-		if indent >= 2 && cur != "" && strings.HasPrefix(trim, "-") {
-			out[cur] = append(out[cur], strings.TrimSpace(strings.TrimPrefix(trim, "-")))
-			continue
-		}
-		if indent == 2 && strings.HasSuffix(trim, ":") {
-			cur = strings.TrimSuffix(trim, ":")
-		}
+		cur = appendBlockMapRelation(out, cur, line, trim)
 	}
 	if len(out) == 0 {
 		return nil, false
 	}
 	return out, false
+}
+
+func appendBlockMapRelation(out map[string][]string, current, line, trim string) string {
+	indent := len(line) - len(strings.TrimLeft(line, " "))
+	if indent == 2 {
+		verb, value, ok := strings.Cut(trim, ":")
+		if !ok {
+			return ""
+		}
+		verb, value = strings.TrimSpace(verb), strings.TrimSpace(value)
+		if value == "" {
+			return verb
+		}
+		if target, ok := parseYAMLStringScalar(value); ok && strings.TrimSpace(target) != "" {
+			out[verb] = []string{strings.TrimSpace(target)}
+		}
+		return ""
+	}
+	if indent >= 4 && current != "" && strings.HasPrefix(trim, "-") {
+		out[current] = append(out[current], strings.TrimSpace(strings.TrimPrefix(trim, "-")))
+	}
+	return current
+}
+
+func parseYAMLStringScalar(value string) (string, bool) {
+	var target any
+	if err := yaml.Unmarshal([]byte(value), &target); err != nil {
+		return "", false
+	}
+	s, ok := target.(string)
+	return s, ok
 }
 
 // parseInlineFlowMap reads a YAML flow map value (`{verb: "[[id]]"}` or

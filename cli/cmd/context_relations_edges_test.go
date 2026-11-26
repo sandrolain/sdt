@@ -92,6 +92,30 @@ func TestContextRelationsEdgesVerbFilter(t *testing.T) {
 	}
 }
 
+func TestContextRelationsEdgesScalarMatchesSingleItemList(t *testing.T) {
+	runInIsolatedTempDir(t)
+	writeCtxDoc(t, "context/wiki/topic/scalar.md", "---\nkind: wiki\nid: topic/scalar\ntype: concept\ntitle: Scalar\nstatus: active\nsummary: scalar\nrelations:\n  depends_on: \"[[topic/target|Target]]\"\n---\n")
+	writeCtxDoc(t, "context/wiki/topic/list.md", "---\nkind: wiki\nid: topic/list\ntype: concept\ntitle: List\nstatus: active\nsummary: list\nrelations:\n  depends_on:\n    - \"[[topic/target|Target]]\"\n---\n")
+	writeCtxDoc(t, "context/wiki/topic/target.md", "---\nkind: wiki\nid: topic/target\ntype: concept\ntitle: Target\nstatus: active\nsummary: target\n---\n")
+
+	readEdges := func(path string) ctxRelationsEdgesResult {
+		out := execute(t, contextRelationsEdgesCmd, nil, path, "--verb", "depends_on", "--format", "json")
+		var result ctxRelationsEdgesResult
+		if err := json.Unmarshal(out, &result); err != nil {
+			t.Fatalf("decode %s edges: %v\n%s", path, err, out)
+		}
+		return result
+	}
+	scalar := readEdges("context/wiki/topic/scalar.md")
+	list := readEdges("context/wiki/topic/list.md")
+	if scalar.Total != 1 || list.Total != 1 || len(scalar.Edges) != 1 || len(list.Edges) != 1 {
+		t.Fatalf("scalar/list edges = %v / %v, want one each", scalar.Edges, list.Edges)
+	}
+	if scalar.Edges[0].To != list.Edges[0].To || scalar.Edges[0].Verb != list.Edges[0].Verb || scalar.Edges[0].Label != list.Edges[0].Label {
+		t.Fatalf("scalar/list edges differ: %+v / %+v", scalar.Edges[0], list.Edges[0])
+	}
+}
+
 func TestContextRelationsEdgesDropsTargetsOutsideTheCorpus(t *testing.T) {
 	relationsEdgesFixture(t)
 

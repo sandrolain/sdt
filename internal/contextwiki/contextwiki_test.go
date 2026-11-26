@@ -132,6 +132,33 @@ body
 	}
 }
 
+func TestParseFrontmatterMapScalarRelations(t *testing.T) {
+	for _, tc := range []struct {
+		name, value, want string
+	}{
+		{name: "quoted", value: `"[[beta|Beta]]"`, want: "[[beta|Beta]]"},
+		{name: "trim whitespace", value: `  " [[beta|Beta]] "  `, want: "[[beta|Beta]]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, inline := ParseFrontmatterMap("relations:\n  depends_on: "+tc.value+"\n", "relations")
+			if inline || !reflect.DeepEqual(got, map[string][]string{"depends_on": {tc.want}}) {
+				t.Fatalf("ParseFrontmatterMap() = %v, inline %v", got, inline)
+			}
+		})
+	}
+}
+
+func TestParseFrontmatterMapScalarRelationsIgnoresInvalidValues(t *testing.T) {
+	for _, value := range []string{"null", "", "42", "true", "[]", "[unterminated"} {
+		t.Run(value, func(t *testing.T) {
+			got, inline := ParseFrontmatterMap("relations:\n  depends_on: "+value+"\n", "relations")
+			if inline || got != nil {
+				t.Fatalf("ParseFrontmatterMap() = %v, inline %v; want no relations", got, inline)
+			}
+		})
+	}
+}
+
 func TestCoverageBlock(t *testing.T) {
 	valid := `---
 kind: wiki
