@@ -2,11 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { DocumentsPage } from "./DocumentsPage";
 import { OpenDocsProvider } from "../components/OpenDocsProvider";
 import { resetWikiIndexCache } from "../lib/wikiIndexLoader";
 import { clearPreviewCache } from "../lib/preview";
+import { useOpenDocs } from "../lib/openDocsContext";
 
 const DOCS: Record<string, { path: string; frontmatter: string; markdown: string }> = {
   "context/a.md": {
@@ -32,6 +33,26 @@ function mockFetch() {
   }) as unknown as typeof fetch;
 }
 
+function DocsRouteProbe() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const docs = useOpenDocs();
+  return (
+    <>
+      <button onClick={() => docs.open("context/wiki/a.md")}>Open knowledge</button>
+      <button onClick={() => docs.open("context/analysis/b.md")}>Open project</button>
+      <button onClick={() => docs.activate("context/wiki/a.md")}>Activate knowledge</button>
+      <button onClick={() => docs.close("context/analysis/b.md")}>Close project</button>
+      <button onClick={() => navigate(-1)}>Back</button>
+      <button onClick={() => navigate(1)}>Forward</button>
+      <span data-testid="route">
+        {location.pathname}
+        {location.search}
+      </span>
+    </>
+  );
+}
+
 beforeEach(() => {
   resetWikiIndexCache();
   clearPreviewCache();
@@ -44,13 +65,37 @@ afterEach(() => {
 });
 
 describe("DocumentsPage", () => {
+  it("keeps each document scope through tab activation, close, back and forward", async () => {
+    mockFetch();
+    render(
+      <MemoryRouter initialEntries={["/knowledge/docs"]}>
+        <OpenDocsProvider>
+          <DocsRouteProbe />
+        </OpenDocsProvider>
+      </MemoryRouter>,
+    );
+    const route = () => screen.getByTestId("route").textContent;
+    await userEvent.click(screen.getByText("Open knowledge"));
+    expect(route()).toBe("/knowledge/docs/context/wiki/a.md");
+    await userEvent.click(screen.getByText("Open project"));
+    expect(route()).toBe("/project/docs/context/analysis/b.md");
+    await userEvent.click(screen.getByText("Activate knowledge"));
+    expect(route()).toBe("/knowledge/docs/context/wiki/a.md");
+    await userEvent.click(screen.getByText("Close project"));
+    expect(route()).toBe("/knowledge/docs/context/wiki/a.md");
+    await userEvent.click(screen.getByText("Back"));
+    expect(route()).toBe("/project/docs/context/analysis/b.md");
+    await userEvent.click(screen.getByText("Forward"));
+    expect(route()).toBe("/knowledge/docs/context/wiki/a.md");
+  });
+
   it("opens a body link as a new tab and activates it", async () => {
     mockFetch();
     render(
       <MemoryRouter initialEntries={["/docs/context/a.md"]}>
         <OpenDocsProvider>
           <Routes>
-            <Route path="/docs/*" element={<DocumentsPage />} />
+            <Route path="*" element={<DocumentsPage />} />
           </Routes>
         </OpenDocsProvider>
       </MemoryRouter>,
@@ -73,7 +118,7 @@ describe("DocumentsPage", () => {
         <OpenDocsProvider>
           <Link to="/docs/context/a.md">open a</Link>
           <Routes>
-            <Route path="/docs/*" element={<DocumentsPage />} />
+            <Route path="*" element={<DocumentsPage />} />
           </Routes>
         </OpenDocsProvider>
       </MemoryRouter>,
@@ -91,7 +136,7 @@ describe("DocumentsPage", () => {
       <MemoryRouter initialEntries={["/docs/context/a.md"]}>
         <OpenDocsProvider>
           <Routes>
-            <Route path="/docs/*" element={<DocumentsPage />} />
+            <Route path="*" element={<DocumentsPage />} />
           </Routes>
         </OpenDocsProvider>
       </MemoryRouter>,
@@ -117,7 +162,7 @@ describe("DocumentsPage", () => {
       <MemoryRouter initialEntries={["/docs/context/a.md"]}>
         <OpenDocsProvider>
           <Routes>
-            <Route path="/docs/*" element={<DocumentsPage />} />
+            <Route path="*" element={<DocumentsPage />} />
           </Routes>
         </OpenDocsProvider>
       </MemoryRouter>,
@@ -134,7 +179,7 @@ describe("DocumentsPage", () => {
       <MemoryRouter initialEntries={["/docs/context/a.md"]}>
         <OpenDocsProvider>
           <Routes>
-            <Route path="/docs/*" element={<DocumentsPage />} />
+            <Route path="*" element={<DocumentsPage />} />
           </Routes>
         </OpenDocsProvider>
       </MemoryRouter>,
@@ -152,7 +197,7 @@ describe("DocumentsPage", () => {
         <OpenDocsProvider>
           <Link to="/docs/context/b.md">go b</Link>
           <Routes>
-            <Route path="/docs/*" element={<DocumentsPage />} />
+            <Route path="*" element={<DocumentsPage />} />
           </Routes>
         </OpenDocsProvider>
       </MemoryRouter>,
@@ -169,7 +214,7 @@ describe("DocumentsPage", () => {
       <MemoryRouter initialEntries={["/docs/context/a.md"]}>
         <OpenDocsProvider>
           <Routes>
-            <Route path="/docs/*" element={<DocumentsPage />} />
+            <Route path="*" element={<DocumentsPage />} />
           </Routes>
         </OpenDocsProvider>
       </MemoryRouter>,

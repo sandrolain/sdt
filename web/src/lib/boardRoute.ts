@@ -1,10 +1,10 @@
 /**
  * Board route grammar (O2, `/e/`-marked): the board source and its nested
- * drill path live in `/wiki/board/*`.
+ * drill path live in `/knowledge/wiki/board/*`.
  *
- *   /wiki/board                                  → default wiki graph
- *   /wiki/board/<natural canvas path>            → a selected `.canvas`
- *   /wiki/board/<path>/e/<nodeId>/e/<nodeId>…    → each entered nested level
+ *   /knowledge/wiki/board                                  → default wiki graph
+ *   /knowledge/wiki/board/<natural canvas path>            → a selected `.canvas`
+ *   /knowledge/wiki/board/<path>/e/<nodeId>/e/<nodeId>…    → each entered nested level
  *
  * The canvas path keeps its natural slashes; each drill node id is one
  * `encodeURIComponent`-encoded segment after an `e` marker.
@@ -19,7 +19,7 @@ export interface BoardLevel {
 }
 
 export function boardPath(file: string, ids: string[]): string {
-  let path = "/wiki/board";
+  let path = "/knowledge/wiki/board";
   if (file) path += "/" + file;
   for (const id of ids) path += "/e/" + encodeURIComponent(id);
   return path;

@@ -8,6 +8,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { documentRoute } from "../lib/documentRoutes";
 import { Icon } from "../lib/icon";
 import { kindColor, kindFromPath, kindIcon } from "../lib/kinds";
 import { fetchSemanticGraph, semanticNeighboursFor, type SemanticGraph } from "../lib/semantic";
@@ -46,7 +47,7 @@ export function SemanticNeighbours({ path }: { path: string }) {
         const kind = kindFromPath(n.path);
         return (
           <li key={n.path}>
-            <Link className="meta-link" to={`/docs/${n.path}`} title={n.summary}>
+            <Link className="meta-link" to={documentRoute(n.path)} title={n.summary}>
               <Icon
                 name={kindIcon(kind)}
                 className="meta-link__icon"

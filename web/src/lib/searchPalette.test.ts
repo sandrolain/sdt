@@ -219,12 +219,12 @@ describe("buildSearchUrl", () => {
 
 describe("resultRoute", () => {
   it("maps corpus paths to the document detail route", () => {
-    expect(resultRoute("context/wiki/alpha.md")).toBe("/docs/context/wiki/alpha.md");
+    expect(resultRoute("context/wiki/alpha.md")).toBe("/knowledge/docs/context/wiki/alpha.md");
   });
 
   it("deep-links a matched section through the fragment", () => {
     expect(resultRoute("context/wiki/alpha.md", "findings")).toBe(
-      "/docs/context/wiki/alpha.md#findings",
+      "/knowledge/docs/context/wiki/alpha.md#findings",
     );
   });
 });

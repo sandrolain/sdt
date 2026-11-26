@@ -4,14 +4,14 @@ import { learnLinkForPath, lessonInCourse, type CourseBundle } from "./learn";
 describe("learnLinkForPath", () => {
   it("maps a syllabus to the course view", () => {
     expect(learnLinkForPath("context/learning/syllabi/software-architect.syllabus.md")).toEqual({
-      to: "/learn/course/syllabi/software-architect",
+      to: "/knowledge/learn/course/syllabi/software-architect",
       label: "Apri il corso",
     });
   });
 
   it("maps a lesson to the reader", () => {
     expect(learnLinkForPath("context/learning/architecture/four-key-metrics.md")).toEqual({
-      to: "/learn/lesson/architecture/four-key-metrics",
+      to: "/knowledge/learn/lesson/architecture/four-key-metrics",
       label: "Apri come lezione",
     });
   });

@@ -60,7 +60,7 @@ describe("measureTree", () => {
 
   it("collects the hrefs of the label for click-to-open", () => {
     const withLink = measureTree(parseMapDocument("- see [[accounts|Accounts]]\n"));
-    expect(withLink.children[0].links).toEqual(["/wiki/accounts"]);
+    expect(withLink.children[0].links).toEqual(["/knowledge/wiki/accounts"]);
   });
 
   it("is deterministic: the same document measures identically twice", () => {

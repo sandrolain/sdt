@@ -38,7 +38,13 @@ export function loadCorpusIndex(): Promise<CorpusIndex> {
 
 /** Corpus path behind a docs/wiki hash href, or null for external/other links. */
 export function hrefCorpusPath(href: string): string | null {
+  if (href.startsWith("/project/docs/"))
+    return decodeURIComponent(href.slice("/project/docs/".length));
+  if (href.startsWith("/knowledge/docs/"))
+    return decodeURIComponent(href.slice("/knowledge/docs/".length));
   if (href.startsWith("/docs/")) return decodeURIComponent(href.slice("/docs/".length));
+  if (href.startsWith("/knowledge/wiki/"))
+    return `context/wiki/${href.slice("/knowledge/wiki/".length)}.md`;
   if (href.startsWith("/wiki/")) return `context/wiki/${href.slice("/wiki/".length)}.md`;
   return null;
 }

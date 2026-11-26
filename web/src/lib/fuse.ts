@@ -30,7 +30,8 @@ export interface FuseResult {
   stats: FuseStats;
 }
 
-const HREF_RE = /href="\/(?:wiki|docs)\/([^"#?]+)(?:\?[^"]*)?"/g;
+const HREF_RE =
+  /href="\/(?:wiki|docs|knowledge\/wiki|(?:project|knowledge)\/docs)\/([^"#?]+)(?:\?[^"]*)?"/g;
 
 /** Map ids referenced by links in a single node's content. */
 function refsInContent(content: string, index: Map<string, { id: string }>): string[] {

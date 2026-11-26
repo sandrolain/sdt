@@ -46,8 +46,9 @@ describe("app shell", () => {
     globalThis.fetch = mockFetch as typeof fetch;
     renderApp();
     await screen.findByText("Alpha module");
-    expect(screen.getByRole("link", { name: "Documents" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Graph" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Project/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Knowledge/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Agent/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Search the corpus" })).toBeTruthy();
   });
 

@@ -4,8 +4,8 @@
  * Mounts a graph-scoped `DockviewReact` (centre = `GraphView`, right edge =
  * `GraphControls`, plus the node-detail panel) over an already-adapted engine
  * graph. The data source, the node-open behaviour and the persisted layout key
- * are props, so the wiki graph (`/wiki/graph`) and the semantic map
- * (`/docs/map`) render the same component over different data.
+ * are props, so the wiki graph (`/knowledge/wiki/graph`) and the semantic map
+ * (`/project/map`) render the same component over different data.
  */
 import {
   createContext,

@@ -1,11 +1,12 @@
 /**
- * KanbanView — the `/docs/kanban` surface: the corpus as columns. By default the
+ * KanbanView — the `/project/kanban` surface: the corpus as columns. By default the
  * columns are the declared `status` values; a toggle groups by kind instead. Each
  * column shows at most a chosen number of cards, ordered by a chosen key; the
  * cards are read-only (click opens the document).
  */
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { documentRoute } from "../lib/documentRoutes";
 import type { TreeEntry } from "../lib/api";
 import { categoryColor, categoryIcon } from "../lib/categories";
 import { useCorpusEntries } from "../lib/corpusView";
@@ -144,7 +145,11 @@ function KanbanCard({ entry }: { entry: TreeEntry }) {
   const date = entry.modified ?? entry.created;
   return (
     <li>
-      <button type="button" className="kanban-card" onClick={() => navigate(`/docs/${entry.path}`)}>
+      <button
+        type="button"
+        className="kanban-card"
+        onClick={() => navigate(documentRoute(entry.path))}
+      >
         <span className="kanban-card__head">
           <Icon name={kindIcon(kind)} style={{ color: kindColor(kind) }} title={kindLabel(kind)} />
           <span className="kanban-card__title">

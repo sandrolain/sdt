@@ -54,6 +54,11 @@ describe("groupByKind", () => {
     const groups = groupByKind([entry({ path: "context/notes/a.md", kind: "notes" })]);
     expect(groups.map((g) => g.kind)).toEqual(KIND_ORDER);
   });
+
+  it("can include an empty canvas group for a scoped document tree", () => {
+    const groups = groupByKind([entry({ path: "context/notes/a.md", kind: "notes" })], true);
+    expect(groups.at(-1)).toEqual({ kind: "canvas", entries: [] });
+  });
 });
 
 describe("groupByObjective", () => {

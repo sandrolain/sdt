@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { TopBar } from "./components/TopBar";
 import { ThemeProvider } from "./components/ThemeProvider";
 import { SearchPalette } from "./components/SearchPalette";
@@ -80,65 +80,37 @@ export function App() {
         <div className="app-shell">
           <TopBar onOpenSearch={() => setSearchOpen(true)} onOpenAgent={() => setAgentOpen(true)} />
           <Routes>
-            <Route path="/" element={<Navigate to="/docs/dashboard" replace />} />
-            <Route path="/docs" element={<DocumentsPage />} />
-            <Route path="/delegation" element={<DelegationPage />} />
-            <Route
-              path="/docs/map"
-              element={
-                <Suspense fallback={<p className="content__empty">Loading map…</p>}>
-                  <SemanticMapView />
-                </Suspense>
-              }
-            />
-            <Route path="/docs/*" element={<DocumentsPage />} />
-            <Route path="/learn/course/*" element={<LearnPage mode="course" />} />
-            <Route path="/learn/lesson/*" element={<LearnPage mode="lesson" />} />
-            <Route
-              path="/docs/gallery"
-              element={
-                <Suspense fallback={<p className="content__empty">Loading gallery…</p>}>
-                  <GalleryView />
-                </Suspense>
-              }
-            />
-            <Route
-              path="/docs/timeline"
-              element={
-                <Suspense fallback={<p className="content__empty">Loading timeline…</p>}>
-                  <TimelineView />
-                </Suspense>
-              }
-            />
-            <Route
-              path="/docs/kanban"
-              element={
-                <Suspense fallback={<p className="content__empty">Loading kanban…</p>}>
-                  <KanbanView />
-                </Suspense>
-              }
-            />
-            <Route
-              path="/docs/dashboard"
-              element={
-                <Suspense fallback={<p className="content__empty">Loading dashboard…</p>}>
-                  <DashboardView />
-                </Suspense>
-              }
-            />
-            <Route path="/wiki" element={<WikiPage />}>
-              <Route index element={<Navigate to="/wiki/graph" replace />} />
-              <Route
-                path="graph"
-                element={
-                  <Suspense fallback={<p className="content__empty">Loading graph…</p>}>
-                    <WikiGraphView />
-                  </Suspense>
-                }
-              />
+            <Route path="/" element={<Navigate to="/dashboard" replace />} />
+            <Route path="/dashboard" element={<DashboardRoute />} />
+            <Route path="/agent/delegation" element={<DelegationPage />} />
+            <Route path="/knowledge/learn/course/*" element={<LearnPage mode="course" />} />
+            <Route path="/knowledge/learn/lesson/*" element={<LearnPage mode="lesson" />} />
+            <Route path="/project/docs" element={<DocumentsPage />} />
+            <Route path="/project/docs/*" element={<DocumentsPage />} />
+            <Route path="/knowledge/docs" element={<DocumentsPage />} />
+            <Route path="/knowledge/docs/*" element={<DocumentsPage />} />
+            <Route path="/project/map" element={<MapRoute />} />
+            <Route path="/project/gallery" element={<GalleryRoute />} />
+            <Route path="/project/timeline" element={<TimelineRoute />} />
+            <Route path="/project/kanban" element={<KanbanRoute />} />
+            <Route path="/knowledge/wiki" element={<WikiPage />}>
+              <Route index element={<Navigate to="/knowledge/wiki/graph" replace />} />
+              <Route path="graph" element={<GraphRoute />} />
               <Route path="board/*" element={<WikiBoardView />} />
               <Route path="*" element={<WikiPageDetail />} />
             </Route>
+            {/* Keep old bookmarks working while section pages move under their owners. */}
+            <Route path="/delegation" element={<LegacyRouteRedirect to="/agent/delegation" />} />
+            <Route path="/wiki" element={<LegacyRouteRedirect toPrefix="/knowledge/wiki" />} />
+            <Route path="/wiki/*" element={<LegacyRouteRedirect toPrefix="/knowledge/wiki" />} />
+            <Route path="/learn/*" element={<LegacyRouteRedirect toPrefix="/knowledge/learn" />} />
+            <Route path="/docs" element={<DocumentsPage />} />
+            <Route path="/docs/map" element={<LegacyRouteRedirect to="/project/map" />} />
+            <Route path="/docs/gallery" element={<LegacyRouteRedirect to="/project/gallery" />} />
+            <Route path="/docs/timeline" element={<LegacyRouteRedirect to="/project/timeline" />} />
+            <Route path="/docs/kanban" element={<LegacyRouteRedirect to="/project/kanban" />} />
+            <Route path="/docs/dashboard" element={<LegacyRouteRedirect to="/dashboard" />} />
+            <Route path="/docs/*" element={<DocumentsPage />} />
             <Route path="*" element={<p className="content__empty">not found</p>} />
           </Routes>
           <SearchPalette open={searchOpen} onOpenChange={setSearchOpen} />
@@ -147,4 +119,62 @@ export function App() {
       </OpenDocsProvider>
     </ThemeProvider>
   );
+}
+
+function DashboardRoute() {
+  return (
+    <Suspense fallback={<p className="content__empty">Loading dashboard…</p>}>
+      <DashboardView />
+    </Suspense>
+  );
+}
+
+function MapRoute() {
+  return (
+    <Suspense fallback={<p className="content__empty">Loading map…</p>}>
+      <SemanticMapView />
+    </Suspense>
+  );
+}
+
+function GalleryRoute() {
+  return (
+    <Suspense fallback={<p className="content__empty">Loading gallery…</p>}>
+      <GalleryView />
+    </Suspense>
+  );
+}
+
+function TimelineRoute() {
+  return (
+    <Suspense fallback={<p className="content__empty">Loading timeline…</p>}>
+      <TimelineView />
+    </Suspense>
+  );
+}
+
+function KanbanRoute() {
+  return (
+    <Suspense fallback={<p className="content__empty">Loading kanban…</p>}>
+      <KanbanView />
+    </Suspense>
+  );
+}
+
+function GraphRoute() {
+  return (
+    <Suspense fallback={<p className="content__empty">Loading graph…</p>}>
+      <WikiGraphView />
+    </Suspense>
+  );
+}
+
+function LegacyRouteRedirect({ to, toPrefix }: { to?: string; toPrefix?: string }) {
+  const { pathname, search, hash } = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    const target = to ?? `${toPrefix}${pathname.replace(/^\/(wiki|learn)\/?/, "/")}`;
+    navigate(`${target}${search}${hash}`, { replace: true });
+  }, [hash, navigate, pathname, search, to, toPrefix]);
+  return null;
 }

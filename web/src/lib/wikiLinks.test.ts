@@ -94,12 +94,19 @@ describe("resolveDocPath", () => {
 
 describe("hrefs", () => {
   it("builds hash routes", () => {
-    expect(wikiHref("accounts")).toBe("/wiki/accounts");
-    expect(docHref("context/notes/n.md")).toBe("/docs/context/notes/n.md");
+    expect(wikiHref("accounts")).toBe("/knowledge/wiki/accounts");
+    expect(docHref("context/notes/n.md")).toBe("/project/docs/context/notes/n.md");
   });
 });
 
 describe("docsTargetFromHref", () => {
+  it("resolves dedicated context routes", () => {
+    expect(docsTargetFromHref("/knowledge/docs/context/wiki/a.md#findings")).toEqual({
+      path: "context/wiki/a.md",
+      hash: "#findings",
+    });
+  });
+
   it("resolves a docs route to its corpus path", () => {
     expect(docsTargetFromHref("/docs/context/wiki/a.md")).toEqual({
       path: "context/wiki/a.md",
@@ -123,6 +130,7 @@ describe("docsTargetFromHref", () => {
 
   it("rejects non-document targets", () => {
     expect(docsTargetFromHref("/docs/map")).toBeNull();
+    expect(docsTargetFromHref("/project/map")).toBeNull();
     expect(docsTargetFromHref("/wiki/graph")).toBeNull();
     expect(docsTargetFromHref("/wiki/board")).toBeNull();
     expect(docsTargetFromHref("https://example.com")).toBeNull();
@@ -135,10 +143,10 @@ describe("rewriteWikiLinks", () => {
 
   it("rewrites resolved links to wiki routes", () => {
     expect(rewriteWikiLinks("see [[accounts|Account Service]]", ix)).toBe(
-      "see [Account Service](/wiki/accounts)",
+      "see [Account Service](/knowledge/wiki/accounts)",
     );
     expect(rewriteWikiLinks("see [[refers_to::Account Service]]", ix)).toBe(
-      "see [Account Service](/wiki/accounts)",
+      "see [Account Service](/knowledge/wiki/accounts)",
     );
   });
 

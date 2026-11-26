@@ -3,6 +3,8 @@ import { NavLink } from "react-router-dom";
 import { Icon } from "../lib/icon";
 import { loadCorpusIndex, type CorpusIndex } from "../lib/corpusIndex";
 import { relationFor } from "../lib/docRelations";
+import { documentRootRoute, documentRoute, documentScopeAtPath } from "../lib/documentRoutes";
+import { useLocation } from "react-router-dom";
 
 interface BreadcrumbsProps {
   /** corpus-relative document path, e.g. context/wiki/backend/auth.md */
@@ -16,6 +18,8 @@ interface BreadcrumbsProps {
  * plain text — there is no folder listing route, so a link would dead-end.
  */
 export function Breadcrumbs({ path }: BreadcrumbsProps) {
+  const location = useLocation();
+  const scope = documentScopeAtPath(location.pathname) ?? "project";
   const [copied, setCopied] = useState(false);
   const [index, setIndex] = useState<CorpusIndex | null>(null);
 
@@ -47,7 +51,7 @@ export function Breadcrumbs({ path }: BreadcrumbsProps) {
     <nav className="doc-path" aria-label="Document path">
       <NavLink
         className="doc-path__home"
-        to="/docs"
+        to={documentRootRoute(scope)}
         end
         aria-label="Corpus root"
         title="Corpus root"
@@ -71,7 +75,7 @@ export function Breadcrumbs({ path }: BreadcrumbsProps) {
       {relation && (
         <NavLink
           className="doc-path__relation"
-          to={`/docs/${relation.path}`}
+          to={documentRoute(relation.path)}
           title={`${relation.label}: ${relation.title}`}
         >
           <Icon name="subdirectory_arrow_right" className="doc-path__relation-icon" />

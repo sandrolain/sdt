@@ -1,8 +1,11 @@
 import { NavLink, useLocation } from "react-router-dom";
+import { Button, Menu, MenuItem, MenuTrigger, Popover } from "react-aria-components";
+import { useNavigate } from "react-router-dom";
 import { Icon } from "../lib/icon";
 import { THEME_ICON, THEME_LABEL } from "../lib/theme";
 import { useTheme } from "../lib/useTheme";
 import { ReadingSettings } from "./ReadingSettings";
+import { documentScopeAtPath } from "../lib/documentRoutes";
 
 interface TopBarProps {
   onOpenSearch: () => void;
@@ -13,34 +16,43 @@ const IS_MAC =
   typeof navigator !== "undefined" &&
   /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
-/**
- * The explicit routes the bar owns under `/docs` (the router's own table). Documents
- * is the view for `/docs` **and** for a document's path beneath it, so it must not
- * claim a view's route: the rule reads this list instead of carrying a hand-written
- * exception per route, and a view added to the bar is excluded from Documents by
- * construction (analysis 20261015-151700, B1).
- */
-const DOCS_VIEW_ROUTES = [
-  "/docs/map",
-  "/docs/gallery",
-  "/docs/timeline",
-  "/docs/kanban",
-  "/docs/dashboard",
-];
-
-/** True when the Documents item owns the path: `/docs` itself, or a path under it
- *  that is not one of the declared views (a document detail, for instance). */
-function isDocumentsRoute(pathname: string): boolean {
-  if (pathname === "/docs") return true;
-  if (!pathname.startsWith("/docs/")) return false;
-  return !DOCS_VIEW_ROUTES.some((route) => pathname === route || pathname.startsWith(`${route}/`));
-}
-
 export function TopBar({ onOpenSearch, onOpenAgent }: TopBarProps) {
   const { pref, cycle } = useTheme();
-  const { pathname } = useLocation();
-  // The Board entry preserves the current board route (source + drill path).
-  const boardTo = pathname.startsWith("/wiki/board") ? pathname : "/wiki/board";
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  const routeScope = documentScopeAtPath(pathname);
+  const scope = routeScope ?? new URLSearchParams(search).get("scope");
+  const knowledge =
+    scope === "knowledge" ||
+    pathname.startsWith("/knowledge/") ||
+    pathname.startsWith("/wiki/") ||
+    pathname.startsWith("/learn/");
+  const project =
+    routeScope === "project" ||
+    ((pathname === "/docs" || pathname.startsWith("/docs/")) && !knowledge);
+  const activeGroup =
+    pathname === "/agent/delegation" || pathname === "/delegation"
+      ? "Agent"
+      : knowledge
+        ? "Knowledge"
+        : project || pathname.startsWith("/project/")
+          ? "Project"
+          : "";
+  const groups = {
+    Project: [
+      { label: "Documents", to: "/project/docs" },
+      { label: "Map", to: "/project/map" },
+      { label: "Gallery", to: "/project/gallery" },
+      { label: "Timeline", to: "/project/timeline" },
+      { label: "Kanban", to: "/project/kanban" },
+    ],
+    Knowledge: [
+      { label: "Documents", to: "/knowledge/docs" },
+      { label: "Graph", to: "/knowledge/wiki/graph" },
+      { label: "Board", to: "/knowledge/wiki/board" },
+    ],
+    Agent: [{ label: "Delegation", to: "/agent/delegation" }],
+  };
   return (
     <header className="top-bar">
       <div className="top-bar__brand">
@@ -50,7 +62,7 @@ export function TopBar({ onOpenSearch, onOpenAgent }: TopBarProps) {
       <nav className="top-bar__tabs" aria-label="Primary">
         <div className="top-bar__group">
           <NavLink
-            to="/docs/dashboard"
+            to="/dashboard"
             end
             className={({ isActive }) => `top-bar__tab${isActive ? " is-active" : ""}`}
           >
@@ -58,70 +70,40 @@ export function TopBar({ onOpenSearch, onOpenAgent }: TopBarProps) {
             Dashboard
           </NavLink>
         </div>
-        <div className="top-bar__group">
-          <NavLink
-            to="/docs"
-            className={({ isActive }) =>
-              // The router says "inside the docs tree"; the rule says "and not one
-              // of the views", which is what keeps exactly one item marked.
-              `top-bar__tab${isActive && isDocumentsRoute(pathname) ? " is-active" : ""}`
-            }
-          >
-            <Icon name="description" />
-            Documents
-          </NavLink>
-          <NavLink
-            to="/docs/map"
-            end
-            className={({ isActive }) => `top-bar__tab${isActive ? " is-active" : ""}`}
-          >
-            <Icon name="scatter_plot" />
-            Map
-          </NavLink>
-          {[
-            { to: "/docs/gallery", icon: "grid_view", label: "Gallery" },
-            { to: "/docs/timeline", icon: "timeline", label: "Timeline" },
-            { to: "/docs/kanban", icon: "view_kanban", label: "Kanban" },
-          ].map((v) => (
-            <NavLink
-              key={v.to}
-              to={v.to}
-              end
-              className={({ isActive }) => `top-bar__tab${isActive ? " is-active" : ""}`}
+        {(Object.keys(groups) as (keyof typeof groups)[]).map((name) => (
+          <MenuTrigger key={name}>
+            <Button
+              className={`top-bar__tab top-bar__menu-trigger${activeGroup === name ? " is-active" : ""}`}
+              aria-current={activeGroup === name ? "page" : undefined}
             >
-              <Icon name={v.icon} />
-              {v.label}
-            </NavLink>
-          ))}
-        </div>
-        <div className="top-bar__group">
-          <span className="top-bar__group-label">Wiki</span>
-          <NavLink
-            to="/wiki/graph"
-            end
-            className={({ isActive }) => `top-bar__tab${isActive ? " is-active" : ""}`}
-          >
-            <Icon name="hub" />
-            Graph
-          </NavLink>
-          {/* No `end`: the board owns `board/*` and preserves the drill path in the
-              link, so the prefix match is the intent here, not an oversight. */}
-          <NavLink
-            to={boardTo}
-            className={({ isActive }) => `top-bar__tab${isActive ? " is-active" : ""}`}
-          >
-            <Icon name="dashboard" />
-            Board
-          </NavLink>
-        </div>
-        <div className="top-bar__group">
-          <NavLink
-            to="/delegation"
-            className={({ isActive }) => `top-bar__tab${isActive ? " is-active" : ""}`}
-          >
-            Delegation
-          </NavLink>
-        </div>
+              {name}
+              <Icon name="expand_more" />
+            </Button>
+            <Popover className="top-bar__menu-popover" placement="bottom" offset={4}>
+              <Menu
+                className="top-bar__menu"
+                aria-label={`${name} navigation`}
+                selectedKeys={[
+                  [...groups[name]].find(
+                    (item) =>
+                      pathname === item.to ||
+                      (item.label === "Documents" && pathname.startsWith(`${item.to}/`)) ||
+                      (item.to === "/knowledge/wiki/board" &&
+                        pathname.startsWith("/knowledge/wiki/board/")),
+                  )?.to ?? "",
+                ]}
+                selectionMode="single"
+                onAction={(key) => navigate(String(key))}
+              >
+                {groups[name].map((item) => (
+                  <MenuItem key={item.to} id={item.to} className="top-bar__menu-item">
+                    {item.label}
+                  </MenuItem>
+                ))}
+              </Menu>
+            </Popover>
+          </MenuTrigger>
+        ))}
       </nav>
       <div className="top-bar__actions">
         <button

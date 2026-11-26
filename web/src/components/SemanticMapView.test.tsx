@@ -46,7 +46,7 @@ function renderView() {
       <OpenDocsProvider>
         <Routes>
           <Route path="/docs/map" element={<SemanticMapView />} />
-          <Route path="/docs" element={<LocationProbe />} />
+          <Route path="/project/docs" element={<LocationProbe />} />
         </Routes>
       </OpenDocsProvider>
     </MemoryRouter>,
@@ -69,13 +69,13 @@ describe("SemanticMapView", () => {
     expect(screen.getByText("Beta")).toBeTruthy();
   });
 
-  it("opens a document and routes to /docs on node double-click", async () => {
+  it("opens a document and routes to Project Documents on node double-click", async () => {
     globalThis.fetch = vi.fn(() =>
       Promise.resolve({ ok: true, json: () => Promise.resolve(GRAPH) }),
     ) as unknown as typeof fetch;
     renderView();
     await userEvent.dblClick(await screen.findByText("Alpha"));
-    expect((await screen.findByTestId("location")).textContent).toBe("/docs");
+    expect((await screen.findByTestId("location")).textContent).toBe("/project/docs");
   });
 
   it("renders the graph (empty) when the snapshot holds no nodes", async () => {

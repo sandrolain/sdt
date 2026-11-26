@@ -1,11 +1,12 @@
 /**
- * DashboardView — the `/docs/dashboard` surface (the app's default page): the
+ * DashboardView — the `/dashboard` surface (the app's default page): the
  * corpus overview as draggable dockview panels (persisted), falling back to a
  * static widget grid in tests. Every widget reads `/api/tree`, except the TODO
  * panel which reads the register through the read-only `/api/todo`.
  */
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
+import { documentRoute } from "../lib/documentRoutes";
 import { DockviewReact, type IDockviewPanelProps } from "dockview-react";
 import type { TodoItem, TodoResponse, TreeEntry } from "../lib/api";
 import { categoryColor, categoryIcon } from "../lib/categories";
@@ -437,7 +438,7 @@ function DashboardRecent({ entry }: { entry: TreeEntry }) {
       <button
         type="button"
         className="dashboard__recent-row"
-        onClick={() => navigate(`/docs/${entry.path}`)}
+        onClick={() => navigate(documentRoute(entry.path))}
       >
         <Icon name={kindIcon(kind)} style={{ color: kindColor(kind) }} title={kindLabel(kind)} />
         <span className="dashboard__recent-title">

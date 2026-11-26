@@ -22,9 +22,9 @@ const TREE = {
   ],
 };
 
-function renderTree() {
+function renderTree(initial = "/docs") {
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[initial]}>
       <Tree />
     </MemoryRouter>,
   );
@@ -39,6 +39,80 @@ afterEach(() => {
 });
 
 describe("Tree", () => {
+  it("keeps knowledge documents openable and exposes their lesson or course routes", async () => {
+    const data = {
+      entries: [
+        {
+          path: "context/learning/architecture/four-key-metrics.md",
+          kind: "lesson",
+          title: "Four key metrics",
+        },
+        {
+          path: "context/learning/syllabi/software-architect.syllabus.md",
+          kind: "syllabus",
+          title: "Software Architect",
+        },
+      ],
+    };
+    globalThis.fetch = vi.fn(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve(data) }),
+    ) as unknown as typeof fetch;
+    renderTree("/knowledge/docs");
+    await screen.findByText("Four key metrics");
+    expect(
+      document.querySelector(
+        'a[href="/knowledge/docs/context/learning/architecture/four-key-metrics.md"]',
+      ),
+    ).toBeTruthy();
+    expect(
+      document.querySelector(
+        'a.tree-entry__learn[href="/knowledge/learn/lesson/architecture/four-key-metrics"]',
+      )?.textContent,
+    ).toBe("Apri come lezione");
+    expect(
+      document.querySelector(
+        'a[href="/knowledge/docs/context/learning/syllabi/software-architect.syllabus.md"]',
+      ),
+    ).toBeTruthy();
+    expect(
+      document.querySelector(
+        'a.tree-entry__learn[href="/knowledge/learn/course/syllabi/software-architect"]',
+      )?.textContent,
+    ).toBe("Apri il corso");
+  });
+
+  it("filters the shared tree by the selected document scope", async () => {
+    globalThis.fetch = vi.fn(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve(TREE) }),
+    ) as unknown as typeof fetch;
+    renderTree("/project/docs");
+    expect(await screen.findByText("Analysis")).toBeTruthy();
+    expect(screen.queryByText("Alpha")).toBeNull();
+    const projectKinds = Array.from(document.querySelectorAll(".tree-folder__label")).map(
+      (label) => label.textContent,
+    );
+    expect(projectKinds).toContain("Analyses");
+    expect(projectKinds).toContain("Questions");
+    expect(projectKinds).toContain("Proposals");
+    expect(projectKinds).not.toContain("Wiki");
+    expect(projectKinds).not.toContain("Lessons");
+    cleanup();
+    globalThis.fetch = vi.fn(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve(TREE) }),
+    ) as unknown as typeof fetch;
+    renderTree("/knowledge/docs");
+    expect(await screen.findByText("Alpha")).toBeTruthy();
+    expect(screen.queryByText("Analysis")).toBeNull();
+    const knowledgeKinds = Array.from(document.querySelectorAll(".tree-folder__label")).map(
+      (label) => label.textContent,
+    );
+    expect(knowledgeKinds).toContain("Wiki");
+    expect(knowledgeKinds).toContain("Research");
+    expect(knowledgeKinds).toContain("Lessons");
+    expect(knowledgeKinds).not.toContain("Analysis");
+    expect(knowledgeKinds).not.toContain("Tasks");
+  });
+
   it("renders kind folders with counts and icons", async () => {
     globalThis.fetch = vi.fn(() =>
       Promise.resolve({ ok: true, json: () => Promise.resolve(TREE) }),
@@ -76,7 +150,7 @@ describe("Tree", () => {
       (h) => h.textContent,
     );
     expect(labels).toContain("Diagrams");
-    expect(document.querySelector('a[href="/docs/context/wiki/flow.mmd"]')).toBeTruthy();
+    expect(document.querySelector('a[href="/knowledge/docs/context/wiki/flow.mmd"]')).toBeTruthy();
   });
 
   it("shows a No documents. message in an empty kind folder", async () => {
@@ -380,7 +454,7 @@ describe("Tree", () => {
     renderTree();
     expect(await screen.findByText("Derived")).toBeTruthy();
     // the derived-completed analysis keeps its green dot and gains the warning
-    const row = document.querySelector('a[href="/docs/context/analysis/done.md"]');
+    const row = document.querySelector('a[href="/project/docs/context/analysis/done.md"]');
     expect(row?.querySelector(".tree-entry__dot--ok")).toBeTruthy();
     expect(row?.querySelector(".tree-entry__warn")?.getAttribute("aria-label")).toBe(
       "analysis is derivably completed (all plans done) — run `sdt context sync`",
@@ -388,15 +462,15 @@ describe("Tree", () => {
     // the out-of-vocabulary value is reported too
     expect(
       document
-        .querySelector('a[href="/docs/context/analysis/odd.md"] .tree-entry__warn')
+        .querySelector('a[href="/project/docs/context/analysis/odd.md"] .tree-entry__warn')
         ?.getAttribute("aria-label"),
     ).toContain("declared status `resolved` is outside the analysis vocabulary");
     // a user-owned status and a coherent one stay silent
     expect(
-      document.querySelector('a[href="/docs/context/analysis/later.md"] .tree-entry__warn'),
+      document.querySelector('a[href="/project/docs/context/analysis/later.md"] .tree-entry__warn'),
     ).toBeNull();
     expect(
-      document.querySelector('a[href="/docs/context/analysis/clean.md"] .tree-entry__warn'),
+      document.querySelector('a[href="/project/docs/context/analysis/clean.md"] .tree-entry__warn'),
     ).toBeNull();
   });
 
@@ -484,7 +558,7 @@ describe("Tree", () => {
     await waitFor(() => {
       expect(folder("Notes")?.hasAttribute("open")).toBe(true);
     });
-    expect(folder("Wiki")?.hasAttribute("open")).toBe(false);
+    expect(folder("Wiki")).toBeUndefined();
   });
 
   it("starts kind folders collapsed", async () => {
@@ -910,7 +984,7 @@ describe("Tree", () => {
     );
     expect(
       document.querySelector(
-        'a[href="/docs/context/analysis/archived.md"] .tree-entry__dot--neutral',
+        'a[href="/project/docs/context/analysis/archived.md"] .tree-entry__dot--neutral',
       ),
     ).toBeTruthy();
     const retired = Array.from(document.querySelectorAll(".tree-folder--objective")).find(
@@ -925,8 +999,12 @@ describe("Tree", () => {
       // `planned` is completed in effect (its plan's tasks are all done) even
       // though it declares `active`, so it goes too: 3 analyses -> 1.
       expect(viewer.querySelector(".tree-folder__count")?.textContent).toBe("1");
-      expect(document.querySelector('a[href="/docs/context/analysis/archived.md"]')).toBeNull();
-      expect(document.querySelector('a[href="/docs/context/analysis/planned.md"]')).toBeNull();
+      expect(
+        document.querySelector('a[href="/project/docs/context/analysis/archived.md"]'),
+      ).toBeNull();
+      expect(
+        document.querySelector('a[href="/project/docs/context/analysis/planned.md"]'),
+      ).toBeNull();
       // the aggregate follows the filtered set: only the unplanned one is left
       expect(viewer.querySelector(".tree-folder__dot--danger")?.getAttribute("aria-label")).toBe(
         "0/1 analyses completed",
@@ -1356,7 +1434,10 @@ describe("Tree", () => {
       const recent = document.querySelector(".tree-folder--recent");
       expect(recent).toBeTruthy();
       const links = Array.from(recent!.querySelectorAll("a")).map((a) => a.getAttribute("href"));
-      expect(links).toEqual(["/docs/context/analysis/a.md", "/docs/context/wiki/zeta.md"]);
+      expect(links).toEqual([
+        "/project/docs/context/analysis/a.md",
+        "/knowledge/docs/context/wiki/zeta.md",
+      ]);
       expect(recent!.querySelector(".tree-folder__count")?.textContent).toBe("2");
     });
 
@@ -1375,7 +1456,9 @@ describe("Tree", () => {
       const recent = document.querySelector(".tree-folder--recent");
       expect(recent).toBeTruthy();
       expect(recent!.querySelectorAll("a")).toHaveLength(1);
-      expect(recent!.querySelector("a")?.getAttribute("href")).toBe("/docs/context/wiki/zeta.md");
+      expect(recent!.querySelector("a")?.getAttribute("href")).toBe(
+        "/knowledge/docs/context/wiki/zeta.md",
+      );
     });
 
     it("collapses with the shared open-state model", async () => {
@@ -1419,7 +1502,7 @@ describe("Tree pin affordance", () => {
     await userEvent.click(pin);
     await waitFor(() =>
       expect(document.querySelector("a.tree-entry.is-pinned")?.getAttribute("href")).toBe(
-        "/docs/context/wiki/alpha.md",
+        "/knowledge/docs/context/wiki/alpha.md",
       ),
     );
     expect(

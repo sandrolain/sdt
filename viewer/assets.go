@@ -32,8 +32,8 @@ func spaHandler() (http.Handler, bool) {
 
 // spaFileHandler serves static assets and falls back to index.html for the SPA
 // routes (browser-history deep links). Corpus document routes carry an
-// extension (`.md`/`.canvas`), so the /docs and /wiki prefixes fall back too,
-// while genuinely missing assets still 404.
+// extension (`.md`/`.canvas`), so the document, wiki and learning route prefixes
+// fall back too, while genuinely missing assets still 404.
 func spaFileHandler(sub fs.FS) http.Handler {
 	files := http.FileServerFS(sub)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -57,6 +57,12 @@ func spaFileHandler(sub fs.FS) http.Handler {
 // rather than a static asset.
 func isSPARoute(p string) bool {
 	return p == "/docs" || strings.HasPrefix(p, "/docs/") ||
+		p == "/project/docs" || strings.HasPrefix(p, "/project/docs/") ||
+		p == "/project/map" || p == "/project/gallery" || p == "/project/timeline" || p == "/project/kanban" ||
+		p == "/knowledge/docs" || strings.HasPrefix(p, "/knowledge/docs/") ||
+		p == "/knowledge/wiki" || strings.HasPrefix(p, "/knowledge/wiki/") ||
+		p == "/knowledge/learn" || strings.HasPrefix(p, "/knowledge/learn/") ||
+		p == "/agent/delegation" || p == "/dashboard" ||
 		p == "/wiki" || strings.HasPrefix(p, "/wiki/") ||
-		p == "/learn" || strings.HasPrefix(p, "/learn/")
+		p == "/learn" || strings.HasPrefix(p, "/learn/") || p == "/delegation"
 }

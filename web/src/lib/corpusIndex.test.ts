@@ -18,6 +18,8 @@ afterEach(() => {
 describe("hrefCorpusPath", () => {
   it("maps docs and wiki hash routes to corpus paths", () => {
     expect(hrefCorpusPath("/docs/context/plan/a.md")).toBe("context/plan/a.md");
+    expect(hrefCorpusPath("/project/docs/context/plan/a.md")).toBe("context/plan/a.md");
+    expect(hrefCorpusPath("/knowledge/docs/context/wiki/a.md")).toBe("context/wiki/a.md");
     expect(hrefCorpusPath("/wiki/sdt-dev-lifecycle")).toBe("context/wiki/sdt-dev-lifecycle.md");
     expect(hrefCorpusPath("https://example.com")).toBeNull();
   });

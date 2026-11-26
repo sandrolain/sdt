@@ -13,7 +13,16 @@ import { fetchTree, type TreeEntry } from "../lib/api";
 import { MAP_ICON } from "../lib/documentModes";
 import { formatFieldDateTime } from "../lib/frontmatter";
 import { Icon } from "../lib/icon";
-import { entryKind, kindColor, kindIcon, kindLabel } from "../lib/kinds";
+import {
+  DOCUMENT_KINDS_BY_SCOPE,
+  entryKind,
+  entryScope,
+  kindColor,
+  kindIcon,
+  kindLabel,
+} from "../lib/kinds";
+import { learnLinkForPath } from "../lib/learn";
+import { documentRoute, documentScopeAtPath, documentPathAtRoute } from "../lib/documentRoutes";
 import { DocRowBody } from "./DocRow";
 import {
   entryState,
@@ -110,6 +119,16 @@ export function Tree({ onResetLayout }: { onResetLayout?: () => void }) {
   const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set());
   const reloadToken = useReloadToken();
   const location = useLocation();
+  const routeScope = documentScopeAtPath(location.pathname);
+  const requestedScope = routeScope ?? new URLSearchParams(location.search).get("scope");
+  // The unscoped /docs landing keeps the historical combined tree. Scope-free
+  // document deep links are treated as Project by the row below.
+  const scope =
+    requestedScope === "knowledge"
+      ? "knowledge"
+      : requestedScope === "project" || (location.pathname !== "/docs" && routeScope === null)
+        ? "project"
+        : null;
   const groupsRef = useRef<HTMLDivElement | null>(null);
   const focusRequests = useTreeFocusRequests();
   useTreeKeyboard(groupsRef, focusRequests, entries);
@@ -149,8 +168,13 @@ export function Tree({ onResetLayout }: { onResetLayout?: () => void }) {
 
   // The document currently open in the documents route.
   const activeEntry = useMemo(() => {
-    if (!entries || !location.pathname.startsWith("/docs/")) return null;
-    const path = decodeURIComponent(location.pathname.slice("/docs/".length));
+    if (!entries) return null;
+    const path =
+      documentPathAtRoute(location.pathname) ??
+      (location.pathname.startsWith("/docs/")
+        ? decodeURIComponent(location.pathname.slice("/docs/".length))
+        : null);
+    if (!path) return null;
     return entries.find((entry) => entry.path === path) ?? null;
   }, [entries, location.pathname]);
 
@@ -189,19 +213,25 @@ export function Tree({ onResetLayout }: { onResetLayout?: () => void }) {
   const taskIndex = useMemo(() => tasksByPlan(entries ?? []), [entries]);
   // the filter runs on the same state the dot renders, so an entry can never
   // look completed and stay visible at the same time
+  const scopedEntries =
+    entries?.filter((entry) => scope === null || entryScope(entry) === scope) ?? null;
   const visibleEntries =
-    entries && hiddenStates.length > 0
-      ? entries.filter(
+    scopedEntries && hiddenStates.length > 0
+      ? scopedEntries.filter(
           (entry) => !hiddenStates.includes(entryState(entry, plannedAnalyses, taskIndex).key),
         )
-      : entries;
+      : scopedEntries;
   const groups = visibleEntries
-    ? groupByKind(visibleEntries)
+    ? groupByKind(visibleEntries, scope !== null)
         .map((group) => ({
           kind: group.kind,
           entries: sortEntries(group.entries, sortKey),
         }))
-        .filter((group) => !hideEmpty || group.entries.length > 0)
+        .filter(
+          (group) =>
+            (scope === null || DOCUMENT_KINDS_BY_SCOPE[scope].includes(group.kind)) &&
+            (!hideEmpty || group.entries.length > 0),
+        )
     : [];
   // the status row's third count: visible documents whose effective state is in
   // the `open` lifecycle family (the same family the toolbar groups by)
@@ -220,9 +250,9 @@ export function Tree({ onResetLayout }: { onResetLayout?: () => void }) {
           <SkeletonLines count={6} label="Loading tree" />
         ) : (
           <div className="tree-groups" ref={groupsRef}>
-            <PinnedDocs entries={entries} />
+            <PinnedDocs entries={scopedEntries ?? []} />
             <RecentDocs
-              entries={entries}
+              entries={scopedEntries ?? []}
               open={openGroups.has(RECENT_GROUP_ID)}
               onToggle={(open) => setGroupOpen(RECENT_GROUP_ID, open)}
             />
@@ -313,7 +343,7 @@ export function Tree({ onResetLayout }: { onResetLayout?: () => void }) {
       {entries && !error && (
         <TreeStatusBar
           shown={visibleEntries?.length ?? 0}
-          total={entries.length}
+          total={scopedEntries?.length ?? 0}
           open={openCount}
         />
       )}
@@ -828,22 +858,36 @@ function TreeEntryRow({
   plannedAnalyses?: PlannedAnalyses;
   taskIndex?: Map<string, TreeEntry[]>;
 }) {
+  const location = useLocation();
+  const routeScope = documentScopeAtPath(location.pathname);
+  const requestedScope = routeScope ?? new URLSearchParams(location.search).get("scope");
+  const scope =
+    requestedScope === "knowledge"
+      ? "knowledge"
+      : requestedScope === "project" || (location.pathname !== "/docs" && routeScope === null)
+        ? "project"
+        : entryScope(entry);
   const state = entryState(entry, plannedAnalyses ?? new Map(), taskIndex ?? new Map());
   const dot = state.key === "no-state" ? null : { tone: state.tone, label: state.label };
   const kind = entryKind(entry);
   const kindName = kindLabel(kind);
   const pinnedPaths = usePinnedDocs();
   const pinned = pinnedPaths.includes(entry.path);
+  const activePath =
+    documentPathAtRoute(location.pathname) ??
+    (location.pathname.startsWith("/docs/")
+      ? decodeURIComponent(location.pathname.slice("/docs/".length))
+      : null);
   return (
     <li>
       <NavLink
         to={
           entry.canvas
-            ? `/wiki/board?file=${encodeURIComponent(entry.path)}`
-            : `/docs/${entry.path}`
+            ? `/knowledge/wiki/board?file=${encodeURIComponent(entry.path)}`
+            : documentRoute(entry.path, scope)
         }
         className={({ isActive }) =>
-          `tree-entry${isActive ? " is-active" : ""}${pinned ? " is-pinned" : ""}`
+          `tree-entry${isActive || activePath === entry.path ? " is-active" : ""}${pinned ? " is-pinned" : ""}`
         }
         title={`${entry.summary || entry.path} · ${kindName}`}
         end
@@ -884,6 +928,11 @@ function TreeEntryRow({
           </span>
         )}
       </NavLink>
+      {scope === "knowledge" && learnLinkForPath(entry.path) && (
+        <NavLink className="tree-entry__learn" to={learnLinkForPath(entry.path)!.to}>
+          {learnLinkForPath(entry.path)!.label}
+        </NavLink>
+      )}
     </li>
   );
 }

@@ -59,7 +59,7 @@ function renderView() {
       <OpenDocsProvider>
         <Routes>
           <Route path="/wiki/graph" element={<WikiGraphView />} />
-          <Route path="/docs/*" element={<LocationProbe />} />
+          <Route path="*" element={<LocationProbe />} />
         </Routes>
       </OpenDocsProvider>
     </MemoryRouter>,
@@ -95,7 +95,7 @@ describe("WikiGraphView", () => {
     expect(within(detail).getByRole("button", { name: "Beta" })).toBeTruthy();
     await userEvent.click(within(detail).getByRole("button", { name: "Open page" }));
     await waitFor(() =>
-      expect(screen.getByTestId("location").textContent).toBe("/docs/context/wiki/a.md"),
+      expect(screen.getByTestId("location").textContent).toBe("/knowledge/docs/context/wiki/a.md"),
     );
   });
 

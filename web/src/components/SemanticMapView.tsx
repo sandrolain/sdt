@@ -1,5 +1,5 @@
 /**
- * SemanticMapView — the `/docs/map` surface.
+ * SemanticMapView — the `/project/map` surface.
  *
  * The shared `GraphWorkspace` (the same component as the wiki graph) over the
  * **semantic** data: the non-wiki knowledge corpus, its documents as nodes and
@@ -51,7 +51,7 @@ export function SemanticMapView() {
   const openDoc = useCallback(
     (id: string) => {
       open(id);
-      navigate("/docs");
+      navigate("/project/docs");
     },
     [open, navigate],
   );

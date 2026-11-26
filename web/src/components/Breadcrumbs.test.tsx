@@ -55,7 +55,7 @@ describe("Breadcrumbs (corpus path bar)", () => {
     renderPath("context/wiki/backend/auth.md");
     expect(screen.getByText("context/wiki/backend/auth.md")).toBeTruthy();
     const home = screen.getByRole("link", { name: /Corpus root/ });
-    expect(home.getAttribute("href")).toBe("/docs");
+    expect(home.getAttribute("href")).toBe("/project/docs");
   });
 
   it("copies the path to the clipboard and flashes success", async () => {
@@ -74,7 +74,7 @@ describe("Breadcrumbs relations", () => {
     mockTree();
     renderPath("context/tasks/t1.md");
     const link = await screen.findByRole("link", { name: /Plan one/ });
-    expect(link.getAttribute("href")).toBe("/docs/context/plan/p1.md");
+    expect(link.getAttribute("href")).toBe("/project/docs/context/plan/p1.md");
   });
 
   it("offers no relation for a document with no typed parent", async () => {

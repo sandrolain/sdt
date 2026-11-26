@@ -71,19 +71,19 @@ describe("LearnPage material links", () => {
   it("links the material from the lesson reader", async () => {
     renderAt("/learn/lesson/architecture/x", "lesson");
     const link = await screen.findByRole("link", { name: "X — guida" });
-    expect(link.getAttribute("href")).toBe(`/docs/${MATERIAL.path}`);
+    expect(link.getAttribute("href")).toBe(`/knowledge/docs/${MATERIAL.path}`);
   });
 
   it("links the material beside its concept in the course view", async () => {
     renderAt("/learn/course/syllabi/s", "course");
     const link = await screen.findByRole("link", { name: "X — guida" });
-    expect(link.getAttribute("href")).toBe(`/docs/${MATERIAL.path}`);
+    expect(link.getAttribute("href")).toBe(`/knowledge/docs/${MATERIAL.path}`);
   });
 
   it("renders the practice cases the bundle carries", async () => {
     renderAt("/learn/lesson/architecture/x", "lesson");
     const note = await screen.findByRole("link", { name: "P — casi" });
-    expect(note.getAttribute("href")).toBe(`/docs/${PRACTICE.path}`);
+    expect(note.getAttribute("href")).toBe(`/knowledge/docs/${PRACTICE.path}`);
     expect(await screen.findByRole("heading", { name: "A case" })).toBeTruthy();
   });
 

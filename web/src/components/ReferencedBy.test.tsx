@@ -38,7 +38,7 @@ describe("ReferencedBy", () => {
     });
     renderPanel();
     const plan = await screen.findByRole("link", { name: /Plan X/ });
-    expect(plan.getAttribute("href")).toBe("/docs/context/plan/plan-x.md");
+    expect(plan.getAttribute("href")).toBe("/project/docs/context/plan/plan-x.md");
     // no heading when the host renders its own card title
     expect(screen.queryByRole("heading")).toBeNull();
     expect(screen.getByText("source")).toBeTruthy();
@@ -80,7 +80,7 @@ describe("ReferencedBy", () => {
     });
     renderPanel();
     const link = await screen.findByRole("link");
-    expect(link.getAttribute("href")).toBe("/docs/context/notes/20260901-note.md");
+    expect(link.getAttribute("href")).toBe("/project/docs/context/notes/20260901-note.md");
     // the filename cascade turns the path into "Note", never a raw path
     expect(link.textContent).not.toContain("context/notes/20260901-note.md");
   });

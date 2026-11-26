@@ -10,7 +10,7 @@ import {
   type MermaidResponse,
   type TreeEntry,
 } from "../lib/api";
-import { linkKind, loadCorpusIndex, type CorpusIndex } from "../lib/corpusIndex";
+import { hrefCorpusPath, linkKind, loadCorpusIndex, type CorpusIndex } from "../lib/corpusIndex";
 import {
   CLOSABLE_KINDS,
   loadCommandCapability,
@@ -474,14 +474,24 @@ function MetaLink({ link, corpus }: { link: DocLink | undefined; corpus?: Corpus
   if (!link) return null;
   if (link.href) {
     const external = link.external === true;
+    const routeDocumentPath = location.pathname.startsWith("/docs/")
+      ? decodeURIComponent(location.pathname.slice("/docs/".length))
+      : location.pathname.startsWith("/project/docs/")
+        ? decodeURIComponent(location.pathname.slice("/project/docs/".length))
+        : location.pathname.startsWith("/knowledge/docs/")
+          ? decodeURIComponent(location.pathname.slice("/knowledge/docs/".length))
+          : null;
     const current =
       !external &&
       link.href.startsWith("/") &&
-      link.href === `${location.pathname}${location.search}`;
+      routeDocumentPath !== null &&
+      hrefCorpusPath(link.href) === routeDocumentPath;
     const kind = external ? undefined : linkKind(link.href, corpus);
     // Resolve the target through the corpus index for the row's category, date
     // and status dot (no extra fetch; the index is already loaded).
-    const entry = external ? undefined : corpus?.get(link.href.replace(/^\/docs\//, ""))?.entry;
+    const entry = external
+      ? undefined
+      : corpus?.get(link.href.replace(/^\/(?:project\/|knowledge\/)?docs\//, ""))?.entry;
     const statusInfo = entry?.status ? valueLabel(entry.kind ?? "", entry.status) : null;
     const className = `meta-link meta-link--row${current ? " is-current" : ""}`;
     const body = (

@@ -16,6 +16,7 @@ import {
   type DocumentMode,
 } from "../lib/documentModes";
 import { Icon } from "../lib/icon";
+import { documentPathAtRoute } from "../lib/documentRoutes";
 import { normalizeHeadingText } from "../lib/headings";
 import { renderMath } from "../lib/katexRender";
 import {
@@ -194,8 +195,12 @@ export function DocumentView({ path, frontmatter, markdown, isMap }: DocumentVie
   // applies to the document it names; `consumed` pairs the anchor with the
   // navigation key that produced it, which keeps a later re-render from
   // requesting it again while a fresh visit to the same anchor still scrolls.
+  const routePath = documentPathAtRoute(location.pathname);
+  const legacyRoutePath = location.pathname.startsWith("/docs/")
+    ? location.pathname.slice("/docs/".length)
+    : null;
   const routeAnchor =
-    location.pathname === `/docs/${path}`
+    (routePath ?? legacyRoutePath) === path
       ? decodeURIComponent(location.hash.replace(/^#/, "")) || null
       : null;
   const [consumed, setConsumed] = useState<string | null>(null);

@@ -1,5 +1,5 @@
 /**
- * WikiGraphView — the `/wiki/graph` surface: the shared `GraphWorkspace` over
+ * WikiGraphView — the `/knowledge/wiki/graph` surface: the shared `GraphWorkspace` over
  * the wiki graph data (analysis B1/B2/D1/D2/D4).
  */
 import { useCallback, useEffect, useMemo, useState } from "react";

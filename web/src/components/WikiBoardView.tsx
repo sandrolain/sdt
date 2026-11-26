@@ -1,5 +1,5 @@
 /**
- * WikiBoardView — the `/wiki/board` surface.
+ * WikiBoardView — the `/knowledge/wiki/board` surface.
  *
  * Mounts a board-scoped `DockviewReact` (centre = the shared `JsonCanvas`, right
  * edge = `BoardControls`) and owns the data fetch, the source selection, the

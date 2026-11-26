@@ -3,17 +3,19 @@ import { boardPath, parseBoardSplat, buildLevels } from "./boardRoute";
 import type { BoardModel } from "./canvas";
 
 function splatOf(path: string): string {
-  return path.replace(/^\/wiki\/board\/?/, "");
+  return path.replace(/^\/knowledge\/wiki\/board\/?/, "");
 }
 
 describe("boardRoute", () => {
   it("builds the three route shapes", () => {
-    expect(boardPath("", [])).toBe("/wiki/board");
-    expect(boardPath("context/wiki/x.canvas", [])).toBe("/wiki/board/context/wiki/x.canvas");
-    expect(boardPath("context/wiki/x.canvas", ["a1", "b2"])).toBe(
-      "/wiki/board/context/wiki/x.canvas/e/a1/e/b2",
+    expect(boardPath("", [])).toBe("/knowledge/wiki/board");
+    expect(boardPath("context/wiki/x.canvas", [])).toBe(
+      "/knowledge/wiki/board/context/wiki/x.canvas",
     );
-    expect(boardPath("", ["a1"])).toBe("/wiki/board/e/a1");
+    expect(boardPath("context/wiki/x.canvas", ["a1", "b2"])).toBe(
+      "/knowledge/wiki/board/context/wiki/x.canvas/e/a1/e/b2",
+    );
+    expect(boardPath("", ["a1"])).toBe("/knowledge/wiki/board/e/a1");
   });
 
   it("parses every built route back to its source + ids", () => {

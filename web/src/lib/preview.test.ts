@@ -10,6 +10,7 @@ afterEach(() => {
 describe("previewPathFromHref", () => {
   it("resolves docs and wiki routes", () => {
     expect(previewPathFromHref("/docs/context/wiki/a.md")).toBe("context/wiki/a.md");
+    expect(previewPathFromHref("/knowledge/docs/context/wiki/a.md")).toBe("context/wiki/a.md");
     expect(previewPathFromHref("/wiki/backend")).toBe("context/wiki/backend.md");
   });
 

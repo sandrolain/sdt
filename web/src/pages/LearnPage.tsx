@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { fetchCourse, fetchLesson, type CourseBundle, type LessonBundle } from "../lib/learn";
+import { documentRoute } from "../lib/documentRoutes";
 import { renderMarkdown } from "../lib/markdown";
 import { QtiPracticeList } from "./QtiPracticeItem";
 
@@ -104,11 +105,13 @@ function CourseView({ course }: { course: CourseBundle }) {
               const material = course.materials?.[concept];
               return (
                 <li key={concept}>
-                  <Link to={`/learn/lesson/${concept}`}>{concept.split("/").pop()}</Link>
+                  <Link to={`/knowledge/learn/lesson/${concept}`}>{concept.split("/").pop()}</Link>
                   {material ? (
                     <>
                       {" · "}
-                      <Link to={`/docs/${material.path}`}>{material.title ?? "Material"}</Link>
+                      <Link to={documentRoute(material.path, "knowledge")}>
+                        {material.title ?? "Material"}
+                      </Link>
                     </>
                   ) : null}
                 </li>
@@ -177,7 +180,7 @@ function LessonView({ lesson }: { lesson: LessonBundle }) {
         <>
           <h2>Material</h2>
           <p>
-            <Link to={`/docs/${lesson.material.path}`}>
+            <Link to={documentRoute(lesson.material.path, "knowledge")}>
               {lesson.material.title ?? lesson.material.path}
             </Link>
           </p>
@@ -190,7 +193,7 @@ function LessonView({ lesson }: { lesson: LessonBundle }) {
           {lesson.practice.map((note) => (
             <section key={note.path}>
               <h3>
-                <Link to={`/docs/${note.path}`}>{note.title ?? note.path}</Link>
+                <Link to={documentRoute(note.path, "knowledge")}>{note.title ?? note.path}</Link>
               </h3>
               {note.cases.map((practiceCase) => (
                 <article key={practiceCase.title}>

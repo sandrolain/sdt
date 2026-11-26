@@ -103,7 +103,7 @@ describe("DocMetaPanel", () => {
     expect(screen.getByText("beta")).toBeTruthy();
     const link = screen
       .getAllByRole("link")
-      .find((el) => el.getAttribute("href") === "/docs/context/analysis/a.md");
+      .find((el) => el.getAttribute("href") === "/project/docs/context/analysis/a.md");
     expect(link).toBeTruthy();
     // kind glyph + colour from the corpus path fallback, with the human label
     expect(screen.getAllByLabelText("Analyses").length).toBeGreaterThan(0);
@@ -184,7 +184,7 @@ describe("DocMetaPanel", () => {
     });
     const link = screen
       .getAllByRole("link")
-      .find((el) => el.getAttribute("href") === "/docs/context/analysis/a.md");
+      .find((el) => el.getAttribute("href") === "/project/docs/context/analysis/a.md");
     expect(link).toBeTruthy();
   });
 
@@ -203,7 +203,7 @@ describe("DocMetaPanel", () => {
   it("marks the link to the current route with aria-current", () => {
     mockFetch();
     render(
-      <MemoryRouter initialEntries={["/docs/context/analysis/a.md"]}>
+      <MemoryRouter initialEntries={["/project/docs/context/analysis/a.md"]}>
         <DocMetaPanel doc={DOC as never} />
       </MemoryRouter>,
     );
@@ -554,7 +554,7 @@ describe("DocMetaPanel", () => {
     }) as unknown as typeof fetch;
     renderPanel(DOC, "links");
     const link = await screen.findByRole("link", { name: /Plan X/ });
-    expect(link.getAttribute("href")).toBe("/docs/context/plan/plan-x.md");
+    expect(link.getAttribute("href")).toBe("/project/docs/context/plan/plan-x.md");
     expect(
       within(screen.getByLabelText("Document metadata")).getByText("Referenced by"),
     ).toBeTruthy();
@@ -601,10 +601,10 @@ describe("DocMetaPanel", () => {
   it("navigates a link row through the router, not a full page load", async () => {
     mockFetch();
     render(
-      <MemoryRouter initialEntries={["/docs/context/notes/x.md"]}>
+      <MemoryRouter initialEntries={["/project/docs/context/notes/x.md"]}>
         <Routes>
           <Route
-            path="/docs/*"
+            path="*"
             element={
               <>
                 <LocationProbe />
@@ -618,14 +618,14 @@ describe("DocMetaPanel", () => {
     const row = await waitFor(() => {
       const found = screen
         .getAllByRole("link")
-        .find((el) => el.getAttribute("href") === "/docs/context/analysis/a.md");
+        .find((el) => el.getAttribute("href") === "/project/docs/context/analysis/a.md");
       if (!found) throw new Error("link row not rendered");
       return found;
     });
     await userEvent.click(row);
     // the router location moved, so the app did not reload: the tab stack, the
     // reading position and the dockview layout all survive the click
-    expect(screen.getByTestId("probe").textContent).toBe("/docs/context/analysis/a.md");
+    expect(screen.getByTestId("probe").textContent).toBe("/project/docs/context/analysis/a.md");
   });
 
   it("reports a document nothing references", async () => {

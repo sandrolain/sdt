@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import { Link } from "react-router-dom";
+import { documentRoute } from "../lib/documentRoutes";
 import { formatFieldDateTime } from "../lib/frontmatter";
 import { Icon } from "../lib/icon";
 import {
@@ -244,7 +245,7 @@ function TaskDetails({ task }: { task: DelegatedTask }) {
           value={
             task.plan ? (
               <>
-                <Link to={`/docs/${task.plan}`}>{task.plan}</Link>
+                <Link to={documentRoute(task.plan)}>{task.plan}</Link>
                 {` · ${planScopeLabel(task.phase)}`}
               </>
             ) : (

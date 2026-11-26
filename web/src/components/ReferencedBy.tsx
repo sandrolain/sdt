@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
+import { documentRoute } from "../lib/documentRoutes";
 import { fetchBacklinks, type Backlink } from "../lib/api";
 import { KIND_ORDER, kindIcon, kindLabel, kindFromPath, type EntryFilterKind } from "../lib/kinds";
 import { displayTitle } from "../lib/titles";
@@ -100,7 +101,7 @@ export function ReferencedBy({ path, heading, compact = false }: ReferencedByPro
             <li key={ref.path}>
               <NavLink
                 className="referrers__item"
-                to={`/docs/${ref.path}`}
+                to={documentRoute(ref.path)}
                 title={ref.summary || ref.path}
                 end
               >

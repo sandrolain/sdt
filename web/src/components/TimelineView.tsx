@@ -1,11 +1,12 @@
 /**
- * TimelineView — the `/docs/timeline` surface: the corpus over time. Calendar,
+ * TimelineView — the `/project/timeline` surface: the corpus over time. Calendar,
  * heatmap and the month's document list are draggable dockview panels
  * (persisted); the list carries a kind filter and pagination. Falls back to a
  * static two-column layout in tests.
  */
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
+import { documentRoute } from "../lib/documentRoutes";
 import { DockviewReact, type IDockviewPanelProps } from "dockview-react";
 import type { TreeEntry } from "../lib/api";
 import { useCorpusEntries } from "../lib/corpusView";
@@ -319,7 +320,7 @@ function TimelineRow({ entry }: { entry: TreeEntry }) {
       <button
         type="button"
         className="timeline__doc"
-        onClick={() => navigate(`/docs/${entry.path}`)}
+        onClick={() => navigate(documentRoute(entry.path))}
       >
         <Icon name={kindIcon(kind)} style={{ color: kindColor(kind) }} title={kindLabel(kind)} />
         <span className="timeline__doc-title">

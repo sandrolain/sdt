@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { TreeEntry } from "./api";
-import { availableKinds, entryKind, KIND_ORDER, kindFromPath, kindLabel } from "./kinds";
+import {
+  availableKinds,
+  DOCUMENT_KINDS_BY_SCOPE,
+  entryKind,
+  entryScope,
+  KIND_ORDER,
+  kindFromPath,
+  kindLabel,
+} from "./kinds";
 
 function entry(patch: Partial<TreeEntry>): TreeEntry {
   return { path: "context/x/a.md", ...patch };
@@ -50,6 +58,66 @@ describe("entryKind", () => {
   it("treats mermaid entries as their own kind", () => {
     expect(entryKind(entry({ mermaid: true, kind: "mermaid" }))).toBe("mermaid");
     expect(entryKind(entry({ mermaid: true }))).toBe("mermaid");
+  });
+});
+
+describe("entryScope", () => {
+  it("assigns the declared folders to their document sections", () => {
+    expect(DOCUMENT_KINDS_BY_SCOPE.project).toEqual(
+      expect.arrayContaining([
+        "instructions",
+        "analysis",
+        "notes",
+        "tasks",
+        "plan",
+        "worklog",
+        "decision",
+        "questions",
+        "proposal",
+        "prompt",
+        "architecture",
+      ]),
+    );
+    expect(DOCUMENT_KINDS_BY_SCOPE.knowledge).toEqual(
+      expect.arrayContaining([
+        "wiki",
+        "source",
+        "research",
+        "lesson",
+        "material",
+        "practice",
+        "assessment",
+        "theme",
+        "syllabus",
+      ]),
+    );
+    expect(DOCUMENT_KINDS_BY_SCOPE.project).not.toContain("wiki");
+    expect(DOCUMENT_KINDS_BY_SCOPE.knowledge).not.toContain("analysis");
+  });
+
+  it("classifies every entry into exactly one of Project or Knowledge", () => {
+    const entries = [
+      entry({ path: "context/wiki/a.md", kind: "wiki" }),
+      entry({ path: "context/learning/a.md", kind: "lesson" }),
+      entry({ path: "context/research/a.md", kind: "research" }),
+      entry({ path: "context/analysis/a.md", kind: "analysis" }),
+      entry({ path: "context/wiki/a.canvas", canvas: true }),
+      entry({ path: "context/diagrams/a.mmd", mermaid: true }),
+      entry({ path: "context/unknown/a.bin" }),
+    ];
+    const memberships = entries.map((item) =>
+      ["project", "knowledge"].filter((s) => entryScope(item) === s),
+    );
+    expect(memberships.every((scopes) => scopes.length === 1)).toBe(true);
+    expect(entries.map(entryScope)).toEqual([
+      "knowledge",
+      "knowledge",
+      "knowledge",
+      "project",
+      "knowledge",
+      "project",
+      "project",
+    ]);
   });
 });
 

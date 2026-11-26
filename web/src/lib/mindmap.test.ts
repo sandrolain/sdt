@@ -130,8 +130,12 @@ describe("parseMapDocument", () => {
     ].join("\n");
     const root = parseMapDocument(md, { basePath: "context/wiki/root.md", wikiIndex: INDEX });
     expect(JSON.stringify(root)).not.toContain("kind: notes");
-    expect(root.children[0].content).toBe('see <a href="/wiki/accounts">Account Service</a>');
-    expect(root.children[1].content).toBe('doc <a href="/docs/context/notes/other.md">other</a>');
+    expect(root.children[0].content).toBe(
+      'see <a href="/knowledge/wiki/accounts">Account Service</a>',
+    );
+    expect(root.children[1].content).toBe(
+      'doc <a href="/project/docs/context/notes/other.md">other</a>',
+    );
   });
 
   it("does not mangle verb-form wikilinks", () => {

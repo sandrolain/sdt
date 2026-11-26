@@ -65,8 +65,8 @@ describe("renderMarkdown", () => {
       basePath: "context/wiki/accounts.md",
       wikiIndex: INDEX,
     });
-    expect(html).toContain('href="/wiki/accounts"');
-    expect(html).toContain('href="/docs/context/notes/other.md"');
+    expect(html).toContain('href="/knowledge/wiki/accounts"');
+    expect(html).toContain('href="/project/docs/context/notes/other.md"');
   });
 
   it("keeps a bare fragment on the current document instead of resolving a path", () => {
@@ -76,7 +76,7 @@ describe("renderMarkdown", () => {
 
   it("keeps the fragment of a relative link to another document", () => {
     const html = renderMarkdown("[other](./o.md#findings)", { basePath: "context/notes/n.md" });
-    expect(html).toContain('href="/docs/context/notes/o.md#findings"');
+    expect(html).toContain('href="/project/docs/context/notes/o.md#findings"');
   });
 
   it("resolves body images through /api/file and keeps remote srcs", () => {

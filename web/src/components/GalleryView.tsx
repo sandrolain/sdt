@@ -1,11 +1,12 @@
 /**
- * GalleryView — the `/docs/gallery` surface: the corpus as a card grid, one card
+ * GalleryView — the `/project/gallery` surface: the corpus as a card grid, one card
  * per document (thumbnail, kind, category, dates, status, summary), with a
  * multi-select kind filter and a newest-first order. Clicking a card opens the
  * document.
  */
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { documentRoute } from "../lib/documentRoutes";
 import type { TreeEntry } from "../lib/api";
 import { categoryColor, categoryIcon } from "../lib/categories";
 import { useCorpusEntries } from "../lib/corpusView";
@@ -98,7 +99,7 @@ export function GalleryView() {
           <GalleryCard
             key={entry.path}
             entry={entry}
-            onOpen={() => navigate(`/docs/${entry.path}`)}
+            onOpen={() => navigate(documentRoute(entry.path))}
           />
         ))}
       </div>

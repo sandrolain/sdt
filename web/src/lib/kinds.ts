@@ -24,6 +24,69 @@ export type EntryKind =
   | "mermaid"
   | "other";
 export type EntryFilterKind = EntryKind | "canvas";
+export type DocumentScope = "project" | "knowledge";
+
+/** Kind folders owned by each Documents route; special forms can be path-owned in either lane. */
+export const DOCUMENT_KINDS_BY_SCOPE: Record<DocumentScope, readonly EntryFilterKind[]> = {
+  project: [
+    "instructions",
+    "analysis",
+    "notes",
+    "tasks",
+    "plan",
+    "worklog",
+    "decision",
+    "questions",
+    "proposal",
+    "prompt",
+    "architecture",
+    "canvas",
+    "mermaid",
+    "other",
+  ],
+  knowledge: [
+    "wiki",
+    "source",
+    "research",
+    "lesson",
+    "material",
+    "practice",
+    "assessment",
+    "theme",
+    "syllabus",
+    "canvas",
+    "mermaid",
+    "other",
+  ],
+};
+
+const KNOWLEDGE_KINDS = new Set<EntryFilterKind>([
+  "wiki",
+  "source",
+  "research",
+  "lesson",
+  "material",
+  "practice",
+  "assessment",
+  "theme",
+  "syllabus",
+]);
+
+/** Classify each corpus entry into exactly one of the two document workspaces. */
+export function entryScope(e: TreeEntry): DocumentScope {
+  const kind = entryKind(e);
+  if (KNOWLEDGE_KINDS.has(kind)) return "knowledge";
+  if (kind === "canvas" || kind === "mermaid" || kind === "other") {
+    return e.path.startsWith("context/wiki/") || e.path.startsWith("context/learning/")
+      ? "knowledge"
+      : "project";
+  }
+  return "project";
+}
+
+export function scopeForPath(path: string, kind?: string): DocumentScope {
+  return entryScope({ path, kind } as TreeEntry);
+}
 
 /** Stable, deduped list of visible kinds, in corpus-sensible order. */
 export const KIND_ORDER: EntryKind[] = [

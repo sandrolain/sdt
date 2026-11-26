@@ -12,7 +12,8 @@ import { fetchSearch, fetchVocab, type VocabResponse } from "../lib/api";
 import { fetchSemanticStatus, type SemanticStatus } from "../lib/semantic";
 import { MAP_ICON } from "../lib/documentModes";
 import { formatFieldDateOnly } from "../lib/frontmatter";
-import { kindLabel } from "../lib/kinds";
+import { kindLabel, scopeForPath } from "../lib/kinds";
+import { documentRoute } from "../lib/documentRoutes";
 import { Icon } from "../lib/icon";
 import { STATUS_VALUES } from "../lib/frontmatter";
 import { SkeletonLines } from "./Skeleton";
@@ -136,7 +137,11 @@ export function SearchPalette({ open, onOpenChange }: SearchPaletteProps) {
 
   const select = (path: string, section?: string) => {
     onOpenChange(false);
-    navigate(resultRoute(path, section));
+    const route = resultRoute(path, section);
+    if (route.startsWith("/docs/")) {
+      const hash = route.includes("#") ? `#${route.split("#", 2)[1]}` : "";
+      navigate(documentRoute(path, scopeForPath(path), hash));
+    } else navigate(route);
   };
 
   const more = hasMore(state);

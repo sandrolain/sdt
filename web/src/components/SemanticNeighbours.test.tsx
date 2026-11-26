@@ -32,7 +32,7 @@ describe("SemanticNeighbours", () => {
     ) as unknown as typeof fetch;
     renderTab("context/notes/a.md");
     const link = await screen.findByRole("link", { name: /Beta/ });
-    expect(link.getAttribute("href")).toBe("/docs/context/analysis/b.md");
+    expect(link.getAttribute("href")).toBe("/project/docs/context/analysis/b.md");
     expect(screen.getByText("0.90")).toBeTruthy();
   });
 

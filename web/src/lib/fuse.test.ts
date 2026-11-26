@@ -15,13 +15,19 @@ describe("extractMapRefs", () => {
     const root = node("root", [
       node('<a href="/wiki/topic.map">Topic</a>'),
       node('<a href="/docs/context/notes/plan.map.md">Plan</a>'),
+      node('<a href="/knowledge/docs/context/wiki/topic.map.md">Knowledge map</a>'),
       node('<a href="https://example.com/x.md">Ext</a>'),
     ]);
     const index = new Map<string, MapRef>([
       ["topic.map", mapRef("topic.map", "Topic", node("t"))],
       ["context/notes/plan.map.md", mapRef("context/notes/plan.map.md", "Plan", node("p"))],
+      ["context/wiki/topic.map.md", mapRef("context/wiki/topic.map.md", "Knowledge", node("k"))],
     ]);
-    expect(extractMapRefs(root, index).sort()).toEqual(["context/notes/plan.map.md", "topic.map"]);
+    expect(extractMapRefs(root, index).sort()).toEqual([
+      "context/notes/plan.map.md",
+      "context/wiki/topic.map.md",
+      "topic.map",
+    ]);
   });
 });
 

@@ -104,12 +104,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function renderView(initial = "/wiki/board") {
+function renderView(initial = "/knowledge/wiki/board") {
   return render(
     <MemoryRouter initialEntries={[initial]}>
       <OpenDocsProvider>
         <Routes>
-          <Route path="/wiki/board/*" element={<WikiBoardView />} />
+          <Route path="/knowledge/wiki/board/*" element={<WikiBoardView />} />
         </Routes>
       </OpenDocsProvider>
     </MemoryRouter>,

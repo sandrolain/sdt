@@ -1,4 +1,5 @@
 import type { TreeEntry } from "./api";
+import { documentRoute } from "./documentRoutes";
 
 /** id → title and title → id lookups for wiki pages, derived from the tree. */
 export interface WikiIndex {
@@ -63,12 +64,12 @@ export function resolveWikiLink(link: ParsedWikiLink, index?: WikiIndex): string
 
 /** Browser route for a wiki page id. */
 export function wikiHref(id: string): string {
-  return `/wiki/${id}`;
+  return `/knowledge/wiki/${id}`;
 }
 
 /** Browser route for a corpus document path. */
 export function docHref(path: string): string {
-  return `/docs/${path}`;
+  return documentRoute(path);
 }
 
 /** Corpus path and fragment behind a docs/wiki route href. */
@@ -90,14 +91,26 @@ const DOCS_MAP_ROUTE = "/docs/map";
 export function docsTargetFromHref(href: string): DocsTarget | null {
   const [pathname, fragment] = href.split("#");
   const hash = fragment ? `#${fragment}` : "";
-  if (pathname.startsWith("/docs/")) {
+  const docsPrefix = pathname.startsWith("/knowledge/docs/")
+    ? "/knowledge/docs/"
+    : pathname.startsWith("/project/docs/")
+      ? "/project/docs/"
+      : pathname.startsWith("/docs/")
+        ? "/docs/"
+        : null;
+  if (docsPrefix) {
     if (pathname === DOCS_MAP_ROUTE) return null;
-    const path = decodeURIComponent(pathname.slice("/docs/".length));
+    const path = decodeURIComponent(pathname.slice(docsPrefix.length));
     return path ? { path, hash } : null;
   }
-  if (pathname.startsWith("/wiki/")) {
-    const id = pathname.slice("/wiki/".length);
-    if (!id || id === "graph" || id === "board") return null;
+  const wikiPrefix = pathname.startsWith("/knowledge/wiki/")
+    ? "/knowledge/wiki/"
+    : pathname.startsWith("/wiki/")
+      ? "/wiki/"
+      : null;
+  if (wikiPrefix) {
+    const id = pathname.slice(wikiPrefix.length);
+    if (!id || id === "graph" || id === "board" || id.startsWith("board/")) return null;
     return { path: `context/wiki/${decodeURIComponent(id)}.md`, hash };
   }
   return null;

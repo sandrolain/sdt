@@ -1,14 +1,26 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { fetchTree } from "../lib/api";
+import {
+  documentPathAtRoute,
+  documentRootRoute,
+  documentRoute,
+  documentScopeAtPath,
+} from "../lib/documentRoutes";
 import { initialOpenDocs, loadOpenDocs, openDocsReducer, saveOpenDocs } from "../lib/openDocs";
 import { OpenDocsContext, type OpenDocsApi } from "../lib/openDocsContext";
 
-/** Route prefix for the documents section. */
+/** Legacy route prefix retained for existing deep links. */
 const DOCS_PREFIX = "/docs/";
 
-/** Reserved docs sub-route that is a view, not a document path. */
-const DOCS_MAP_PATH = "/docs/map";
+/** Old standalone view routes redirect elsewhere; they are not document paths. */
+const LEGACY_VIEW_PATHS = new Set([
+  "/docs/map",
+  "/docs/gallery",
+  "/docs/timeline",
+  "/docs/kanban",
+  "/docs/dashboard",
+]);
 
 /**
  * App-level open-documents stack: survives wiki ↔ documents navigation so the
@@ -31,9 +43,14 @@ export function OpenDocsProvider({ children }: { children: ReactNode }) {
 
   // route → state: an unknown docs path replaces the stack, a known one activates
   useEffect(() => {
+    const scopedPath = documentPathAtRoute(location.pathname);
+    if (scopedPath !== null) {
+      if (scopedPath) dispatch({ type: "route", path: scopedPath });
+      return;
+    }
     if (!location.pathname.startsWith(DOCS_PREFIX)) return;
-    // /docs/map is the semantic-map view, not a document path.
-    if (location.pathname === DOCS_MAP_PATH) return;
+    // Old standalone views redirect to their owning section and are not documents.
+    if (LEGACY_VIEW_PATHS.has(location.pathname)) return;
     const path = location.pathname.slice(DOCS_PREFIX.length);
     if (path) dispatch({ type: "route", path });
   }, [location.pathname]);
@@ -63,10 +80,16 @@ export function OpenDocsProvider({ children }: { children: ReactNode }) {
   const open = useCallback(
     (path: string, hash = "") => {
       dispatch({ type: "open", path });
+      const route = documentRoute(path);
       // mark the destination before navigating: the dockview activation echo
       // fires first and must see that we are already heading here
-      locationRef.current = { ...locationRef.current, pathname: `${DOCS_PREFIX}${path}`, hash };
-      navigate(`${DOCS_PREFIX}${path}${hash}`);
+      locationRef.current = {
+        ...locationRef.current,
+        pathname: route,
+        search: "",
+        hash,
+      };
+      navigate(`${route}${hash}`);
     },
     [navigate],
   );
@@ -74,9 +97,15 @@ export function OpenDocsProvider({ children }: { children: ReactNode }) {
   const activate = useCallback(
     (path: string) => {
       dispatch({ type: "activate", path });
-      if (locationRef.current.pathname === `${DOCS_PREFIX}${path}`) return;
-      locationRef.current = { ...locationRef.current, pathname: `${DOCS_PREFIX}${path}`, hash: "" };
-      navigate(`${DOCS_PREFIX}${path}`);
+      const route = documentRoute(path);
+      if (locationRef.current.pathname === route && locationRef.current.search === "") return;
+      locationRef.current = {
+        ...locationRef.current,
+        pathname: route,
+        search: "",
+        hash: "",
+      };
+      navigate(route);
     },
     [navigate],
   );
@@ -88,14 +117,19 @@ export function OpenDocsProvider({ children }: { children: ReactNode }) {
       const wasActive = state.active === path;
       const next = wasActive ? (remaining[index - 1] ?? remaining[index] ?? null) : state.active;
       dispatch({ type: "close", path });
-      if (wasActive) navigate(next ? `${DOCS_PREFIX}${next}` : "/docs");
+      if (wasActive)
+        navigate(
+          next
+            ? documentRoute(next)
+            : documentRootRoute(documentScopeAtPath(locationRef.current.pathname) ?? "project"),
+        );
     },
     [state, navigate],
   );
 
   const closeAll = useCallback(() => {
     dispatch({ type: "closeAll" });
-    navigate("/docs");
+    navigate(documentRootRoute(documentScopeAtPath(locationRef.current.pathname) ?? "project"));
   }, [navigate]);
 
   // Cmd/Ctrl+W closes the active document unless focus is in a form control

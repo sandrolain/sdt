@@ -12,10 +12,10 @@ describe("WikiPageDetail", () => {
       <MemoryRouter initialEntries={["/wiki/topic.map"]}>
         <Routes>
           <Route path="/wiki/*" element={<WikiPageDetail />} />
-          <Route path="/docs/*" element={<p>docs route</p>} />
+          <Route path="/knowledge/docs/*" element={<p>knowledge docs route</p>} />
         </Routes>
       </MemoryRouter>,
     );
-    expect(screen.getByText("docs route")).toBeTruthy();
+    expect(screen.getByText("knowledge docs route")).toBeTruthy();
   });
 });

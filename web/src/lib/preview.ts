@@ -25,13 +25,25 @@ export function previewPathFromHref(href: string): string | null {
   // a `#fragment` names a section, not a document: the card previews the file
   // the fragment belongs to, so it must not travel into the query
   const [pathname] = href.split(/[?#]/);
-  if (pathname.startsWith("/docs/")) {
-    const path = pathname.slice("/docs/".length);
+  const docsPrefix = pathname.startsWith("/knowledge/docs/")
+    ? "/knowledge/docs/"
+    : pathname.startsWith("/project/docs/")
+      ? "/project/docs/"
+      : pathname.startsWith("/docs/")
+        ? "/docs/"
+        : null;
+  if (docsPrefix) {
+    const path = pathname.slice(docsPrefix.length);
     return path ? decodeURIComponent(path) : null;
   }
-  if (pathname.startsWith("/wiki/")) {
-    const id = pathname.slice("/wiki/".length);
-    if (!id || id === "graph" || id === "board") return null;
+  const wikiPrefix = pathname.startsWith("/knowledge/wiki/")
+    ? "/knowledge/wiki/"
+    : pathname.startsWith("/wiki/")
+      ? "/wiki/"
+      : null;
+  if (wikiPrefix) {
+    const id = pathname.slice(wikiPrefix.length);
+    if (!id || id === "graph" || id === "board" || id.startsWith("board/")) return null;
     return `context/wiki/${decodeURIComponent(id)}.md`;
   }
   return null;

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { SearchResult } from "./api";
 import { KIND_ORDER, type EntryKind } from "./kinds";
 import { displayTitle } from "./titles";
+import { documentRoute } from "./documentRoutes";
 
 /** Results per request; "show more" asks for one more page on top of what is shown. */
 export const SEARCH_LIMIT = 20;
@@ -154,7 +155,7 @@ function withFilter(state: PaletteState, patch: Partial<SearchFilters>): Palette
  * becomes the fragment, so the hit deep-links to where it matched.
  */
 export function resultRoute(path: string, section?: string): string {
-  return section ? `/docs/${path}#${section}` : `/docs/${path}`;
+  return documentRoute(path, undefined, section ? `#${section}` : "");
 }
 
 export interface HighlightSegment {

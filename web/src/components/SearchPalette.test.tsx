@@ -11,6 +11,7 @@ function LocationProbe() {
   return (
     <span data-testid="location">
       {loc.pathname}
+      {loc.search}
       {loc.hash}
     </span>
   );
@@ -20,7 +21,7 @@ function renderPalette(onOpenChange = vi.fn()) {
   const view = render(
     <MemoryRouter initialEntries={["/docs"]}>
       <Routes>
-        <Route path="/docs/*" element={<LocationProbe />} />
+        <Route path="*" element={<LocationProbe />} />
       </Routes>
       <SearchPalette open onOpenChange={onOpenChange} />
     </MemoryRouter>,
@@ -35,7 +36,7 @@ function renderToggleablePalette() {
     return (
       <MemoryRouter initialEntries={["/docs"]}>
         <Routes>
-          <Route path="/docs/*" element={<LocationProbe />} />
+          <Route path="*" element={<LocationProbe />} />
         </Routes>
         <button type="button" onClick={() => setOpen((value) => !value)}>
           toggle
@@ -194,7 +195,9 @@ describe("SearchPalette", () => {
     const item = await screen.findByText("Note");
     await userEvent.click(item);
     await waitFor(() => {
-      expect(screen.getByTestId("location").textContent).toBe("/docs/context/notes/n.md#findings");
+      expect(screen.getByTestId("location").textContent).toBe(
+        "/project/docs/context/notes/n.md#findings",
+      );
     });
   });
 
@@ -224,7 +227,9 @@ describe("SearchPalette", () => {
 
     await userEvent.click(item);
     await waitFor(() => {
-      expect(screen.getByTestId("location").textContent).toBe("/docs/context/wiki/alpha.md");
+      expect(screen.getByTestId("location").textContent).toBe(
+        "/knowledge/docs/context/wiki/alpha.md",
+      );
     });
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });

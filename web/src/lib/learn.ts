@@ -129,10 +129,13 @@ export function learnLinkForPath(path: string): LearnLink | null {
   if (rel.endsWith(".assessment.md") || rel.endsWith(".theme.md")) return null;
   if (rel.endsWith(".syllabus.md")) {
     return {
-      to: `/learn/course/${rel.slice(0, -".syllabus.md".length)}`,
+      to: `/knowledge/learn/course/${rel.slice(0, -".syllabus.md".length)}`,
       label: "Apri il corso",
     };
   }
   if (!rel.endsWith(".md") || rel.startsWith("themes/") || rel.startsWith("syllabi/")) return null;
-  return { to: `/learn/lesson/${rel.slice(0, -".md".length)}`, label: "Apri come lezione" };
+  return {
+    to: `/knowledge/learn/lesson/${rel.slice(0, -".md".length)}`,
+    label: "Apri come lezione",
+  };
 }

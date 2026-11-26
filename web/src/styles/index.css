@@ -168,6 +168,54 @@
     background: var(--bg-rise);
     color: var(--fg);
   }
+  .top-bar__menu-trigger {
+    border: 0;
+    font: inherit;
+    cursor: pointer;
+  }
+  .top-bar__menu-trigger:focus-visible,
+  .top-bar__menu-item:focus-visible,
+  .tree-entry__learn:focus-visible {
+    outline: 2px solid var(--ctp-blue);
+    outline-offset: 2px;
+  }
+  .top-bar__menu-popover {
+    min-width: 12rem;
+    padding: 0.25rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-mantle);
+    box-shadow: 0 4px 16px var(--shadow-color);
+    z-index: 1000;
+  }
+  .top-bar__menu {
+    display: grid;
+    gap: 0.125rem;
+    outline: none;
+  }
+  .top-bar__menu-item {
+    padding: 0.45rem 0.65rem;
+    border-radius: var(--radius-sm);
+    color: var(--fg-dim);
+    cursor: pointer;
+  }
+  .top-bar__menu-item[data-focused],
+  .top-bar__menu-item[data-selected] {
+    background: var(--bg-hover);
+    color: var(--fg);
+  }
+  .tree-entry__learn {
+    display: inline-flex;
+    margin: 0 0 0.25rem 2rem;
+    padding: 0.2rem 0.4rem;
+    border-radius: var(--radius-sm);
+    color: var(--fg-dim);
+    font-size: 0.78rem;
+  }
+  .tree-entry__learn:hover {
+    background: var(--bg-hover);
+    color: var(--fg);
+  }
   .top-bar__actions {
     display: flex;
     align-items: center;
@@ -5510,6 +5558,24 @@
       scroll-behavior: auto !important;
     }
   }
+  @media (max-width: 1150px) {
+    .top-bar {
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+    .top-bar__tabs {
+      order: 3;
+      flex-basis: 100%;
+      justify-content: flex-start;
+      overflow-x: auto;
+    }
+    .top-bar__actions {
+      margin-left: auto;
+    }
+    .top-bar__tab {
+      padding-inline: 0.55rem;
+    }
+  }
   @media (max-width: 900px) {
     .delegation-header {
       align-items: flex-start;
@@ -5538,6 +5604,27 @@
     }
     .panel--meta {
       display: none;
+    }
+  }
+  @media (max-width: 600px) {
+    .top-bar {
+      width: 100%;
+      min-width: 0;
+    }
+    .top-bar__tabs {
+      min-width: 0;
+      max-width: 100%;
+      flex-wrap: wrap;
+      overflow: visible;
+      gap: 0.125rem;
+    }
+    .top-bar__group {
+      flex: 0 0 auto;
+    }
+    .top-bar__tab {
+      gap: 0.2rem;
+      padding-inline: 0.4rem;
+      font-size: 0.9rem;
     }
   }
 }

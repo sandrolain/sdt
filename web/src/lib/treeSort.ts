@@ -69,7 +69,7 @@ export function sortEntries(entries: TreeEntry[], key: TreeSortKey): TreeEntry[]
 /** Group entries into kind folders, ordered by KIND_ORDER with canvas last.
  *  Every known kind is returned (empty groups allowed, count 0); the canvas
  *  group appears only when the corpus actually contains .canvas files. */
-export function groupByKind(entries: TreeEntry[]): TreeGroup[] {
+export function groupByKind(entries: TreeEntry[], includeEmptyCanvas = false): TreeGroup[] {
   const map = new Map<EntryFilterKind, TreeEntry[]>();
   for (const entry of entries) {
     const kind = entryKind(entry);
@@ -79,7 +79,9 @@ export function groupByKind(entries: TreeEntry[]): TreeGroup[] {
   }
   return [
     ...KIND_ORDER.map((kind) => ({ kind, entries: map.get(kind) ?? [] })),
-    ...(map.has("canvas") ? [{ kind: "canvas" as const, entries: map.get("canvas") ?? [] }] : []),
+    ...(map.has("canvas") || includeEmptyCanvas
+      ? [{ kind: "canvas" as const, entries: map.get("canvas") ?? [] }]
+      : []),
   ];
 }
 
