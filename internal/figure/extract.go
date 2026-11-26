@@ -90,9 +90,12 @@ type Finding struct {
 	Message  string `json:"message"`
 }
 
-// Counts is the found / placed / dropped bookkeeping the counters note
-// records.
+// Counts is the source diagnostics and found / placed / dropped bookkeeping.
 type Counts struct {
+	Images               int `json:"images"`                 // source image occurrences before pairing
+	CaptionOccurrences   int `json:"caption_occurrences"`    // active caption headings, including repeats
+	DuplicateCaptions    int `json:"duplicate_captions"`     // repeated active headings after the first Figure ID occurrence
+	EmptyAltImages       int `json:"empty_alt_images"`       // EPUB image occurrences whose extracted alt value is empty
 	Found                int `json:"found"`                  // distinct figure captions in the active chapters
 	Placed               int `json:"placed"`                 // captions whose image was extracted
 	Duplicates           int `json:"duplicates"`             // extra images placed under suffixed names
@@ -195,12 +198,22 @@ func Extract(opts Options) (*Result, error) {
 
 	byChapter, fidOrder := captionIndex(caps)
 	pdf := strings.EqualFold(filepath.Ext(opts.EPUBPath), ".pdf")
+	var chapters []int
+	if pdf {
+		chapters = captionChapters(fidOrder, caps)
+	} else {
+		chapters, err = epubChapters(opts.EPUBPath)
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	man := &manifest{
 		Source:               opts.SourceDisplay,
 		SourceSHA256:         sourceSHA,
 		Converted:            opts.ConvertedDisplay,
 		Scope:                "all chapters",
+		Chapters:             chapters,
 		Figures:              []manifestFigure{},
 		Unmapped:             []UnmappedImage{},
 		CaptionsWithoutImage: []string{},
@@ -226,24 +239,22 @@ func Extract(opts Options) (*Result, error) {
 	ex.findings = findings
 	ex.sink = newImageSink(opts.OutDir, &ex.findings)
 
+	active := map[string]bool{}
+	for _, n := range man.Chapters {
+		active[strconv.Itoa(n)] = true
+	}
+	inputCounts := diagnosticCounts(imgs, caps, duplicateCaptions, active, !pdf)
+
 	if pdf {
-		man.Chapters = captionChapters(fidOrder, caps)
 		if err := ex.extractPDF(imgs, fidOrder); err != nil {
 			return nil, err
 		}
 	} else {
-		if man.Chapters, err = epubChapters(opts.EPUBPath); err != nil {
-			return nil, err
-		}
 		if err := ex.extractEPUB(imgs); err != nil {
 			return nil, err
 		}
 	}
 
-	active := map[string]bool{}
-	for _, n := range man.Chapters {
-		active[strconv.Itoa(n)] = true
-	}
 	for _, fid := range fidOrder {
 		c := caps[fid]
 		if !active[c.Chapter] || ex.seen[fid] {
@@ -262,6 +273,7 @@ func Extract(opts Options) (*Result, error) {
 	result := &Result{
 		OutDir:       opts.OutDir,
 		ManifestPath: manifestPath,
+		Counts:       inputCounts,
 		Findings:     ex.findings,
 		Unmapped:     man.Unmapped,
 		Missing:      man.CaptionsWithoutImage,
@@ -278,6 +290,27 @@ func Extract(opts Options) (*Result, error) {
 	result.Counts.UnmappedImages = len(man.Unmapped)
 	result.Counts.CaptionsWithoutImage = len(man.CaptionsWithoutImage)
 	return result, nil
+}
+
+// diagnosticCounts records source occurrences before pairing. A repeated caption
+// heading counts once after its first occurrence for the same figure ID. PDFs
+// have no alt metadata, so only EPUB images can be counted as empty-alt.
+func diagnosticCounts(imgs []rawImage, caps map[string]*caption, duplicates []duplicateCaption, active map[string]bool, altAvailable bool) Counts {
+	counts := Counts{Images: len(imgs), CaptionOccurrences: len(activeCaptions(caps, active))}
+	for _, duplicate := range duplicates {
+		if c, ok := caps[duplicate.ID]; ok && active[c.Chapter] {
+			counts.CaptionOccurrences++
+			counts.DuplicateCaptions++
+		}
+	}
+	if altAvailable {
+		for _, img := range imgs {
+			if img.alt == "" {
+				counts.EmptyAltImages++
+			}
+		}
+	}
+	return counts
 }
 
 // ── converted Markdown: captions ──────────────────────────────────────────────

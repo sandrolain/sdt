@@ -136,6 +136,8 @@ func reportFigureResult(cmd *cobra.Command, res *figure.Result) {
 	default:
 		outputString(cmd, fmt.Sprintf("extracted %d figure(s) into %s\n", res.Counts.Placed+res.Counts.Duplicates, res.OutDir))
 		outputString(cmd, fmt.Sprintf("manifest: %s\n", res.ManifestPath))
+		outputString(cmd, fmt.Sprintf("source: %d image(s), %d caption occurrence(s); anomalies: %d duplicate caption(s), %d empty-alt image(s)\n",
+			res.Counts.Images, res.Counts.CaptionOccurrences, res.Counts.DuplicateCaptions, res.Counts.EmptyAltImages))
 		outputString(cmd, fmt.Sprintf("figures: %d mapped, %d unmapped, %d captions without image\n",
 			res.Counts.Placed, res.Counts.UnmappedImages, res.Counts.CaptionsWithoutImage))
 		for _, f := range res.Findings {

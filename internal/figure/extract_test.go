@@ -85,6 +85,16 @@ func readManifest(t *testing.T, path string) manifest {
 	return m
 }
 
+func assertInputCounts(t *testing.T, res *Result, images, captions, duplicateCaptions, emptyAltImages int) {
+	t.Helper()
+	got := res.Counts
+	if got.Images != images || got.CaptionOccurrences != captions || got.DuplicateCaptions != duplicateCaptions || got.EmptyAltImages != emptyAltImages {
+		t.Errorf("input counts = images:%d captions:%d duplicate captions:%d empty-alt images:%d, want %d/%d/%d/%d",
+			got.Images, got.CaptionOccurrences, got.DuplicateCaptions, got.EmptyAltImages,
+			images, captions, duplicateCaptions, emptyAltImages)
+	}
+}
+
 // ── tests ────────────────────────────────────────────────────────────────────
 
 func TestExtractPairsCaptionsByAlt(t *testing.T) {
@@ -120,6 +130,7 @@ func TestExtractPairsCaptionsByAlt(t *testing.T) {
 	if res.Counts.Found != 1 || res.Counts.Placed != 1 || res.Counts.Dropped != 0 {
 		t.Errorf("counts = %+v", res.Counts)
 	}
+	assertInputCounts(t, res, 1, 1, 0, 0)
 	if len(res.Findings) != 0 {
 		t.Errorf("unexpected findings: %+v", res.Findings)
 	}
@@ -151,6 +162,7 @@ func TestExtractEmptyAltIsNamedFindingPairedByPosition(t *testing.T) {
 	if len(m.Unmapped) != 0 || len(m.CaptionsWithoutImage) != 0 {
 		t.Errorf("unmapped = %+v missing = %v", m.Unmapped, m.CaptionsWithoutImage)
 	}
+	assertInputCounts(t, res, 1, 1, 0, 1)
 }
 
 func TestExtractDuplicateCaptionGetsSuffixedFile(t *testing.T) {
@@ -186,6 +198,7 @@ func TestExtractDuplicateCaptionGetsSuffixedFile(t *testing.T) {
 	if res.Counts.Duplicates != 1 {
 		t.Errorf("duplicates = %d, want 1", res.Counts.Duplicates)
 	}
+	assertInputCounts(t, res, 2, 2, 1, 0)
 }
 
 func TestExtractSecondImageOfOneCaptionJoinsThePositionPool(t *testing.T) {
@@ -340,6 +353,34 @@ func TestExtractDropsAreRecorded(t *testing.T) {
 	}
 	if res.Counts.Found != 2 || res.Counts.Placed != 1 || res.Counts.Dropped != 1 {
 		t.Errorf("counts = %+v", res.Counts)
+	}
+	assertInputCounts(t, res, 1, 2, 0, 0)
+}
+
+func TestExtractCountsAnEmptyEPUBSource(t *testing.T) {
+	dir := t.TempDir()
+	md := "###### Figure 1-1. No image in the source\n"
+	epub, converted := writeBook(t, dir, md, `<html><body></body></html>`)
+	res, err := Extract(optsFor(epub, converted, filepath.Join(dir, "out"), false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertInputCounts(t, res, 0, 1, 0, 0)
+}
+
+func TestExtractCountsOnlyActiveCaptionOccurrences(t *testing.T) {
+	dir := t.TempDir()
+	md := "###### Figure 2-1. Outside the EPUB spine\n\n" +
+		"###### Figure 2-1. Repeated outside the spine\n\n" +
+		"###### Figure 1-1. Active caption\n"
+	epub, converted := writeBook(t, dir, md, `<html><body><img src="assets/f1.png" alt="Active caption"/></body></html>`)
+	res, err := Extract(optsFor(epub, converted, filepath.Join(dir, "out"), false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertInputCounts(t, res, 1, 1, 0, 0)
+	if res.Counts.Found != 1 {
+		t.Errorf("found = %d, want one active caption", res.Counts.Found)
 	}
 }
 

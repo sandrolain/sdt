@@ -133,6 +133,21 @@ func TestExtractPDFPlacesByPageText(t *testing.T) {
 		if len(res.Findings) != 0 {
 			t.Errorf("findings = %+v", res.Findings)
 		}
+		assertInputCounts(t, res, 2, 2, 0, 0)
+	}
+}
+
+func TestExtractPDFCountsDuplicateCaptionOccurrences(t *testing.T) {
+	dir := t.TempDir()
+	md := "###### Figure 1-1. Repeated caption\n\n###### Figure 1-1. Repeated caption\n\n###### Figure 1-1. Repeated caption\n"
+	pdf, converted := writePDFBook(t, dir, md, 1, map[int]string{1: "Figure 1-1. Repeated caption"})
+	res, err := Extract(pdfOptsFor(pdf, converted, filepath.Join(dir, "out"), false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertInputCounts(t, res, 1, 3, 2, 0)
+	if len(res.Findings) < 2 || res.Findings[0].Kind != "duplicate-caption" || res.Findings[1].Kind != "duplicate-caption" {
+		t.Fatalf("findings = %+v, want two duplicate-caption findings", res.Findings)
 	}
 }
 
@@ -167,6 +182,7 @@ func TestExtractPDFRecordsTheAmbiguityAndDrops(t *testing.T) {
 	if res.Counts.Found != 2 || res.Counts.Placed != 0 || res.Counts.Dropped != 2 {
 		t.Errorf("counts = %+v", res.Counts)
 	}
+	assertInputCounts(t, res, 2, 2, 0, 0)
 	found := false
 	for _, f := range res.Findings {
 		if f.Kind == "ambiguous-page" && strings.Contains(f.Message, "page 2") &&
@@ -236,5 +252,6 @@ func TestExtractPDFRecordsTheCaptionNoPageLocates(t *testing.T) {
 		if !found {
 			t.Errorf("strict=%v no no-label-page finding among %+v", strict, res.Findings)
 		}
+		assertInputCounts(t, res, 2, 1, 0, 0)
 	}
 }
