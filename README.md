@@ -24,6 +24,20 @@
 
 ## Quickstart
 
+To build and install from source, install Go 1.27.4 or later; building the
+viewer also requires [Bun](https://bun.sh/):
+
+```bash
+git clone https://github.com/sandrolain/sdt
+cd sdt
+task build            # CLI -> bin/sdt
+task install          # CLI -> $(go env GOPATH)/bin/sdt
+task build-viewer     # needs Bun; viewer -> bin/sdtviewer
+task install-viewer   # viewer -> $(go env GOPATH)/bin/sdtviewer
+```
+
+Alternatively, install the CLI directly with Go:
+
 ```bash
 go install github.com/sandrolain/sdt@latest
 cd your-project

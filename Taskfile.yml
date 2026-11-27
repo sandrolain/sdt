@@ -93,6 +93,12 @@ tasks:
     cmds:
       - cp {{.BINARY_PATH}} $(go env GOPATH)/bin/{{.BINARY_NAME}}
 
+  install-viewer:
+    desc: Install the viewer binary to GOPATH/bin
+    deps: [build-viewer]
+    cmds:
+      - cp {{.VIEWER_BINARY}} $(go env GOPATH)/bin/sdtviewer
+
   # Test tasks
   # Go package selection excludes the immutable context/refs clone (C files /
   # broken packages), which a bare `go test ./...` cannot skip.
