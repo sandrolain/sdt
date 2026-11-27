@@ -300,15 +300,38 @@ func injectReferenceList(content, field string, refs []string) string {
 	fm := content[:end]
 	rest := content[end:]
 	if strings.Contains(fm, "\n"+field+":") {
+		// Decision frontmatter declares an empty links list by default. Fill
+		// that generated placeholder instead of treating it as an existing
+		// reference list.
+		needle := "\n" + field + ":\n"
+		if strings.Contains(fm, needle) && !strings.Contains(fm, needle+"  -") {
+			var b strings.Builder
+			b.WriteString(strings.Replace(fm, needle, needle+referenceListLines(refs), 1))
+			b.WriteString(rest)
+			return b.String()
+		}
+		if strings.HasSuffix(fm, "\n"+field+":") {
+			var b strings.Builder
+			b.WriteString(fm)
+			b.WriteString("\n" + referenceListLines(refs))
+			b.WriteString(rest)
+			return b.String()
+		}
 		return content
 	}
 	var b strings.Builder
 	b.WriteString(fm)
 	b.WriteString("\n" + field + ":\n")
+	b.WriteString(referenceListLines(refs))
+	b.WriteString(rest)
+	return b.String()
+}
+
+func referenceListLines(refs []string) string {
+	var b strings.Builder
 	for _, r := range refs {
 		b.WriteString("  - " + r + "\n")
 	}
-	b.WriteString(rest)
 	return b.String()
 }
 
@@ -544,6 +567,10 @@ Examples:
 				decStatus, _ = ctxDefaultStatusFor(ctxTypeDecision)
 			}
 			content = contextDecisionFrontmatter(decNum, title, summary, project, created, decStatus)
+			if len(sources) > 0 {
+				content = injectReferenceList(content, ctxFrontmatterLinks, sources)
+				content = injectReferenceList(content, ctxFrontmatterSources, sources)
+			}
 		} else {
 			var err error
 			path, err = contextPath(typ, slug, "", "", "")
