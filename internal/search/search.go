@@ -200,7 +200,7 @@ func (ix *Index) addSections(e *mdindex.Entry) {
 	if ix.byPath == nil {
 		ix.byPath = map[string][]SectionMeta{}
 	}
-	for _, s := range mdstruct.SplitSections(e.Body) {
+	for _, s := range mdindex.SplitSectionsForDocument(e.ID, e.Body) {
 		if s.Level == 0 && strings.TrimSpace(s.Body) == "" {
 			continue // empty preamble: nothing to embed
 		}

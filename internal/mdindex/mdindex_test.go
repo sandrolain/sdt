@@ -68,6 +68,64 @@ body one
 	}
 }
 
+func TestScanUsesSlideBoundariesOnlyForDeckDocuments(t *testing.T) {
+	root := t.TempDir()
+	writeDoc(t, root, "context/wiki/deck.slide.md", `---
+kind: wiki
+title: Search deck
+summary: Deck summary
+created: 2026-09-10
+---
+
+## Titled slide
+
+first body
+
+---
+
+untitled body
+`)
+	writeDoc(t, root, "context/wiki/ordinary.md", `---
+kind: wiki
+title: Ordinary page
+created: 2026-09-11
+---
+
+## Titled slide
+
+first body
+
+## Another heading
+
+ordinary body
+`)
+
+	result, err := Scan(root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deck := result.Manifest.Entries["context/wiki/deck.slide.md"]
+	if deck == nil {
+		t.Fatal("deck entry missing")
+	}
+	if len(deck.Sections) != 2 || deck.Sections[0].ID != "slide-1" || deck.Sections[1].ID != "slide-2" || deck.Sections[1].Heading != "" {
+		t.Errorf("deck sections = %+v, want titled slide-1 and untitled slide-2", deck.Sections)
+	}
+	for _, section := range deck.Sections {
+		if strings.Contains(section.Heading, "Search deck") || strings.Contains(section.Heading, "Deck summary") {
+			t.Errorf("frontmatter leaked into deck sections: %+v", deck.Sections)
+		}
+	}
+
+	ordinary := result.Manifest.Entries["context/wiki/ordinary.md"]
+	if ordinary == nil {
+		t.Fatal("ordinary Markdown entry missing")
+	}
+	if len(ordinary.Sections) != 3 || ordinary.Sections[1].ID != "titled-slide" || ordinary.Sections[2].ID != "another-heading" {
+		t.Errorf("ordinary Markdown did not keep heading sections: %+v", ordinary.Sections)
+	}
+}
+
 func TestScanViewsAuxResources(t *testing.T) {
 	root := t.TempDir()
 	writeDoc(t, root, "context/wiki/flow.mmd", "flowchart TD\n  A --> B\n")

@@ -187,6 +187,84 @@ func TestSplitSectionsFenceFamiliesDoNotCloseEachOther(t *testing.T) {
 	}
 }
 
+func TestSplitSlideSectionsIncludesUntitledSlidesAndIgnoresFencedRulers(t *testing.T) {
+	doc := "# Opening claim\n\nopening body\n\n---\n\nuntitled body\n\n<!--\npresenter note\n---\n-->\n<!-- _class: lead -->\n\n```markdown\n<!--\n---\n# not a slide heading\n```\n\n---\n\n## Final claim\n\nfinal body\n"
+	sections := SplitSlideSections(doc)
+	if len(sections) != 3 {
+		t.Fatalf("got %d slides, want 3: %+v", len(sections), sections)
+	}
+	want := []struct {
+		id, heading       string
+		level, start, end int
+	}{
+		{"slide-1", "Opening claim", 1, 1, 4},
+		{"slide-2", "", 0, 6, 20},
+		{"slide-3", "Final claim", 2, 22, 25},
+	}
+	for i, expected := range want {
+		got := sections[i]
+		if got.ID != expected.id || got.Heading != expected.heading || got.Level != expected.level {
+			t.Errorf("slide %d identity = %+v, want id=%q heading=%q level=%d", i+1, got, expected.id, expected.heading, expected.level)
+		}
+		if got.StartLine != expected.start || got.EndLine != expected.end {
+			t.Errorf("slide %d lines = %d-%d, want %d-%d", i+1, got.StartLine, got.EndLine, expected.start, expected.end)
+		}
+	}
+	if !strings.Contains(sections[1].Body, "<!--\n---\n# not a slide heading") {
+		t.Errorf("fenced ruler or heading was lost from the untitled slide: %q", sections[1].Body)
+	}
+	for _, comment := range []string{"presenter note\n---", "<!-- _class: lead -->"} {
+		if !strings.Contains(sections[1].Body, comment) {
+			t.Errorf("slide note/directive %q was lost: %q", comment, sections[1].Body)
+		}
+	}
+}
+
+func TestSplitSlideSectionsRecognizesSupportedRulersAndSetextIsNotBoundary(t *testing.T) {
+	for _, ruler := range []string{"***", "___", "- - -", "---"} {
+		t.Run(ruler, func(t *testing.T) {
+			doc := "## First\n\nfirst body\n\n" + ruler + "\n\nsecond body\n"
+			sections := SplitSlideSections(doc)
+			if len(sections) != 2 || sections[0].ID != "slide-1" || sections[1].ID != "slide-2" {
+				t.Fatalf("ruler %q produced sections %+v", ruler, sections)
+			}
+		})
+	}
+	setext := SplitSlideSections("A paragraph\n---\ncontinued body\n")
+	if len(setext) != 1 || !strings.Contains(setext[0].Body, "A paragraph\n---") {
+		t.Errorf("setext heading was treated as a slide boundary: %+v", setext)
+	}
+}
+
+func TestSplitSlideSectionsIgnoresIndentedCodeRulers(t *testing.T) {
+	for _, ruler := range []string{"    ---", "    ***", "\t___"} {
+		t.Run(strings.ReplaceAll(ruler, "\t", "tab"), func(t *testing.T) {
+			doc := "first body\n\n" + ruler + "\n    code body\n\n---\n\nsecond body\n"
+			sections := SplitSlideSections(doc)
+			if len(sections) != 2 {
+				t.Fatalf("indented code ruler %q split the deck: %+v", ruler, sections)
+			}
+			if sections[0].ID != "slide-1" || !strings.Contains(sections[0].Body, ruler) || !strings.Contains(sections[0].Body, "code body") {
+				t.Errorf("indented code content was not preserved in slide 1: %+v", sections[0])
+			}
+			if sections[1].ID != "slide-2" || !strings.Contains(sections[1].Body, "second body") {
+				t.Errorf("actual separator did not start slide 2: %+v", sections[1])
+			}
+		})
+	}
+}
+
+func TestSplitSlideSectionsKeepsSlideNumbersAcrossEmptySlides(t *testing.T) {
+	doc := "first body\n\n---\n\n---\n\nthird body\n"
+	sections := SplitSlideSections(doc)
+	if len(sections) != 2 {
+		t.Fatalf("got %+v, want two non-empty sections", sections)
+	}
+	if sections[0].ID != "slide-1" || sections[1].ID != "slide-3" {
+		t.Errorf("empty slide changed deck numbering: %q, %q", sections[0].ID, sections[1].ID)
+	}
+}
+
 // TestUnclosedFence names the fence that runs to end of file, with the line and
 // the marker an error needs, and stays silent when every fence closes.
 func TestUnclosedFence(t *testing.T) {

@@ -526,6 +526,69 @@ Task body with mixedword step.
 	}
 }
 
+func TestSearchAttributesDeckHitsToSlideBoundaries(t *testing.T) {
+	root := corpus(t)
+	writeCorpusDoc(t, root, "context/wiki/search.slide.md", `---
+kind: wiki
+title: Search deck
+summary: Two slide deck
+created: 2026-09-10
+---
+
+# First slide
+
+openingneedle
+
+---
+
+untitledneedle appears on an untitled slide
+`)
+	writeCorpusDoc(t, root, "context/wiki/ordinary-sections.md", `---
+kind: wiki
+title: Ordinary sections
+created: 2026-09-11
+---
+
+## First section
+
+firstword
+
+## Second section
+
+secondword
+`)
+	ix := newIndex(t, root)
+	defer ix.Close()
+
+	var deckSections []SectionMeta
+	for _, section := range ix.Sections() {
+		if section.Path == "context/wiki/search.slide.md" {
+			deckSections = append(deckSections, section)
+		}
+	}
+	if len(deckSections) != 2 || deckSections[0].Anchor != "slide-1" || deckSections[1].Anchor != "slide-2" {
+		t.Fatalf("deck sections = %+v, want slide-1 and slide-2", deckSections)
+	}
+	if !strings.Contains(deckSections[1].Text, "untitledneedle") {
+		t.Errorf("untitled slide text missing from search section: %+v", deckSections[1])
+	}
+
+	result, err := ix.Search("untitledneedle", "", "", "", "", "", "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Results) != 1 || result.Results[0].Path != "context/wiki/search.slide.md" || result.Results[0].Section != "slide-2" {
+		t.Errorf("untitled deck search = %+v, want one hit attributed to slide-2", result.Results)
+	}
+	result, err = ix.Search("secondword", "", "", "", "", "", "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Results) != 1 || result.Results[0].Section != "second-section" {
+		t.Errorf("ordinary Markdown section attribution changed: %+v", result.Results)
+	}
+}
+
 func TestSearchDateFilter(t *testing.T) {
 	root := corpus(t)
 	ix := newIndex(t, root)

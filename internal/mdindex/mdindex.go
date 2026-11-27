@@ -29,7 +29,7 @@ import (
 )
 
 // ManifestVersion invalidates a cached manifest when the scan model changes.
-const ManifestVersion = 6
+const ManifestVersion = 7
 
 // kindTasks is the frontmatter kind of a task file: the only kind
 // whose plan reference and objective are derived rather than declared.
@@ -296,11 +296,21 @@ func parseEntry(root, id, path string) (*Entry, error) {
 		e.ModTimeNS = info.ModTime().UnixNano()
 	}
 	if filepath.Ext(id) == contextwiki.MarkdownExt {
-		for _, s := range mdstruct.SplitSections(body) {
+		for _, s := range SplitSectionsForDocument(id, body) {
 			e.Sections = append(e.Sections, SectionRef{ID: s.ID, Heading: s.Heading, Level: s.Level})
 		}
 	}
 	return e, nil
+}
+
+// SplitSectionsForDocument applies the shared sectioning rule for one indexed
+// path. Slide decks use slide boundaries; all other Markdown keeps heading
+// sections.
+func SplitSectionsForDocument(path, body string) []mdstruct.Section {
+	if contextwiki.IsSlideDoc(path) {
+		return mdstruct.SplitSlideSections(body)
+	}
+	return mdstruct.SplitSections(body)
 }
 
 // resolveTaskParents fills each task entry's plan reference from the typed
