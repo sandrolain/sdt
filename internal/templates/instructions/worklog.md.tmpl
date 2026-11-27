@@ -136,7 +136,9 @@ Idempotency and updates:
 
 The bounded self-improvement loop, read at closeout or session end when a
 correction or a repeated friction recurs: decide where it belongs, or record
-`none`.
+`none`. At plan closeout, fill the `Signal review` field with a routed destination
+and reason, or `none`; leaving the generated placeholder produces an advisory
+SUGGESTION from `sdt context lint` but does not block `sdt context close`.
 
 ### Four-part signal test
 
