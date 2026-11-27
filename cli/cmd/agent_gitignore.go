@@ -29,6 +29,8 @@ func resolveGitIgnoreMode(cmd *cobra.Command, yes bool) string {
 
 const gitIgnoreTmpEntry = "/context/tmp/"
 
+const gitIgnoreSDTEntry = "/.sdt/"
+
 // Retained for migration tests that ensure obsolete managed entries are removed.
 const gitIgnoreTrashEntry = "/context/trash/"
 
@@ -43,7 +45,7 @@ const gitIgnoreDocsEntry = "/context/sdtdocs/"
 const gitIgnoreContextEntry = "/context/"
 
 // gitIgnoreWorkEntries is the default minimal context ignore scope.
-var gitIgnoreWorkEntries = []string{gitIgnoreTmpEntry, gitIgnoreDocsEntry}
+var gitIgnoreWorkEntries = []string{gitIgnoreSDTEntry, gitIgnoreTmpEntry, gitIgnoreDocsEntry}
 
 // gitIgnore block markers bound the sdt-managed .gitignore entries so later
 // runs can update them in place and the block is distinguishable from
@@ -58,7 +60,7 @@ const (
 func gitIgnoreEntriesForMode(mode string) []string {
 	switch mode {
 	case gitIgnoreModeContext:
-		return []string{gitIgnoreContextEntry}
+		return []string{gitIgnoreSDTEntry, gitIgnoreContextEntry}
 	default:
 		return gitIgnoreWorkEntries
 	}
