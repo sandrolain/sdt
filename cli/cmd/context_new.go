@@ -99,11 +99,12 @@ func getContextBody(cmd *cobra.Command, args []string) string {
 }
 
 type contextNewResult struct {
-	Path    string `json:"path" yaml:"path"`
-	Type    string `json:"type" yaml:"type"`
-	Created string `json:"created" yaml:"created"`
-	Project string `json:"project,omitempty" yaml:"project,omitempty"`
-	Status  string `json:"status" yaml:"status"`
+	Path       string                `json:"path" yaml:"path"`
+	Type       string                `json:"type" yaml:"type"`
+	Created    string                `json:"created" yaml:"created"`
+	Project    string                `json:"project,omitempty" yaml:"project,omitempty"`
+	Status     string                `json:"status" yaml:"status"`
+	Validation *ctxReindexLintReport `json:"validation,omitempty" yaml:"validation,omitempty"`
 }
 
 func outputContextNew(cmd *cobra.Command, res contextNewResult) {
@@ -118,6 +119,9 @@ func outputContextNew(cmd *cobra.Command, res contextNewResult) {
 		outputBytes(cmd, out)
 	default:
 		outputString(cmd, res.Path+"\n")
+		if res.Validation != nil {
+			outputContextReindexLint(cmd, *res.Validation)
+		}
 	}
 }
 
@@ -407,7 +411,8 @@ and keep the bare id (` + "`--slug themes/delivery-metrics`" + ` lands at
 already names it. --agent and --role record who produced a
 notes/worklog entry;
 --note-type sets the notes subtype (e.g. ` + "`dead-end`" + `). The
-command prints the created file path (--format text|json|yaml).
+command prints the created file path (--format text|json|yaml). Use
+--reindex-lint to regenerate the index and lint after the file is written.
 
 Examples:
   sdt context new --type worklog --title "review deps" --input "reviewed deps"
@@ -669,13 +674,22 @@ Examples:
 			}
 		}
 
-		outputContextNew(cmd, contextNewResult{
+		result := contextNewResult{
 			Path:    path,
 			Type:    typ,
 			Created: created,
 			Project: project,
 			Status:  status,
-		})
+		}
+		var validationErr error
+		if getBoolFlag(cmd, "reindex-lint", false) {
+			report, err := runContextReindexLint(cmd)
+			report.DocumentPath = path
+			result.Validation = &report
+			validationErr = err
+		}
+		outputContextNew(cmd, result)
+		exitWithError(cmd, validationErr)
 	},
 }
 

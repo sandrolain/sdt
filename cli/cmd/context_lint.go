@@ -1939,128 +1939,8 @@ closed document. Every change is named on stdout.`,
 		if staleDays <= 0 {
 			staleDays = ctxStaleInProgressDays
 		}
-		// Load the controlled topic register once; a malformed file is reported
-		// as a lint issue on the register itself.
-		reg, regErr := loadTopicRegister()
-		if regErr != nil {
-			issues = append(issues, ctxLintIssue{Path: ctxTopicsFilePath, Priority: ctxLintWarning, Message: regErr.Error()})
-			reg = &ctxTopicRegister{Topics: map[string][]string{}, Aliases: map[string]string{}}
-		}
-		ctxTopicReg = reg
-		catReg, catErr := loadCategoryRegister()
-		if catErr != nil {
-			issues = append(issues, ctxLintIssue{Path: ctxCategoriesFilePath, Priority: ctxLintWarning, Message: catErr.Error()})
-			catReg = &ctxCategoryRegister{Categories: map[string][]string{}, Aliases: map[string]string{}}
-		}
-		ctxCategoryReg = catReg
-		if memoErr := validateMemoRegister(); memoErr != nil {
-			issues = append(issues, ctxLintIssue{Path: ctxMemoFilePath, Priority: ctxLintWarning, Message: memoErr.Error()})
-		}
-		if todoErr := validateTodoRegister(); todoErr != nil {
-			issues = append(issues, ctxLintIssue{Path: ctxTodoFilePath, Priority: ctxLintWarning, Message: todoErr.Error()})
-		}
-		if fbErr := validateFeedbackRegister(); fbErr != nil {
-			issues = append(issues, ctxLintIssue{Path: feedback.File, Priority: ctxLintWarning, Message: fbErr.Error()})
-		}
-		// The frontmatter families are declared by hand in `.sdt.yaml`; an
-		// unknown name is one CRITICAL configuration finding rather than a
-		// silent no-op for the family the author meant to enable.
-		issues = append(issues, lintFrontmatterFamilyConfig()...)
-		if len(args) > 0 {
-			for _, ref := range args {
-				path, err := resolveContextLintPath(ref)
-				exitWithError(cmd, err)
-				issues = append(issues, lintDoc(path)...)
-				if security {
-					issues = append(issues, lintSecurity(path)...)
-				}
-			}
-		} else {
-			var allFiles []string
-			for _, dir := range ctxIndexDirs {
-				files, err := dirFilesFor(dir)
-				exitWithError(cmd, err)
-				allFiles = append(allFiles, files...)
-				for _, f := range files {
-					issues = append(issues, lintDoc(f)...)
-					if security {
-						issues = append(issues, lintSecurity(f)...)
-					}
-				}
-			}
-			if security {
-				issues = append(issues, lintSourceInstructionFiles()...)
-			}
-			// Corpus-wide `uid` uniqueness (a copied file duplicates the id).
-			issues = append(issues, lintUIDDuplicates(allFiles)...)
-			// Typed parent relations: bidirectional agreement keyed by uid.
-			issues = append(issues, lintParentRelations(allFiles)...)
-			// index.md itself is validated as a document too.
-			if _, err := os.Stat(sdtContextIndex); err == nil {
-				issues = append(issues, lintDoc(sdtContextIndex)...)
-				if security {
-					issues = append(issues, lintSecurity(sdtContextIndex)...)
-				}
-			}
-			// Semantic advisory over the persisted snapshot (no model load);
-			// degrades to nothing when no snapshot exists.
-			var semSnap *semantic.Snapshot
-			if root, gerr := os.Getwd(); gerr == nil {
-				semSnap = semantic.LoadSnapshot(root)
-			}
-			// Notes-only dedup-before-write advisory (SUGGESTION, never a failure).
-			if files, err := dirFiles(sdtNotesDir); err == nil {
-				issues = append(issues, lintDuplicateNotes(files)...)
-				issues = append(issues, lintSemanticDuplicates(files, semSnap)...)
-			}
-			// Cross-analysis overlap advisory: same objective, similar title/summary.
-			if files, err := dirFiles(sdtAnalysisDir); err == nil {
-				issues = append(issues, lintOverlappingAnalyses(files)...)
-				issues = append(issues, lintSemanticOverlaps(files, semSnap)...)
-			}
-			// Plan/task disagreement guard (D4): needs both document sets; a
-			// task file lives in its own type directory for its whole life, so
-			// tasks/ plus plan/ is the complete association set.
-			planFiles, err := dirFiles(sdtPlanDir)
-			exitWithError(cmd, err)
-			taskFiles, err := dirFiles(sdtTasksDir)
-			exitWithError(cmd, err)
-			edges, err := ctxrel.Load(sdtWorkDir)
-			exitWithError(cmd, err)
-			issues = append(issues, lintPlanTaskAgreement(planFiles, taskFiles, edges)...)
-			// Advisory phase-coverage check: a plan already using the section
-			// model whose phase no task file covers.
-			issues = append(issues, lintTaskPhaseCoverage(planFiles, taskFiles, edges)...)
-			// Reconciler completion (B1): the orphan, status-drift and
-			// staleness checks, all reading the one shared report that
-			// `sdt context resume` renders.
-			reconcile := reconcileCorpus(staleDays, contextNow())
-			issues = append(issues, lintTaskOrphans(reconcile)...)
-			issues = append(issues, lintPlanTaskStatusDrift(reconcile)...)
-			issues = append(issues, lintStaleInProgress(reconcile)...)
-			// Gate evidence (B2): a closed phase whose Review block never
-			// recorded a delivery-gate run.
-			issues = append(issues, lintGateEvidence(reconcile)...)
-			// Objective-to-phase traceability (B4): a plan phase claiming an
-			// objective its source analysis does not declare, and a declared
-			// objective no derived plan phase covers.
-			if currentFrontmatterFamilies()["objectives"] {
-				issues = append(issues, lintObjectivePhaseCoverage(planFiles, edges)...)
-			}
-			// Declared-vs-derived drift across the whole chain (task, plan,
-			// analysis) at advisory WARNING severity (analysis Q4).
-			issues = append(issues, lintCascadeDrift()...)
-			// Role-profile advisory: mirror deterministic role checks as SUGGESTIONs.
-			issues = append(issues, lintRoleProfiles()...)
-		}
-		sort.Slice(issues, func(i, j int) bool {
-			if issues[i].Priority != issues[j].Priority {
-				prio := map[string]int{ctxLintCritical: 0, ctxLintWarning: 1, ctxLintSuggestionPriority: 2}
-				return prio[issues[i].Priority] < prio[issues[j].Priority]
-			}
-			return issues[i].Path < issues[j].Path
-		})
-		decorateLintHints(issues)
+		issues, err := collectContextLintIssues(cmd, args, security, staleDays)
+		exitWithError(cmd, err)
 		// Baseline: a default run reports what is new, `--all` reports everything,
 		// `--suggestions` also re-surfaces the accepted suggestions. With no
 		// baseline file the behaviour is unchanged.
@@ -2134,6 +2014,150 @@ closed document. Every change is named on stdout.`,
 			exitWithError(cmd, fmt.Errorf("%d CRITICAL lint issue(s)", critical))
 		}
 	},
+}
+
+// collectContextLintIssues gathers findings without baseline filtering or output.
+//
+//nolint:gocognit // Preserve the existing lint pipeline order while sharing its collector.
+func collectContextLintIssues(cmd *cobra.Command, args []string, security bool, staleDays int) ([]ctxLintIssue, error) {
+	resetCtxRefDigestCache()
+	if staleDays <= 0 {
+		staleDays = ctxStaleInProgressDays
+	}
+	var issues []ctxLintIssue
+	// Load the controlled topic register once; a malformed file is reported
+	// as a lint issue on the register itself.
+	reg, regErr := loadTopicRegister()
+	if regErr != nil {
+		issues = append(issues, ctxLintIssue{Path: ctxTopicsFilePath, Priority: ctxLintWarning, Message: regErr.Error()})
+		reg = &ctxTopicRegister{Topics: map[string][]string{}, Aliases: map[string]string{}}
+	}
+	ctxTopicReg = reg
+	catReg, catErr := loadCategoryRegister()
+	if catErr != nil {
+		issues = append(issues, ctxLintIssue{Path: ctxCategoriesFilePath, Priority: ctxLintWarning, Message: catErr.Error()})
+		catReg = &ctxCategoryRegister{Categories: map[string][]string{}, Aliases: map[string]string{}}
+	}
+	ctxCategoryReg = catReg
+	if memoErr := validateMemoRegister(); memoErr != nil {
+		issues = append(issues, ctxLintIssue{Path: ctxMemoFilePath, Priority: ctxLintWarning, Message: memoErr.Error()})
+	}
+	if todoErr := validateTodoRegister(); todoErr != nil {
+		issues = append(issues, ctxLintIssue{Path: ctxTodoFilePath, Priority: ctxLintWarning, Message: todoErr.Error()})
+	}
+	if fbErr := validateFeedbackRegister(); fbErr != nil {
+		issues = append(issues, ctxLintIssue{Path: feedback.File, Priority: ctxLintWarning, Message: fbErr.Error()})
+	}
+	// The frontmatter families are declared by hand in `.sdt.yaml`; an
+	// unknown name is one CRITICAL configuration finding rather than a
+	// silent no-op for the family the author meant to enable.
+	issues = append(issues, lintFrontmatterFamilyConfig()...)
+	if len(args) > 0 {
+		for _, ref := range args {
+			path, err := resolveContextLintPath(ref)
+			if err != nil {
+				return nil, err
+			}
+			issues = append(issues, lintDoc(path)...)
+			if security {
+				issues = append(issues, lintSecurity(path)...)
+			}
+		}
+	} else {
+		var allFiles []string
+		for _, dir := range ctxIndexDirs {
+			files, err := dirFilesFor(dir)
+			if err != nil {
+				return nil, err
+			}
+			allFiles = append(allFiles, files...)
+			for _, f := range files {
+				issues = append(issues, lintDoc(f)...)
+				if security {
+					issues = append(issues, lintSecurity(f)...)
+				}
+			}
+		}
+		if security {
+			issues = append(issues, lintSourceInstructionFiles()...)
+		}
+		// Corpus-wide `uid` uniqueness (a copied file duplicates the id).
+		issues = append(issues, lintUIDDuplicates(allFiles)...)
+		// Typed parent relations: bidirectional agreement keyed by uid.
+		issues = append(issues, lintParentRelations(allFiles)...)
+		// index.md itself is validated as a document too.
+		if _, err := os.Stat(sdtContextIndex); err == nil {
+			issues = append(issues, lintDoc(sdtContextIndex)...)
+			if security {
+				issues = append(issues, lintSecurity(sdtContextIndex)...)
+			}
+		}
+		// Semantic advisory over the persisted snapshot (no model load);
+		// degrades to nothing when no snapshot exists.
+		var semSnap *semantic.Snapshot
+		if root, gerr := os.Getwd(); gerr == nil {
+			semSnap = semantic.LoadSnapshot(root)
+		}
+		// Notes-only dedup-before-write advisory (SUGGESTION, never a failure).
+		if files, err := dirFiles(sdtNotesDir); err == nil {
+			issues = append(issues, lintDuplicateNotes(files)...)
+			issues = append(issues, lintSemanticDuplicates(files, semSnap)...)
+		}
+		// Cross-analysis overlap advisory: same objective, similar title/summary.
+		if files, err := dirFiles(sdtAnalysisDir); err == nil {
+			issues = append(issues, lintOverlappingAnalyses(files)...)
+			issues = append(issues, lintSemanticOverlaps(files, semSnap)...)
+		}
+		// Plan/task disagreement guard (D4): needs both document sets; a
+		// task file lives in its own type directory for its whole life, so
+		// tasks/ plus plan/ is the complete association set.
+		planFiles, err := dirFiles(sdtPlanDir)
+		if err != nil {
+			return nil, err
+		}
+		taskFiles, err := dirFiles(sdtTasksDir)
+		if err != nil {
+			return nil, err
+		}
+		edges, err := ctxrel.Load(sdtWorkDir)
+		if err != nil {
+			return nil, err
+		}
+		issues = append(issues, lintPlanTaskAgreement(planFiles, taskFiles, edges)...)
+		// Advisory phase-coverage check: a plan already using the section
+		// model whose phase no task file covers.
+		issues = append(issues, lintTaskPhaseCoverage(planFiles, taskFiles, edges)...)
+		// Reconciler completion (B1): the orphan, status-drift and
+		// staleness checks, all reading the one shared report that
+		// `sdt context resume` renders.
+		reconcile := reconcileCorpus(staleDays, contextNow())
+		issues = append(issues, lintTaskOrphans(reconcile)...)
+		issues = append(issues, lintPlanTaskStatusDrift(reconcile)...)
+		issues = append(issues, lintStaleInProgress(reconcile)...)
+		// Gate evidence (B2): a closed phase whose Review block never
+		// recorded a delivery-gate run.
+		issues = append(issues, lintGateEvidence(reconcile)...)
+		// Objective-to-phase traceability (B4): a plan phase claiming an
+		// objective its source analysis does not declare, and a declared
+		// objective no derived plan phase covers.
+		if currentFrontmatterFamilies()["objectives"] {
+			issues = append(issues, lintObjectivePhaseCoverage(planFiles, edges)...)
+		}
+		// Declared-vs-derived drift across the whole chain (task, plan,
+		// analysis) at advisory WARNING severity (analysis Q4).
+		issues = append(issues, lintCascadeDrift()...)
+		// Role-profile advisory: mirror deterministic role checks as SUGGESTIONs.
+		issues = append(issues, lintRoleProfiles()...)
+	}
+	sort.Slice(issues, func(i, j int) bool {
+		if issues[i].Priority != issues[j].Priority {
+			prio := map[string]int{ctxLintCritical: 0, ctxLintWarning: 1, ctxLintSuggestionPriority: 2}
+			return prio[issues[i].Priority] < prio[issues[j].Priority]
+		}
+		return issues[i].Path < issues[j].Path
+	})
+	decorateLintHints(issues)
+	return issues, nil
 }
 
 // ── context status ──────────────────────────────────────────────────────────────

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -262,9 +263,16 @@ Query the JSON with sdt q, e.g.:
 
 Examples:
   sdt context reindex
-  sdt context reindex --format json`,
+  sdt context reindex --format json
+  sdt context reindex --lint`,
 	Args: cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
+		if getBoolFlag(cmd, "lint", false) {
+			report, err := runContextReindexLint(cmd)
+			outputContextReindexLint(cmd, report)
+			exitWithError(cmd, err)
+			return
+		}
 		summary, err := ctxRegenerateIndex()
 		exitWithError(cmd, err)
 		switch getFormat(cmd) {
@@ -280,6 +288,79 @@ Examples:
 			outputString(cmd, sdtContextIndex+" ("+summary.Markdown+"); "+ctxIndexJSONPath+" ("+summary.JSON+")\n")
 		}
 	},
+}
+
+func init() {
+	contextReindexCmd.Flags().Bool("lint", false, "Run context lint after regenerating the index")
+}
+
+type ctxReindexLintReport struct {
+	DocumentPath  string               `json:"document_path,omitempty" yaml:"document_path,omitempty"`
+	ReindexStatus string               `json:"reindex_status" yaml:"reindex_status"`
+	LintStatus    string               `json:"lint_status" yaml:"lint_status"`
+	Reindex       *ctxIndexJSONSummary `json:"reindex,omitempty" yaml:"reindex,omitempty"`
+	Findings      []ctxLintIssue       `json:"findings,omitempty" yaml:"findings,omitempty"`
+	Error         string               `json:"error,omitempty" yaml:"error,omitempty"`
+}
+
+func runContextReindexLint(cmd *cobra.Command) (ctxReindexLintReport, error) {
+	report := ctxReindexLintReport{ReindexStatus: gateStatusFailed, LintStatus: statusSkipped}
+	summary, err := ctxRegenerateIndex()
+	if err != nil {
+		report.Error = err.Error()
+		return report, err
+	}
+	report.Reindex = &summary
+	report.ReindexStatus = gateStatusPassed
+	issues, err := collectContextLintIssues(cmd, nil, false, ctxStaleInProgressDays)
+	if err != nil {
+		report.LintStatus, report.Error = gateStatusFailed, err.Error()
+		return report, err
+	}
+	base, err := loadLintBaseline()
+	if err != nil {
+		report.LintStatus, report.Error = gateStatusFailed, err.Error()
+		return report, err
+	}
+	if base != nil {
+		issues, _ = filterAgainstBaseline(issues, base)
+	}
+	report.Findings = issues
+	critical := 0
+	for _, issue := range issues {
+		if issue.Priority == ctxLintCritical {
+			critical++
+		}
+	}
+	if critical > 0 {
+		report.LintStatus = gateStatusFailed
+		report.Error = fmt.Sprintf("%d CRITICAL lint issue(s)", critical)
+		return report, fmt.Errorf("%s", report.Error)
+	}
+	report.LintStatus = gateStatusPassed
+	return report, nil
+}
+
+func outputContextReindexLint(cmd *cobra.Command, report ctxReindexLintReport) {
+	switch getFormat(cmd) {
+	case fmtJSON:
+		out, err := json.MarshalIndent(report, "", "  ")
+		exitWithError(cmd, err)
+		outputBytes(cmd, out)
+	case fmtYAML:
+		out, err := yaml.Marshal(report)
+		exitWithError(cmd, err)
+		outputBytes(cmd, out)
+	default:
+		if report.DocumentPath != "" {
+			outputString(cmd, "document: "+report.DocumentPath+"\n")
+		}
+		outputString(cmd, fmt.Sprintf("reindex: %s; lint: %s\n", report.ReindexStatus, report.LintStatus))
+		outputString(cmd, lintTextReport(report.Findings, 0))
+		if report.Error != "" {
+			outputString(cmd, "error: "+report.Error+"\n")
+		}
+	}
 }
 
 func writeIndexIfChanged(content string) (string, error) {

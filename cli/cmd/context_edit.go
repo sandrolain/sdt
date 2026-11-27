@@ -44,7 +44,8 @@ RETURNS — the unified diff between the document as it is and as it would be,
 then the write. --dry-run prints the diff and writes nothing. When the new text
 leaves the body byte-identical the command reports "no change" and touches
 nothing; the CLI-owned updated field is refreshed on a real edit, as with
-sdt context set.
+sdt context set. --reindex-lint regenerates the context index and runs lint
+after a successful write; dry runs, unchanged edits and rejected revisions skip it.
 
 CONCURRENCY — participating CLI writers serialize on a project-local lock and
 compare the full SHA-256 of the bytes they read before replacing the document.
@@ -218,10 +219,14 @@ func writeContextEditRevision(cmd *cobra.Command, state contextEditState, newCon
 			exitWithError(cmd, err)
 			return
 		}
-		outputContextEdit(cmd, result)
 		if err := guardedContextDocWrite(state.doc.Path, state.data, newContent, expectSHA); err != nil {
+			outputContextEdit(cmd, result)
 			exitWithError(cmd, err)
+			return
 		}
+		validationErr := validateWrittenContextEdit(cmd, &result)
+		outputContextEdit(cmd, result)
+		exitWithError(cmd, validationErr)
 		return
 	}
 	if state.expectedRevision == "" && !getPersistentBool(cmd, "quiet") {
@@ -231,7 +236,19 @@ func writeContextEditRevision(cmd *cobra.Command, state contextEditState, newCon
 		exitWithContextMutationError(cmd, err)
 		return
 	}
+	validationErr := validateWrittenContextEdit(cmd, &result)
 	outputContextEdit(cmd, result)
+	exitWithError(cmd, validationErr)
+}
+
+func validateWrittenContextEdit(cmd *cobra.Command, result *contextEditResult) error {
+	if !getBoolFlag(cmd, "reindex-lint", false) {
+		return nil
+	}
+	report, err := runContextReindexLint(cmd)
+	report.DocumentPath = result.Path
+	result.Validation = &report
+	return err
 }
 
 // validateContextEditInput enforces the body-source and selector rules before
@@ -273,11 +290,12 @@ func validateContextEditInput(cmd *cobra.Command, doc ctxResolvedDoc, newText st
 // prints the diff alone, while json/yaml carry the same diff plus the facts an
 // agent checks — whether anything changed and whether it was written.
 type contextEditResult struct {
-	Path    string `json:"path" yaml:"path"`
-	Section string `json:"section,omitempty" yaml:"section,omitempty"`
-	Changed bool   `json:"changed" yaml:"changed"`
-	DryRun  bool   `json:"dry_run" yaml:"dry_run"`
-	Diff    string `json:"diff,omitempty" yaml:"diff,omitempty"`
+	Path       string                `json:"path" yaml:"path"`
+	Section    string                `json:"section,omitempty" yaml:"section,omitempty"`
+	Changed    bool                  `json:"changed" yaml:"changed"`
+	DryRun     bool                  `json:"dry_run" yaml:"dry_run"`
+	Diff       string                `json:"diff,omitempty" yaml:"diff,omitempty"`
+	Validation *ctxReindexLintReport `json:"validation,omitempty" yaml:"validation,omitempty"`
 }
 
 // outputContextEdit renders the edit outcome in the selected format.
@@ -297,6 +315,9 @@ func outputContextEdit(cmd *cobra.Command, res contextEditResult) {
 			return
 		}
 		outputString(cmd, res.Diff)
+		if res.Validation != nil {
+			outputContextReindexLint(cmd, *res.Validation)
+		}
 	}
 }
 
@@ -495,6 +516,7 @@ func init() {
 	contextEditCmd.Flags().Bool("dry-run", false, "Print the diff without writing")
 	contextEditCmd.Flags().String("expect-sha256", "", "Require the full document SHA-256 read by the caller")
 	contextEditCmd.Flags().Bool("force", false, "Allow an empty body (empties the document, or removes the section)")
+	contextEditCmd.Flags().Bool("reindex-lint", false, "Regenerate the index and lint after writing the document")
 	addProvenanceFlags(contextEditCmd)
 	contextCmd.AddCommand(contextEditCmd)
 }
