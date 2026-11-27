@@ -106,6 +106,81 @@ func TestContextCheckErrors(t *testing.T) {
 	})
 }
 
+func TestContextCheckMultipleIDsAppliesOneState(t *testing.T) {
+	dir := runInTempDir(t)
+	stubContextNow(t, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC))
+	rel := checkDocFixture(t, dir)
+
+	out := string(execute(t, contextCheckCmd, nil, rel, "c1", "c3", "--state", "block", "--reason", "needs data"))
+	if !strings.Contains(out, "2 item(s) updated") {
+		t.Fatalf("multi-ID result = %q", out)
+	}
+	body := mustReadFile(t, filepath.Join(dir, rel))
+	for _, want := range []string{
+		"- [!] one (blocked: needs data) <!-- c1 -->",
+		"- [ ] two <!-- c2 -->",
+		"- [!] three (blocked: needs data) <!-- c3 -->",
+		"updated: 2026-01-02T03:04:05Z",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("expected %q in document:\n%s", want, body)
+		}
+	}
+}
+
+func TestContextCheckMultipleIDsPreflightLeavesDocumentUnchanged(t *testing.T) {
+	cases := []struct {
+		name      string
+		ambiguous bool
+		args      []string
+	}{
+		{name: "missing later id", args: []string{"c1", "c99", "--state", "done"}},
+		{name: "ambiguous id", ambiguous: true, args: []string{"c1", "c2", "--state", "done"}},
+		{name: "duplicate normalized id", args: []string{"c1", "C1", "--state", "done"}},
+		{name: "ordinal in multi-id list", args: []string{"c1", "2", "--state", "done"}},
+		{name: "mixed batch selector", args: []string{"c1", "c2", "--state", "done", "--all"}},
+		{name: "multi-id waiver", args: []string{"c1", "c2", "--waive", "--reason", "not applicable"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := runInTempDir(t)
+			var rel string
+			if tc.ambiguous {
+				rel = ambiguousCheckDocFixture(t, dir)
+			} else {
+				rel = checkDocFixture(t, dir)
+			}
+			path := filepath.Join(dir, rel)
+			before := mustReadFile(t, path)
+
+			shouldExitWithCode(t, 1, func() string {
+				args := append([]string{rel}, tc.args...)
+				return string(execute(t, contextCheckCmd, nil, args...))
+			})
+			if after := mustReadFile(t, path); after != before {
+				t.Fatalf("failed multi-ID preflight changed the document:\nbefore:\n%s\nafter:\n%s", before, after)
+			}
+		})
+	}
+}
+
+func TestContextCheckMultipleIDsStaleRevisionPreservesDocument(t *testing.T) {
+	dir := runInTempDir(t)
+	rel := checkDocFixture(t, dir)
+	path := filepath.Join(dir, rel)
+	original := mustReadFile(t, path)
+	stale := contextDocumentRevision([]byte(original))
+	current := strings.Replace(original, "- [ ] one", "- [ ] external", 1)
+	writeTestFile(t, path, current)
+
+	shouldExitWithCode(t, 4, func() string {
+		return string(execute(t, contextCheckCmd, nil, rel, "c1", "c3", "--state", "done", "--expected-revision", stale))
+	})
+	if after := mustReadFile(t, path); after != current {
+		t.Fatalf("stale multi-ID write overwrote intervening edit:\n%s", after)
+	}
+}
+
 func ambiguousCheckDocFixture(t *testing.T, dir string) string {
 	t.Helper()
 	rel := "context/plan/20260101-000000-plan-amb.md"

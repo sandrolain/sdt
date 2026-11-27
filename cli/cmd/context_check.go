@@ -210,6 +210,13 @@ func checkSelectorConflict(cmd *cobra.Command) error {
 	return nil
 }
 
+func hasCheckSelector(cmd *cobra.Command) bool {
+	return getBoolFlag(cmd, "all", false) ||
+		strings.TrimSpace(getStringFlag(cmd, "section", false)) != "" ||
+		strings.TrimSpace(getStringFlag(cmd, "phase", false)) != "" ||
+		strings.TrimSpace(getStringFlag(cmd, "grep", false)) != ""
+}
+
 // applyChecklistSelection stamps missing ids, then sets the status of every item
 // the selector matches (--all / --section <heading|id> / --grep <text>). It
 // returns the new content and the number of items updated; a missing selector or
@@ -235,18 +242,60 @@ func applyChecklistSelection(content, section, grep string, all bool, status, re
 	return out, len(ids), nil
 }
 
+// applyChecklistIDs resolves every explicit anchor against the same snapshot
+// before changing content. A later failure therefore cannot leave a partial
+// in-memory result for the caller to write.
+func applyChecklistIDs(content string, ids []string, status, reason string) (string, int, error) {
+	stamped, _ := stampChecklistIDs(content)
+	lines := strings.Split(stamped, "\n")
+	resolved := make([]string, 0, len(ids))
+	seen := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		trimmed := strings.TrimSpace(id)
+		if !strings.HasPrefix(strings.ToLower(trimmed), "c") {
+			return content, 0, fmt.Errorf("multiple checklist IDs must use anchor form cN, got %q", id)
+		}
+		n, ok := parseChecklistID(trimmed)
+		if !ok {
+			return content, 0, fmt.Errorf("invalid checklist ID %q", id)
+		}
+		anchor := fmt.Sprintf("c%d", n)
+		if _, ok := seen[anchor]; ok {
+			return content, 0, fmt.Errorf("duplicate checklist ID %q", id)
+		}
+		seen[anchor] = struct{}{}
+		entry, err := resolveChecklistEntry(lines, anchor)
+		if err != nil {
+			return content, 0, err
+		}
+		resolved = append(resolved, entry.ID)
+	}
+
+	updated := stamped
+	for _, id := range resolved {
+		next, err := updateChecklistItem(updated, id, status, reason)
+		if err != nil {
+			return content, 0, err
+		}
+		updated = next
+	}
+	return updated, len(resolved), nil
+}
+
 var contextCheckCmd = &cobra.Command{
-	Use:   "check <doc-ref> [id]",
+	Use:   "check <doc-ref> [id...]",
 	Short: "Tick a checklist item of a context/ document by its id",
-	Long: `Set the status of one checklist item of an existing context/ document
-(plan, task file or questions), addressed by its id anchor ("c3" or "3") with
-the positional ordinal as fallback. Un-anchored items are stamped on write.
+	Long: `Set the status of checklist items of an existing context/ document
+(plan, task file or questions). A single positional ID accepts its id anchor ("c3"
+or "3") with the positional ordinal as fallback. Multiple explicit IDs must use
+anchor form ("c3", "c5"); all IDs are resolved before the document is written.
+Un-anchored items are stamped on write.
 
 Pass a batch selector instead of an id to update several items at once:
 ` + "`--section <heading|id>`" + ` ticks the items in that section, ` + "`--phase <n>`" + ` the
 items in phase <n> (its shortcut for ` + "`--section \"Phase <n>\"`" + `), ` + "`--all`" + ` every
 item, and ` + "`--grep <text>`" + ` the items whose text contains the substring. Pass one
-selector: they are alternatives, not refinements.
+selector or an explicit ID list: they are alternatives, not refinements.
 
 Pass exactly one ` + "`--state`" + `: done, wip, block or pending. ` + "`--state block`" + ` takes an
 ` + "`--reason`" + `. The document's ` + "`updated`" + ` is refreshed when its kind requires it.
@@ -257,13 +306,14 @@ deprecated: they name a value where a flag should name a field.
 
 Examples:
   sdt context check plan/<plan-file> c4 --state done
+  sdt context check plan/<plan-file> c2 c5 c9 --state done
   sdt context check context/tasks/<task-file>.md 2 --state wip
   sdt context check plan/<plan-file> --state done --phase 3
   sdt context check plan/<plan-file> --state done --section "Validation"
   sdt context check plan/<plan-file> --state done --section completion-criteria
   sdt context check plan/<plan-file> --state done --grep "F5"
   sdt context check questions/20260927-091146-... c3 --state block --reason "needs data"`,
-	Args: cobra.RangeArgs(1, 2),
+	Args: cobra.MinimumNArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
 		doc, err := resolveContextDocPath(args[0])
 		exitWithError(cmd, err)
@@ -289,6 +339,10 @@ Examples:
 		reason := getStringFlag(cmd, "reason", false)
 		updated := ""
 		batchCount := 0
+		if len(args) > 1 && hasCheckSelector(cmd) {
+			exitWithError(cmd, errors.New("explicit checklist IDs and batch selectors are alternatives: pass one"))
+			return
+		}
 		if getBoolFlag(cmd, "waive", false) {
 			if len(args) != 2 {
 				exitWithError(cmd, errors.New("--waive needs a single <id>"))
@@ -307,6 +361,8 @@ Examples:
 			}
 			if len(args) == 2 {
 				updated, err = updateChecklistItem(content, args[1], status, reason)
+			} else if len(args) > 2 {
+				updated, batchCount, err = applyChecklistIDs(content, args[1:], status, reason)
 			} else {
 				if cerr := checkSelectorConflict(cmd); cerr != nil {
 					exitWithError(cmd, cerr)
