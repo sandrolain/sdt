@@ -334,10 +334,15 @@ func collapseTableBlankLines(block string) string {
 	lines := strings.Split(block, "\n")
 	out := make([]string, 0, len(lines))
 	for i, line := range lines {
-		if strings.TrimSpace(line) == "" && i > 0 && i+1 < len(lines) &&
-			strings.HasPrefix(strings.TrimSpace(lines[i-1]), "|") &&
-			strings.HasPrefix(strings.TrimSpace(lines[i+1]), "|") {
-			continue
+		if strings.TrimSpace(line) == "" {
+			previousIsRow := len(out) > 0 && strings.HasPrefix(strings.TrimSpace(out[len(out)-1]), "|")
+			next := i + 1
+			for next < len(lines) && strings.TrimSpace(lines[next]) == "" {
+				next++
+			}
+			if previousIsRow && next < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[next]), "|") {
+				continue
+			}
 		}
 		out = append(out, line)
 	}

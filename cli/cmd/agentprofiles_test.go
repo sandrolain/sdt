@@ -201,8 +201,26 @@ func TestProfileSelectionIsIndependentOfTime(t *testing.T) {
 func TestOnActionTableIsOneTableUnderAnySelection(t *testing.T) {
 	for _, profiles := range [][]string{nil, {agentProfileCore}, {"ui"}, {"ui", "browser"}} {
 		block := agentBlockInstructionsFor("p", "g", profiles)
-		if strings.Contains(block, "|\n\n|") {
+		if hasBlankLineInsideTable(block) {
 			t.Errorf("selection %v splits the on-action table:\n%s", profiles, block)
 		}
 	}
+}
+
+func hasBlankLineInsideTable(block string) bool {
+	lines := strings.Split(block, "\n")
+	for i, line := range lines {
+		if strings.TrimSpace(line) != "" {
+			continue
+		}
+		previousIsRow := i > 0 && strings.HasPrefix(strings.TrimSpace(lines[i-1]), "|")
+		next := i + 1
+		for next < len(lines) && strings.TrimSpace(lines[next]) == "" {
+			next++
+		}
+		if previousIsRow && next < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[next]), "|") {
+			return true
+		}
+	}
+	return false
 }
