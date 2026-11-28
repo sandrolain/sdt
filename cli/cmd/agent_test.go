@@ -1544,7 +1544,7 @@ func TestAgentResearchTemplateCoherence(t *testing.T) {
 		"manifest.yaml",
 		"archive_dir",
 		"### Archive layout",
-		"context/refs/<YYYYMMDD-HHMMSS>-<research-objective>/<result>.md",
+		"context/refs/web/research/<YYYYMMDD-HHMMSS>-<research-objective>/<result>.md",
 		"sdt research verify",
 		"sdt research populate-wiki",
 		"sdt research archive",
@@ -1559,15 +1559,15 @@ func TestAgentResearchTemplateCoherence(t *testing.T) {
 
 // TestAgentDevelopmentTemplateCoherence guards the development instruction
 // contract: style/architecture agreement, ambiguity escalation, library-first
-// and the refs/<lib>/ library-docs convention must survive edits.
+// and the web refs/<lib>/ library-docs convention must survive edits.
 func TestAgentDevelopmentTemplateCoherence(t *testing.T) {
 	for _, want := range []string{
 		`title: "Development (how to write code)"`,
 		"Style and architecture are agreed, not invented",
 		"Delegate routine choices; escalate consequential ones",
 		"Library-first development",
-		"context/refs/<lib>/",
-		"sdt crawldown <docs-url> --output context/refs/<lib>",
+		"context/refs/web/<lib>/",
+		"sdt crawldown <docs-url> --output context/refs/web/<lib>",
 		"version marker",
 		"do not code against a stale API",
 		"Simplicity first",

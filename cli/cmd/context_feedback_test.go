@@ -38,13 +38,13 @@ func TestFeedbackAggregateIsScannedAndArchived(t *testing.T) {
 	}
 
 	out := string(execute(t, contextIngestArchiveCmd, nil, "feedback-2026-11.md"))
-	if !strings.Contains(out, "archived: ingestion/feedback-2026-11.md -> refs/feedback-2026-11.md") {
+	if !strings.Contains(out, "archived: ingestion/feedback-2026-11.md -> refs/ingestion/feedback-2026-11.md") {
 		t.Fatalf("a markdown source must archive without --force:\n%s", out)
 	}
 	if _, err := os.Stat(source); !os.IsNotExist(err) {
 		t.Errorf("the source is still in ingestion/: %v", err)
 	}
-	if _, err := os.Stat("context/refs/feedback-2026-11.md.meta.yaml"); err != nil {
+	if _, err := os.Stat("context/refs/ingestion/feedback-2026-11.md.meta.yaml"); err != nil {
 		t.Errorf("the sidecar was not written: %v", err)
 	}
 }

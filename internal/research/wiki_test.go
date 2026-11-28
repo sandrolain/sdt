@@ -61,7 +61,7 @@ func TestRefRelPath(t *testing.T) {
 	r.Objective = "web-capture-tooling"
 	r.Created = "2026-10-04T11:30:00Z"
 	rel := RefRelPath(r, Source{Title: "Intro", CanonicalURL: "https://example.com/intro.html"})
-	if want := "refs/20261004-113000-web-capture-tooling/intro.md"; rel != want {
+	if want := "refs/web/research/20261004-113000-web-capture-tooling/intro.md"; rel != want {
 		t.Errorf("RefRelPath = %q, want %q", rel, want)
 	}
 }
@@ -73,8 +73,34 @@ func TestArchiveDirName(t *testing.T) {
 	if got := ArchiveDirName(r); got != "20261004-113000-web-capture-tooling" {
 		t.Errorf("ArchiveDirName = %q", got)
 	}
-	if got := ArchiveRefDir(r); got != "refs/20261004-113000-web-capture-tooling" {
+	if got := ArchiveRefDir(r); got != "refs/web/research/20261004-113000-web-capture-tooling" {
 		t.Errorf("ArchiveRefDir = %q", got)
+	}
+	r.ArchiveDir = "refs/20261004-113000-web-capture-tooling"
+	if got := ArchiveRefDir(r); got != r.ArchiveDir {
+		t.Errorf("recorded ArchiveDir = %q, want %q", got, r.ArchiveDir)
+	}
+}
+
+func TestValidateArchiveDir(t *testing.T) {
+	for _, dir := range []string{
+		"refs/legacy-run",
+		"refs/web/research/20261004-113000-tooling",
+	} {
+		if err := validateArchiveDir(dir); err != nil {
+			t.Errorf("valid archive dir %q rejected: %v", dir, err)
+		}
+	}
+	for _, dir := range []string{
+		"/outside",
+		"refs/../outside",
+		"refs//legacy-run",
+		"refs/legacy-run/..",
+		`refs\legacy-run`,
+	} {
+		if err := validateArchiveDir(dir); err == nil {
+			t.Errorf("invalid archive dir %q accepted", dir)
+		}
 	}
 }
 
@@ -89,7 +115,7 @@ func TestArchiveDirNameFallbackAndDefensive(t *testing.T) {
 
 	// An absent objective and query never yields an empty path segment.
 	empty := &Run{Created: "2026-10-04T11:30:00Z"}
-	if want := "refs/20261004-113000-research"; ArchiveRefDir(empty) != want {
+	if want := "refs/web/research/20261004-113000-research"; ArchiveRefDir(empty) != want {
 		t.Errorf("ArchiveRefDir = %q, want %q", ArchiveRefDir(empty), want)
 	}
 }
@@ -150,10 +176,10 @@ func TestArchiveSourceCopiesRawIntoRefs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "refs/20261004-113000-web-capture-tooling/intro.md"; rel != want {
+	if want := "refs/web/research/20261004-113000-web-capture-tooling/intro.md"; rel != want {
 		t.Fatalf("archive rel = %q, want %q", rel, want)
 	}
-	if r.ArchiveDir != "refs/20261004-113000-web-capture-tooling" {
+	if r.ArchiveDir != "refs/web/research/20261004-113000-web-capture-tooling" {
 		t.Errorf("ArchiveDir = %q", r.ArchiveDir)
 	}
 	abs := filepath.Join(root, "context", filepath.FromSlash(rel))
@@ -180,7 +206,7 @@ func TestArchiveSourceRefusesForeignDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A foreign directory already owns the target name.
-	foreign := filepath.Join(root, "context", "refs", "20261004-113000-web-capture-tooling")
+	foreign := filepath.Join(root, "context", filepath.FromSlash(ArchiveRefDir(r)))
 	if err := os.MkdirAll(foreign, 0o750); err != nil {
 		t.Fatal(err)
 	}

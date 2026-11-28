@@ -3,6 +3,7 @@ package research
 import (
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -63,11 +64,11 @@ func wikiTitle(s Source) string {
 	return s.CanonicalURL
 }
 
-// ArchiveDirName is the dated, objective-scoped directory a run's captures are
-// archived into: <YYYYMMDD-HHMMSS>-<objective>. The timestamp is the run's
-// Created instant rendered in UTC; an unparseable Created degrades to now. The
-// objective slug is never empty (ObjectiveSlug falls back to "research"), so the
-// name is always a single valid path segment.
+// ArchiveDirName is the dated, objective-scoped directory name for a run's
+// captures: <YYYYMMDD-HHMMSS>-<objective>. The timestamp is the run's Created
+// instant rendered in UTC; an unparseable Created degrades to now. The objective
+// slug is never empty (ObjectiveSlug falls back to "research"), so the name is
+// always a single valid path segment.
 func ArchiveDirName(r *Run) string {
 	stamp := ""
 	if r != nil {
@@ -81,10 +82,24 @@ func ArchiveDirName(r *Run) string {
 	return stamp + "-" + ObjectiveSlug(r)
 }
 
-// ArchiveRefDir returns the run's archive directory relative to context/, e.g.
-// `refs/20261004-113000-web-capture-tooling`.
+// ArchiveRefDir returns the run's archive directory relative to context/. A
+// recorded path is authoritative; new archives use
+// `refs/web/research/<timestamp-objective>`.
 func ArchiveRefDir(r *Run) string {
-	return "refs/" + ArchiveDirName(r)
+	if r != nil && r.ArchiveDir != "" {
+		return r.ArchiveDir
+	}
+	return "refs/web/research/" + ArchiveDirName(r)
+}
+
+func validateArchiveDir(dir string) error {
+	if dir == "" {
+		return nil
+	}
+	if strings.Contains(dir, `\`) || path.IsAbs(dir) || path.Clean(dir) != dir || !strings.HasPrefix(dir, "refs/") {
+		return fmt.Errorf("%q must be a clean relative path under refs/", dir)
+	}
+	return nil
 }
 
 // ResultSlug derives the archive filename stem for a source: its title slug,
@@ -125,15 +140,19 @@ func RefRelPath(r *Run, s Source) string {
 	return ArchiveRefDir(r) + "/" + ArchiveFileName(r, s)
 }
 
-// ArchiveSource copies a source's raw payload from the run into the run's dated
-// directory under context/refs/, so the archived file is the immutable capture a
-// wiki claim cites. It returns the refs path relative to context/ (e.g.
-// `refs/20261004-113000-web-capture-tooling/page.md`).
+// ArchiveSource copies a source's raw payload from the run into its recorded or
+// newly derived archive directory under context/refs/, so the archived file is
+// the immutable capture a wiki claim cites. It returns the refs path relative to
+// context/ (e.g. `refs/web/research/20261004-113000-tooling/page.md`).
 //
 // It refuses a pre-existing archive directory that is not this run's own
 // (recorded in Run.ArchiveDir) without writing, and is otherwise idempotent: an
 // existing file with the same content is left untouched.
 func (r *Run) ArchiveSource(root string, s Source) (string, error) {
+	dir := ArchiveRefDir(r)
+	if err := validateArchiveDir(dir); err != nil {
+		return "", fmt.Errorf("invalid archive_dir: %w", err)
+	}
 	if s.RawPath == "" {
 		return "", fmt.Errorf("source %s has no raw payload to archive", s.CanonicalURL)
 	}
@@ -142,7 +161,6 @@ func (r *Run) ArchiveSource(root string, s Source) (string, error) {
 		return "", fmt.Errorf("read raw payload: %w", err)
 	}
 
-	dir := ArchiveRefDir(r)
 	rel := dir + "/" + ArchiveFileName(r, s)
 	absDir := filepath.Join(root, "context", filepath.FromSlash(dir))
 	abs := filepath.Join(root, "context", filepath.FromSlash(rel))

@@ -80,7 +80,7 @@ The commands never convert or distil:
 
   list    scan context/ingestion/ and derive pending/converted/archived
   status  print one source's derived entry
-  archive move a source to context/refs/ after a hash check
+  archive move a source to context/refs/ingestion/ after a hash check
   plan    print the source, route, counts, scope and merge|reset mode`,
 }
 
@@ -125,8 +125,8 @@ var contextIngestStatusCmd = &cobra.Command{
 
 var contextIngestArchiveCmd = &cobra.Command{
 	Use:   "archive <source>",
-	Short: "Move an ingestion source to context/refs/ after a hash check",
-	Long: `Move one source from context/ingestion/ to context/refs/<basename>.
+	Short: "Move an ingestion source to context/refs/ingestion/ after a hash check",
+	Long: `Move one source from context/ingestion/ to context/refs/ingestion/<basename>.
 
 The destination must not exist. The source's sha256 is checked before the move;
 an unconverted source is refused unless --force is set, because archiving is the
@@ -172,7 +172,7 @@ nothing.`,
 			exitWithError(cmd, fmt.Errorf("--classification %q is not one of %s", classification, strings.Join(sourceclass.Tiers(), ", ")))
 			return
 		}
-		dest := filepath.Join(sdtRefsDir, filepath.Base(path))
+		dest := filepath.Join(sdtRefsDir, "ingestion", filepath.Base(path))
 		originalName := ""
 		if isSourceInstructionName(filepath.Base(dest)) {
 			originalName = filepath.Base(dest)
@@ -526,10 +526,12 @@ func outputIngestEntry(cmd *cobra.Command, entry ingestEntry) {
 }
 
 // resolveIngestSource resolves a source under context/ingestion/ (or, for
-// status, under context/refs/). It refuses the manifest and sidecars.
+// status, under context/refs/ingestion/ and legacy refs paths). It refuses the
+// manifest and sidecars.
 func resolveIngestSource(ref string, allowRefs bool) (string, error) {
 	candidates := []string{ref, filepath.Join(sdtWorkDir, ref), filepath.Join(sdtIngestionDir, ref)}
 	if allowRefs {
+		candidates = append(candidates, filepath.Join(sdtRefsDir, "ingestion", ref))
 		candidates = append(candidates, filepath.Join(sdtRefsDir, ref))
 	}
 	for _, candidate := range candidates {

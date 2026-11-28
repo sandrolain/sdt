@@ -4,21 +4,36 @@ title: "Sources — capture one and cite it"
 summary: "The core source contract: capture a source into context/refs/, keep its origin, cite it where the claim is made; the full pipeline is the knowledge profile."
 ---
 
-`context/refs/<topic>/` holds an archived source; `context/ingestion/` holds one
-awaiting distillation. This module is the **core** contract — capture a source,
-keep it, cite it. The full pipeline (distillation, wiki pages, the coverage
-ledger) is `ingestion.md`, available when the project selects the `knowledge`
-profile.
+`context/refs/` holds immutable source artifacts grouped by kind; `context/ingestion/`
+holds sources awaiting distillation. This module is the **core** contract —
+capture a source, keep it, cite it. The full pipeline (distillation, wiki pages,
+the coverage ledger) is `ingestion.md`, available when the project selects the
+`knowledge` profile.
+
+## Archive routes
+
+- Direct web captures go under `context/refs/web/<topic>/`; verified research
+  runs go under `context/refs/web/research/<timestamp-objective>/`.
+- Package snapshots go under `context/refs/packages/<topic>/`, local files
+  under `context/refs/files/<topic>/`, and repository checkouts under
+  `context/refs/_repositories/<host>/<owner>/<repo>/<revision>/`.
+- A source processed through `context/ingestion/` is archived by
+  `sdt context ingest archive` to `context/refs/ingestion/<stored-name>`,
+  regardless of its original kind. That route takes precedence; do not make a
+  second copy in another category.
+- Derived Markdown remains under `context/refs/converted/`; extracted reference
+  bundles remain under `context/refs/reference/`.
 
 ## Capture
 
 - A web page is read only through `sdt crawldown` (AGENTS HARD RULE 10): to
-  stdout when the content is needed now, to `context/refs/<topic>/` when it must
-  be kept or cited. When the fetch itself fails, record
-  `captured: <url> — crawldown failed: <reason>` and treat any claim resting on
-  it as unverified.
-- A repository, a package or a local file is not a web page: copy it under
-  `context/refs/<topic>/` and keep its origin (URL plus commit or version).
+  stdout when the content is needed now, to `context/refs/web/<topic>/` when it
+  must be kept or cited. Explicit `--output` paths remain caller-controlled.
+  When the fetch itself fails, record `captured: <url> — crawldown failed:
+  <reason>` and treat any claim resting on it as unverified.
+- A package snapshot, local file or repository checkout is not a web page:
+  copy it under its category route above and keep its origin (URL plus version
+  or commit).
 - Name the file for the source, not for its subject
   (`<origin>-<date>.<ext>`), so two sources on one topic do not collide.
 - A **bulk rename is not an archive**: a file renamed in place carries no

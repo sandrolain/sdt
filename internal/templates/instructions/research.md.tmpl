@@ -69,12 +69,12 @@ search window), Findings, Evidence, Limits and open points, Feeds.
 - **Provenance is mandatory.** Every run names its driving prompt
   (`prompts/<…>.md`) and the evidence it relied on under `sources`.
   Non-markdown evidence is converted first with `sdt doc2md` (anydoc → docling
-  → markitdown — see `instructions/sources.md`) and the original kept in
-  `context/refs/`.
+  → markitdown — see `instructions/sources.md`) and the original kept under
+  its category route in `context/refs/`.
 - **Web sources are captured, never fetched ad hoc.** A web/document sweep
   captures every page it relies on with `sdt crawldown` — stdout to read, a file
-  under `context/refs/` to keep — and cites the capture; an uncaptured page is
-  not evidence (see the AGENTS.md HARD RULES).
+  under `context/refs/web/<topic>/` to keep — and cites the capture; an
+  uncaptured page is not evidence (see the AGENTS.md HARD RULES).
 - **The ingestion lane is a caller.** Corroborating an imported claim or filling a
   concept its source presupposes (`instructions/ingestion.md`, *The validation
   lane*) is a research question with a small budget: more than one claim to
@@ -101,7 +101,7 @@ A run lives under `context/tmp/research/<run-id>/` and holds:
 - `manifest.yaml` — the machine-readable record: `run_id`, `query`, `scope`,
   `objective` (the kebab-case grouping key naming the archive directory; derived
   from the query when `--objective` is omitted), `archive_dir` (set on first
-  archive), `created`/`updated`, `tool`/`config`, `budget`
+  archive and authoritative on retries), `created`/`updated`, `tool`/`config`, `budget`
   (`max_results`/`max_credits`/`credits_used`/`results`), `checkpoint`
   (last completed operation), and one `sources[]` entry per source with
   `canonical_url`, `title`, `author`, `date`, `license`, `content_type`,
@@ -117,10 +117,11 @@ failure. A source is never promoted past a status the CLI could not check.
 
 `fetch` writes only under the run's transient `context/tmp/research/<run-id>/raw/`.
 The approved archive (`sdt research archive --apply --confirm`) copies each
-verified capture into a **dated, objective-scoped directory** of `context/refs/`:
+verified capture into a **dated, objective-scoped directory** of
+`context/refs/web/research/`:
 
 ```
-context/refs/<YYYYMMDD-HHMMSS>-<research-objective>/<result>.md
+context/refs/web/research/<YYYYMMDD-HHMMSS>-<research-objective>/<result>.md
 ```
 
 - the `<YYYYMMDD-HHMMSS>` stamp is the run's `created` instant, so the directory
@@ -131,11 +132,12 @@ context/refs/<YYYYMMDD-HHMMSS>-<research-objective>/<result>.md
   `-<sha256[:8]>` suffix only when another capture in the run yields the same
   name.
 
-The archive refuses a pre-existing directory that is not this run's own (a
-foreign collision) without writing, records `archive_dir` in the manifest, and
-prints the citation pack (`refs/<dir>/<result>.md@<sha>`) the agent cites when
-authoring a wiki page. The legacy flat `refs/<slug>-<hash8>.md` captures are
-left untouched.
+A validated `archive_dir` already in the manifest remains authoritative,
+including legacy `refs/<timestamp-objective>/` paths, for previews, retries and
+citations. Only unarchived runs use the new route; no duplicate is made. A
+foreign directory collision is refused. The manifest records the destination,
+and citations use its actual path. Legacy flat `refs/<slug>-<hash8>.md` captures
+are left untouched.
 
 ### Run commands
 
@@ -169,10 +171,9 @@ left untouched.
   no network). Unverified sources are excluded unless requested, then flagged;
   the draft is written only under `context/tmp/` or to a `*.draft.md` file.
 - `sdt research archive [--run <id>] [--apply --confirm]` — archive a run's
-  verified captures into the run's dated, objective-scoped directory under
-  `context/refs/`. Preview is the default and writes nothing; `--apply` requires
-  `--confirm`. It prints the citation pack (`refs/<dir>/<result>.md@<sha8>`) and
-  never writes a wiki page.
+  verified captures into the new route unless the manifest records a directory.
+  Preview writes nothing; `--apply` requires `--confirm`. Citations use the
+  actual archive path; no wiki page is written.
 - `sdt research populate-wiki [--run <id>] [--brief "<why>"]` — print the
   **read-only** wiki brief: the verified sources and the citation each authored
   page must carry. The CLI never writes a `context/wiki/` page; populating the
@@ -188,9 +189,8 @@ left untouched.
   without repeating completed work.
 - **Archiving is separate and gated.** A verified run is evidence; a wiki page is
   curated knowledge. `sdt research archive` previews, then applies only on
-  `--confirm`, archiving each verified capture into the run's dated directory
-  under `context/refs/<YYYYMMDD-HHMMSS>-<research-objective>/` and printing the
-  citation pack. A capture SDT could not verify is never archived.
+  `--confirm`, using the recorded location or the new route. Only verified
+  captures are archived.
 - **Wiki population is agent editorial work.** The CLI never writes a
   `context/wiki/` page: after archiving, the agent reads the captures, distils
   concepts and writes the pages per the knowledge pipeline (`ingestion.md`, the

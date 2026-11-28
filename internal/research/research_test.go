@@ -255,3 +255,18 @@ func TestObjectiveRoundTrip(t *testing.T) {
 		t.Errorf("legacy objective = %q, want empty", old.Objective)
 	}
 }
+
+func TestLoadRejectsInvalidArchiveDir(t *testing.T) {
+	root := t.TempDir()
+	manifest := filepath.Join(root, RunDirName, "unsafe-run", ManifestName)
+	if err := os.MkdirAll(filepath.Dir(manifest), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	body := "run_id: unsafe-run\narchive_dir: ../outside\nsources: []\n"
+	if err := os.WriteFile(manifest, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(root, "unsafe-run"); err == nil || !strings.Contains(err.Error(), "invalid archive_dir") {
+		t.Fatalf("Load error = %v, want invalid archive_dir", err)
+	}
+}

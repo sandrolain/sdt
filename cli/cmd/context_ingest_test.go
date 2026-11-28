@@ -67,6 +67,7 @@ func TestContextIngestArchiveMovesAndRecords(t *testing.T) {
 	setupContextProject(t)
 	source := "context/ingestion/books/book.epub"
 	writeCtxDoc(t, source, "epub-bytes")
+	writeCtxDoc(t, "context/refs/book.epub", "legacy archive")
 	sha, _, err := fileSHA256(source)
 	if err != nil {
 		t.Fatal(err)
@@ -75,15 +76,18 @@ func TestContextIngestArchiveMovesAndRecords(t *testing.T) {
 		"---\nsource: "+source+"\nsha256: "+sha+"\n---\n\n# Book\n")
 
 	out := string(execute(t, contextIngestArchiveCmd, nil, "book.epub"))
-	if !strings.Contains(out, "archived: ingestion/books/book.epub -> refs/book.epub") {
+	if !strings.Contains(out, "archived: ingestion/books/book.epub -> refs/ingestion/book.epub") {
 		t.Fatalf("unexpected archive output:\n%s", out)
 	}
 	if _, err := os.Stat(source); !os.IsNotExist(err) {
 		t.Errorf("source still exists after archive: %v", err)
 	}
-	dest := filepath.Join("context/refs", "book.epub")
+	dest := filepath.Join("context/refs/ingestion", "book.epub")
 	if _, err := os.Stat(dest); err != nil {
 		t.Errorf("archive destination missing: %v", err)
+	}
+	if data, err := os.ReadFile("context/refs/book.epub"); err != nil || string(data) != "legacy archive" {
+		t.Errorf("historical root-level archive changed: %q, %v", data, err)
 	}
 	sidecar := dest + ingestSidecarSuffix
 	data, err := os.ReadFile(sidecar)
@@ -97,11 +101,33 @@ func TestContextIngestArchiveMovesAndRecords(t *testing.T) {
 	}
 }
 
+func TestContextIngestArchiveDryRunUsesDedicatedPath(t *testing.T) {
+	setupContextProject(t)
+	source := "context/ingestion/paper.md"
+	writeCtxDoc(t, source, "# Paper\n")
+
+	out := string(execute(t, contextIngestArchiveCmd, nil, "paper.md", "--dry-run"))
+	for _, want := range []string{
+		"would archive: ingestion/paper.md -> refs/ingestion/paper.md",
+		"would write sheet: sources/paper.md",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("dry-run missing %q:\n%s", want, out)
+		}
+	}
+	if _, err := os.Stat(source); err != nil {
+		t.Errorf("dry-run moved the source: %v", err)
+	}
+	if _, err := os.Stat("context/refs/ingestion"); !os.IsNotExist(err) {
+		t.Errorf("dry-run created the archive directory: %v", err)
+	}
+}
+
 func TestContextIngestArchiveRefusesCollisionAndUnconverted(t *testing.T) {
 	setupContextProject(t)
 	source := "context/ingestion/book.epub"
 	writeCtxDoc(t, source, "epub-bytes")
-	writeCtxDoc(t, "context/refs/book.epub", "already here")
+	writeCtxDoc(t, "context/refs/ingestion/book.epub", "already here")
 
 	shouldExitWithCode(t, 1, func() string {
 		return string(execute(t, contextIngestArchiveCmd, nil, "book.epub"))
@@ -245,13 +271,13 @@ func TestContextIngestArchiveRenamesInstructionNames(t *testing.T) {
 		"---\nsource: "+source+"\nsha256: "+sha+"\n---\n\n# Repo\n")
 
 	out := string(execute(t, contextIngestArchiveCmd, nil, "repo/AGENTS.md"))
-	if !strings.Contains(out, "archived: ingestion/repo/AGENTS.md -> refs/AGENTS.md"+sourceInstructionArchiveSuffix) {
+	if !strings.Contains(out, "archived: ingestion/repo/AGENTS.md -> refs/ingestion/AGENTS.md"+sourceInstructionArchiveSuffix) {
 		t.Fatalf("archive did not rename the instruction file:\n%s", out)
 	}
 	if _, err := os.Stat(source); !os.IsNotExist(err) {
 		t.Errorf("source still exists after archive: %v", err)
 	}
-	dest := filepath.Join("context/refs", "AGENTS.md"+sourceInstructionArchiveSuffix)
+	dest := filepath.Join("context/refs/ingestion", "AGENTS.md"+sourceInstructionArchiveSuffix)
 	if _, err := os.Stat(dest); err != nil {
 		t.Errorf("renamed destination missing: %v", err)
 	}
@@ -271,7 +297,7 @@ func TestContextIngestArchiveRefusesRenamedCollision(t *testing.T) {
 	setupContextProject(t)
 	source := "context/ingestion/CLAUDE.md"
 	writeCtxDoc(t, source, "third-party rules")
-	writeCtxDoc(t, "context/refs/CLAUDE.md"+sourceInstructionArchiveSuffix, "already archived")
+	writeCtxDoc(t, "context/refs/ingestion/CLAUDE.md"+sourceInstructionArchiveSuffix, "already archived")
 
 	shouldExitWithCode(t, 1, func() string {
 		return string(execute(t, contextIngestArchiveCmd, nil, "context/ingestion/CLAUDE.md", "--force"))
@@ -314,7 +340,7 @@ func TestContextIngestArchiveRecordsClassification(t *testing.T) {
 	if !strings.Contains(out, "archived:") {
 		t.Fatalf("archive failed:\n%s", out)
 	}
-	data, err := os.ReadFile("context/refs/paper.md" + ingestSidecarSuffix)
+	data, err := os.ReadFile("context/refs/ingestion/paper.md" + ingestSidecarSuffix)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -355,14 +381,14 @@ func TestContextIngestArchiveCreatesSourceSheetAndRewritesProvenance(t *testing.
 	writeCtxDoc(t, "context/wiki/citing.md", "---\nkind: wiki\nsummary: citation fixture\n---\n\n## Claims\n\n{#claim-1} Claim. (refs/converted/"+filepath.Base(artifact)+"@"+oldArtifactSHA[:8]+":1)\n")
 
 	out := string(execute(t, contextIngestArchiveCmd, nil, "book.epub"))
-	if !strings.Contains(out, "provenance: refs/converted/book-") || !strings.Contains(out, "source -> refs/book.epub") {
+	if !strings.Contains(out, "provenance: refs/converted/book-") || !strings.Contains(out, "source -> refs/ingestion/book.epub") {
 		t.Errorf("archive did not report the provenance rewrite:\n%s", out)
 	}
 	kept, err := os.ReadFile(artifact)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"source: refs/book.epub", "sha256: " + sha, "converter: anydoc", "# Book"} {
+	for _, want := range []string{"source: refs/ingestion/book.epub", "sha256: " + sha, "converter: anydoc", "# Book"} {
 		if !strings.Contains(string(kept), want) {
 			t.Errorf("kept artifact is missing %q:\n%s", want, kept)
 		}
@@ -376,8 +402,8 @@ func TestContextIngestArchiveCreatesSourceSheetAndRewritesProvenance(t *testing.
 	}
 	for _, want := range []string{
 		"kind: source", "status: curated", "sha256: " + sha,
-		"capture_path: refs/book.epub", "extract: refs/converted/book-",
-		"checked_at: ", "## Custody notes", "Restore: `sdt doc2md refs/book.epub",
+		"capture_path: refs/ingestion/book.epub", "extract: refs/converted/book-",
+		"checked_at: ", "## Custody notes", "Restore: `sdt doc2md refs/ingestion/book.epub",
 	} {
 		if !strings.Contains(string(sheet), want) {
 			t.Errorf("sheet is missing %q:\n%s", want, sheet)
@@ -421,7 +447,7 @@ func TestContextIngestArchiveLinksExistingSheet(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"kind: source", "sha256: " + sha, "capture_path: refs/book.epub",
+		"kind: source", "sha256: " + sha, "capture_path: refs/ingestion/book.epub",
 		"extract: refs/converted/book-", "summary: A book I already recorded",
 		"status: candidate", "Recorded before the archive.",
 	} {
@@ -451,7 +477,7 @@ func TestContextIngestArchiveNeverClobbersAForeignSheet(t *testing.T) {
 	if got, err := os.ReadFile("context/sources/other.md"); err != nil || string(got) != foreign {
 		t.Errorf("a foreign sheet was modified: %v\n%s", err, got)
 	}
-	sha, _, err := fileSHA256("context/refs/other.epub")
+	sha, _, err := fileSHA256("context/refs/ingestion/other.epub")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -459,7 +485,7 @@ func TestContextIngestArchiveNeverClobbersAForeignSheet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"sha256: " + sha, "capture_path: refs/other.epub", "status: candidate"} {
+	for _, want := range []string{"sha256: " + sha, "capture_path: refs/ingestion/other.epub", "status: candidate"} {
 		if !strings.Contains(string(sheet), want) {
 			t.Errorf("suffixed sheet is missing %q:\n%s", want, sheet)
 		}
@@ -479,7 +505,7 @@ func TestContextIngestArchiveSheetWithoutConvertedArtifact(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"kind: source", "status: candidate", "capture_path: refs/note.md", "Restore: none recorded"} {
+	for _, want := range []string{"kind: source", "status: candidate", "capture_path: refs/ingestion/note.md", "Restore: none recorded"} {
 		if !strings.Contains(string(sheet), want) {
 			t.Errorf("sheet is missing %q:\n%s", want, sheet)
 		}

@@ -41,10 +41,14 @@ that affect future maintenance.
 ## Library documentation — local, updated copy
 
 - For every library the project adopts, keep an updated local copy of its docs
-  under `context/refs/<lib>/`, fetched with
-  `sdt crawldown <docs-url> --output context/refs/<lib>` — web pages are
+  under `context/refs/web/<lib>/`, fetched with
+  `sdt crawldown <docs-url> --output context/refs/web/<lib>` — web pages are
   captured only through `sdt crawldown` (see the AGENTS.md HARD RULES). Store a
   version marker (fetched version + date).
+- Other routes: package snapshots `context/refs/packages/<topic>/`, local files
+  `context/refs/files/<topic>/`, repository checkouts
+  `context/refs/_repositories/<host>/<owner>/<repo>/<revision>/`; ingestion
+  archives use `context/refs/ingestion/`.
 - Before using a library, check its latest version (changelog/releases) against
   what you know; APIs change — do not code against a stale API.
 - Before pinning a third-party API in a plan's Design contract, verify the API
@@ -64,7 +68,7 @@ that affect future maintenance.
 
 A form a human judges — a material, a case, a diagram, a lesson, an interface — is not invented
 from taste. When no captured source states it, run a scoped research first: a few sources, one
-capture each under `refs/<topic>/`, and a `context/research/` note. The first artefact built on
+capture each under `refs/web/<topic>/`, and a `context/research/` note. The first artefact built on
 the form cites the note.
 
 - **The trigger is a human-judged form, not a code path.** Code is judged by tests; a form by a

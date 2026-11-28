@@ -6,8 +6,9 @@ summary: "Knowledge pipeline: ingest external sources and convert non-markdown i
 
 The knowledge pipeline: sources land in `context/ingestion/`, the
 **sdt-ingestion skill** distils them into `context/wiki/` pages, and consumed
-sources move to `context/refs/`. Placement is manual; distillation is agent
-work. Read this contract for each new request and invoke it through the skill.
+sources move to `context/refs/ingestion/`. Placement is manual; distillation is
+agent work. Read this contract for each new request and invoke it through the
+skill.
 
 ## Run card
 
@@ -20,7 +21,7 @@ scope → list/plan → convert/distil → `validate` (proposed)
 |---|---|---|---|---|
 | `context/ingestion/` | raw source awaiting distillation | user (manual) | `reference` | `pending` |
 | `context/wiki/` | knowledge-graph pages | agent | `wiki` | `active`/`draft`/`archived` |
-| `context/refs/` | archived, immutable sources | agent (after approval) | `reference` | `archived` |
+| `context/refs/ingestion/` | archived, immutable ingestion sources | agent (after approval) | `reference` | `archived` |
 
 > Marker enforcement: `sdt context wiki lint` checks `ingestion/` markdown
 > markers (`status: pending`); `refs/` is excluded from lint. A binary carries no
@@ -36,7 +37,7 @@ user drops files → ingestion/ (pending)
       │
       ▼ show updates; consult on substantive contradiction/meaning change
       │
-      ▼ explicit archive approval → refs/ (archived) + status sync
+      ▼ explicit archive approval → refs/ingestion/ (archived) + status sync
 ```
 
 - `ingestion/` and `refs/` are **immutable**: never edit, merge or refactor a
@@ -135,7 +136,8 @@ Sources are frequently not plain markdown — convert first, then distil.
   with `sdt crawldown <url> --output-file <path>`, or keep several with
   `sdt crawldown <url>... --output <dir>`. A captured page carries its
   provenance frontmatter and lives in `context/ingestion/` while pending, then
-  in `context/refs/` once archived. A page `crawldown` cannot fetch (auth wall,
+  in `context/refs/ingestion/` when archived; direct captures use
+  `context/refs/web/<topic>/`. A page `crawldown` cannot fetch (auth wall,
   JavaScript-only, non-HTML) is a recorded exception, never a silent fallback.
 - **Convert with `sdt doc2md <file>`** — the agent's reference. It tries the
   first *runnable* converter in the order anydoc → docling → markitdown
@@ -160,7 +162,7 @@ Sources are frequently not plain markdown — convert first, then distil.
   directly into `context/ingestion/` (immutable) or the wiki.
 - **Images** (diagrams, screenshots, scans): interpret via a vision-capable
   model; distil the facts into the wiki page; optionally archive the original
-  in `context/refs/` on approval. Never embed binaries in wiki pages — point
+  through this pipeline on approval. Never embed binaries in wiki pages — point
   to `refs/<file>@<sha>` instead. A diagram carrying a flow, a relation or a
   sequence is re-expressed as a Mermaid fence in the page distillation produces,
   cited like any other evidence, and the figure itself is never embedded there.

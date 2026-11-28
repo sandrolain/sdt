@@ -1,6 +1,7 @@
 package templates
 
 import (
+	"io/fs"
 	"os"
 	"sort"
 	"strings"
@@ -33,6 +34,28 @@ func TestDifferencesMatchesCheckedOutTemplates(t *testing.T) {
 	}
 	if len(got) != 0 {
 		t.Fatalf("source templates differ from embedded templates: %v", got)
+	}
+}
+
+func TestGeneratedTemplatesDoNotNameCodexAsTheProductTarget(t *testing.T) {
+	err := fs.WalkDir(templatesFS, ".", func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() || !strings.HasSuffix(path, ".tmpl") {
+			return nil
+		}
+		content, err := fs.ReadFile(templatesFS, path)
+		if err != nil {
+			return err
+		}
+		if strings.Contains(strings.ToLower(string(content)), "codex") || strings.Contains(strings.ToLower(string(content)), ".codex") {
+			t.Errorf("generated template %s names Codex as a requirement or product target", path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

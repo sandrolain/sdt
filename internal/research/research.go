@@ -155,6 +155,9 @@ func ObjectiveSlug(r *Run) string {
 // directory (and raw/ inside it). The manifest is written last, so a partial
 // run directory never carries a manifest that claims success.
 func (r *Run) Save(root string) error {
+	if err := validateArchiveDir(r.ArchiveDir); err != nil {
+		return fmt.Errorf("invalid archive_dir: %w", err)
+	}
 	dir := RunDir(root, r.RunID)
 	if err := os.MkdirAll(filepath.Join(dir, RawDirName), 0o750); err != nil {
 		return fmt.Errorf("create run dir: %w", err)
@@ -184,6 +187,9 @@ func Load(root, runID string) (*Run, error) {
 	var r Run
 	if err := yaml.Unmarshal(data, &r); err != nil {
 		return nil, fmt.Errorf("parse manifest: %w", err)
+	}
+	if err := validateArchiveDir(r.ArchiveDir); err != nil {
+		return nil, fmt.Errorf("invalid archive_dir: %w", err)
 	}
 	if r.Sources == nil {
 		r.Sources = []Source{}

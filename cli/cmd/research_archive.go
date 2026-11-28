@@ -8,7 +8,7 @@ import (
 )
 
 // archiveVerified copies every verified source's raw capture into the run's
-// dated, objective-scoped directory under context/refs/, returning the refs path
+// archive directory under context/refs/, returning the refs path
 // per canonical URL. It is the single archive implementation, shared by
 // `research archive` and (until its reduction) `research populate-wiki`.
 func archiveVerified(root string, r *research.Run) (map[string]string, error) {
@@ -28,9 +28,11 @@ func archiveVerified(root string, r *research.Run) (map[string]string, error) {
 
 var researchArchiveCmd = &cobra.Command{
 	Use:   "archive",
-	Short: "Archive a run's verified captures into context/refs/ (gated)",
-	Long: `Archive the verified captures of a research run into the run's dated,
-objective-scoped directory under context/refs/. The default is a PREVIEW that
+	Short: "Archive a run's verified captures into context/refs/web/research/ (gated)",
+	Long: `Archive the verified captures of a research run into
+context/refs/web/research/<timestamp-objective> unless its manifest already
+records an archive_dir. A recorded archive_dir remains authoritative. The
+default is a PREVIEW that
 writes nothing.
 
 --apply performs the archive, but only when you also pass --confirm: it copies
