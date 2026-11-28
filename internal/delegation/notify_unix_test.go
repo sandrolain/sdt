@@ -123,6 +123,34 @@ func TestNotifierCloseRemovesSocketAndOwner(t *testing.T) {
 	}
 }
 
+func TestListenAcceptsWorkerIdentityWithoutParentStartTime(t *testing.T) {
+	root := t.TempDir()
+	store := NewStore(root)
+	if err := store.Create(Task{ID: "task-1", Role: "reviewer", Deadline: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	token, err := NewWorkerToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	parentIdentity := ProcessIdentity{PID: os.Getpid(), GroupID: os.Getpid(), StartToken: token, StartTimeMS: 123}
+	if err := store.Update("task-1", "worker_started", "Task worker process group recorded", func(task *Task) error {
+		task.Worker = &parentIdentity
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	childIdentity := ProcessIdentity{PID: os.Getpid(), GroupID: os.Getpid(), StartToken: token}
+	notifier, err := store.Listen(context.Background(), "task-1", childIdentity)
+	if err != nil {
+		t.Fatalf("Listen rejected the worker's shared identity fields: %v", err)
+	}
+	if err := notifier.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRemoveStaleWorkerSocketRemovesSocketAndOwner(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), ".sdt", "delegation", "w")
 	if err := os.MkdirAll(dir, 0o700); err != nil {

@@ -79,7 +79,7 @@ func (s *Store) Listen(ctx context.Context, taskID string, identity ProcessIdent
 	if err != nil {
 		return nil, err
 	}
-	owned := task.Worker != nil && *task.Worker == identity
+	owned := task.Worker != nil && sameWorkerProcess(*task.Worker, identity)
 	if !owned && (len(task.Attempts) == 0 || task.Attempts[len(task.Attempts)-1].ProcessStart != identity.StartToken) {
 		return nil, fmt.Errorf("worker identity does not own task %q", taskID)
 	}
@@ -125,6 +125,13 @@ func (s *Store) Listen(ctx context.Context, taskID string, identity ProcessIdent
 		}
 	}()
 	return n, nil
+}
+
+// sameWorkerProcess compares the identity fields known by both parent and
+// child. StartTimeMS is an optional parent-side PID-reuse guard and is not
+// passed to the child worker.
+func sameWorkerProcess(left, right ProcessIdentity) bool {
+	return left.PID == right.PID && left.GroupID == right.GroupID && left.StartToken == right.StartToken
 }
 
 // CancelRequests is closed when an authenticated principal requests cancellation.
