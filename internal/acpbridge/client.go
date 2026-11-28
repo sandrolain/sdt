@@ -2,6 +2,8 @@ package acpbridge
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +19,10 @@ import (
 // ErrOutsideRoot is the confinement's refusal: the path resolves outside the
 // project root, so the bridge leaves it alone.
 var ErrOutsideRoot = errors.New("acpbridge: the path resolves outside the project root")
+
+// ErrFileActionDenied is returned when a bridge caller's file policy refuses an
+// otherwise root-confined ACP file callback.
+var ErrFileActionDenied = errors.New("acpbridge: file action denied by adapter policy")
 
 // Sink is where the client publishes what the browser must see: the agent's
 // session updates, a permission request waiting for the user, and a question the
@@ -346,6 +352,7 @@ type client struct {
 	sink              Sink
 	perms             *PermissionQueue
 	permissionHandler func(context.Context, Permission) (string, error)
+	fileAuthorizer    func(context.Context, string, string, string) error
 	permissionCounter atomic.Uint64
 	// elicitations is the question queue, and currentSession names the conversation a
 	// question belongs to: the protocol's request carries no session id, so the bridge
@@ -428,29 +435,33 @@ func resolveDeepest(path string) (string, error) {
 	}
 }
 
-func (c *client) ReadTextFile(_ context.Context, params acp.ReadTextFileRequest) (acp.ReadTextFileResponse, error) {
+func (c *client) ReadTextFile(ctx context.Context, params acp.ReadTextFileRequest) (acp.ReadTextFileResponse, error) {
 	path, err := resolveProjectPath(c.root, params.Path)
 	if err != nil {
 		return acp.ReadTextFileResponse{}, err
 	}
-	content, err := readWindow(path, params.Line, params.Limit)
+	content, revision, err := readWindowWithRevision(path, params.Line, params.Limit)
 	if err != nil {
 		return acp.ReadTextFileResponse{}, fmt.Errorf("%w: reading %q: %v", ErrOutsideRoot, params.Path, err)
+	}
+	if c.fileAuthorizer != nil {
+		if err := c.fileAuthorizer(ctx, "read", path, revision); err != nil {
+			return acp.ReadTextFileResponse{}, fmt.Errorf("%w: %v", ErrFileActionDenied, err)
+		}
 	}
 	return acp.ReadTextFileResponse{Content: content}, nil
 }
 
-// readWindow reads the file, honouring the protocol's optional 1-based line window.
-// A window that is asked for and answered with the whole file would be a silent
-// wrong answer, so the window is applied here.
-func readWindow(path string, line, limit *int) (string, error) {
+func readWindowWithRevision(path string, line, limit *int) (string, string, error) {
 	// #nosec G304 -- path is resolveProjectPath's own output, checked against the root above
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
+	digest := sha256.Sum256(data)
+	revision := hex.EncodeToString(digest[:])
 	if line == nil && limit == nil {
-		return string(data), nil
+		return string(data), revision, nil
 	}
 	lines := strings.Split(string(data), "\n")
 	from := 0
@@ -458,7 +469,7 @@ func readWindow(path string, line, limit *int) (string, error) {
 		from = *line - 1
 	}
 	if from > len(lines) {
-		return "", nil
+		return "", revision, nil
 	}
 	to := len(lines)
 	if limit != nil && from+*limit < to {
@@ -467,13 +478,27 @@ func readWindow(path string, line, limit *int) (string, error) {
 	if to < from {
 		to = from
 	}
-	return strings.Join(lines[from:to], "\n"), nil
+	return strings.Join(lines[from:to], "\n"), revision, nil
 }
 
-func (c *client) WriteTextFile(_ context.Context, params acp.WriteTextFileRequest) (acp.WriteTextFileResponse, error) {
+func (c *client) WriteTextFile(ctx context.Context, params acp.WriteTextFileRequest) (acp.WriteTextFileResponse, error) {
 	path, err := resolveProjectPath(c.root, params.Path)
 	if err != nil {
 		return acp.WriteTextFileResponse{}, err
+	}
+	operation, revision := "create", ""
+	// #nosec G304 -- path is resolveProjectPath's canonical output inside the task root.
+	if data, err := os.ReadFile(path); err == nil {
+		operation = "update"
+		digest := sha256.Sum256(data)
+		revision = hex.EncodeToString(digest[:])
+	} else if !os.IsNotExist(err) {
+		return acp.WriteTextFileResponse{}, fmt.Errorf("%w: inspecting %q: %v", ErrOutsideRoot, params.Path, err)
+	}
+	if c.fileAuthorizer != nil {
+		if err := c.fileAuthorizer(ctx, operation, path, revision); err != nil {
+			return acp.WriteTextFileResponse{}, fmt.Errorf("%w: %v", ErrFileActionDenied, err)
+		}
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return acp.WriteTextFileResponse{}, fmt.Errorf("%w: writing %q: %v", ErrOutsideRoot, params.Path, err)

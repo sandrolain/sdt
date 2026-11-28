@@ -61,6 +61,10 @@ type DelegationConfig struct {
 // DelegationAgentConfig is one ordered candidate in delegation.agents.
 type DelegationAgentConfig struct {
 	Name              string   `json:"name" yaml:"name"`
+	Adapter           string   `json:"adapter,omitempty" yaml:"adapter,omitempty"`
+	ContractID        string   `json:"contract,omitempty" yaml:"contract,omitempty"`
+	MutationScope     []string `json:"mutation_scope,omitempty" yaml:"mutation_scope,omitempty"`
+	ProbeRoot         string   `json:"probe_root,omitempty" yaml:"probe_root,omitempty"`
 	Command           []string `json:"command" yaml:"command"`
 	Model             string   `json:"model" yaml:"model"`
 	Roles             []string `json:"roles" yaml:"roles"`

@@ -98,6 +98,10 @@ type Options struct {
 	// PermissionHandler replaces the viewer's in-memory permission queue when a
 	// caller owns a durable decision workflow. A nil handler keeps viewer behavior.
 	PermissionHandler func(context.Context, Permission) (string, error)
+	// FileAuthorizer optionally constrains the client-mediated file callbacks.
+	// operation is read, create, or update; path is resolved inside Root; revision
+	// is the SHA-256 of the current file for reads and updates.
+	FileAuthorizer func(context.Context, string, string, string) error
 	// Log may be nil.
 	Log *slog.Logger
 }
@@ -114,6 +118,7 @@ type Bridge struct {
 	models            []string
 	modelInUse        string
 	permissionHandler func(context.Context, Permission) (string, error)
+	fileAuthorizer    func(context.Context, string, string, string) error
 	perms             *PermissionQueue
 	elicits           *ElicitationQueue
 	log               *slog.Logger
@@ -171,6 +176,7 @@ func New(opts Options) *Bridge {
 		version:           opts.Version,
 		models:            opts.Models,
 		permissionHandler: opts.PermissionHandler,
+		fileAuthorizer:    opts.FileAuthorizer,
 		log:               log,
 		sessions:          map[string]*Session{},
 		status:            StatusIdle,
@@ -510,7 +516,7 @@ func (b *Bridge) attach(ctx context.Context, rw io.ReadWriteCloser, closeTranspo
 
 	// The connection's callbacks are the policy, not a pass-through, and the bridge
 	// is their sink: this is the one place the two are joined.
-	callbacks := &client{root: b.root, sink: b, perms: b.perms, permissionHandler: b.permissionHandler, elicitations: b.elicits, currentSession: b.currentSessionID}
+	callbacks := &client{root: b.root, sink: b, perms: b.perms, permissionHandler: b.permissionHandler, fileAuthorizer: b.fileAuthorizer, elicitations: b.elicits, currentSession: b.currentSessionID}
 	conn := acp.NewClientSideConnection(callbacks, rw, rw)
 	conn.SetLogger(b.log)
 

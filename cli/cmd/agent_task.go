@@ -1665,7 +1665,9 @@ func runAgentTaskWorker(cmd *cobra.Command, args []string) error {
 			}
 		}
 		candidates = append(candidates, delegation.ACPAgentCandidate{
-			Name: candidate.Name, Command: candidate.Command, Model: candidate.Model,
+			Name: candidate.Name, Adapter: candidate.Adapter, ContractID: candidate.ContractID,
+			MutationScope: candidate.MutationScope, ProbeRoot: candidate.ProbeRoot,
+			Command: candidate.Command, Model: candidate.Model,
 			Roles: candidate.Roles, Capabilities: candidate.Capabilities,
 			AvailabilityGroup: candidate.AvailabilityGroup, Concurrency: candidate.Concurrency,
 			GroupConcurrency: groupConcurrency, Cooldown: candidate.Cooldown,

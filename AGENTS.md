@@ -16,12 +16,13 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
 |---|---|---|
 | corpus, by meaning | `sdt context search <q>` | `grep` |
 | term meaning | `sdt context wiki glossary` | recalling a definition |
-| a cold corpus: what it holds | `sdt context map` | guessing from `ls` |
-| a book, by meaning, without an index | `sdt chunk search <artifact> <q>` | a throwaway search index |
-| corpus text, line range, numbered | `sdt read -p <ref> [--lines a:b] [--numbered] [--count]` | `cat`/`sed -n`/host reader |
-| checksum of a file | `sdt sha256 <file> --hex` | `shasum` |
+| corpus inventory | `sdt context map` | guessing from `ls` |
+| book search | `sdt chunk search <artifact> <q>` | a throwaway search index |
+| corpus line read | `sdt read -p <ref> [--lines a:b] [--numbered] [--count]` | `cat`/`sed -n`/host reader |
+| file checksum | `sdt sha256 <file> --hex` | `shasum` |
 | listing, sizes | `sdt ls --stat` | `ls -la` |
 | ingestion queue | `sdt context ingest list` | `ls` of context/ingestion |
+| agent contracts | `sdt agent contracts list` | guesswork |
 | paths by glob | `sdt find <glob>` | `find` |
 | tree search, one file | `sdt grep <p> [--path <f>]` | `grep -r`/`grep -n` |
 | web page | `sdt crawldown <url>` | fetcher |

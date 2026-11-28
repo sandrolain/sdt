@@ -36,6 +36,7 @@ func TestValidateDelegationConfig(t *testing.T) {
 		{"duration is required", func(c *DelegationConfig) { c.MaxDuration = "" }, "max_duration"},
 		{"agent names are unique", func(c *DelegationConfig) { c.Agents = append(c.Agents, c.Agents[0]) }, "duplicate delegation agent"},
 		{"unknown roles fail", func(c *DelegationConfig) { c.Agents[0].Roles = []string{"invented"} }, "unknown role"},
+		{"unknown adapters fail", func(c *DelegationConfig) { c.Agents[0].Adapter = "vendor-x" }, "adapter \"vendor-x\" is not available"},
 		{"capabilities are required", func(c *DelegationConfig) { c.Agents[0].Capabilities = nil }, "at least one capability"},
 		{"agent concurrency is required", func(c *DelegationConfig) { c.Agents[0].Concurrency = 0 }, "concurrency must be positive"},
 		{"group references resolve", func(c *DelegationConfig) { c.Agents[0].AvailabilityGroup = "missing" }, "unknown availability group"},
@@ -58,8 +59,43 @@ func TestValidateDelegationConfig(t *testing.T) {
 	}
 }
 
+func TestDelegationContractScopesAreValidated(t *testing.T) {
+	t.Run("accepts a tester contract with project-local scope", func(t *testing.T) {
+		cfg := validDelegationConfig()
+		cfg.Agents[0].ContractID = "project-tester-reviewer"
+		cfg.Agents[0].ProbeRoot = ".sdt-probes"
+		cfg.Agents[0].MutationScope = []string{".sdt-probes"}
+		if err := validateDelegationConfig(cfg); err != nil {
+			t.Fatal(err)
+		}
+	})
+	tests := []struct {
+		name string
+		edit func(*DelegationAgentConfig)
+		want string
+	}{
+		{"unknown contract", func(agent *DelegationAgentConfig) { agent.ContractID = "missing" }, "unknown agent contract"},
+		{"absolute mutation scope", func(agent *DelegationAgentConfig) { agent.MutationScope = []string{"/tmp/probes"} }, "project-relative"},
+		{"escaping probe root", func(agent *DelegationAgentConfig) {
+			agent.ContractID = "project-tester-reviewer"
+			agent.ProbeRoot = "../probes"
+		}, "stay inside"},
+		{"probe root on another contract", func(agent *DelegationAgentConfig) { agent.ProbeRoot = "probes" }, "requires contract"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := validDelegationConfig()
+			tt.edit(&cfg.Agents[0])
+			if err := validateDelegationConfig(cfg); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("validateDelegationConfig() error = %v, want substring %q", err, tt.want)
+			}
+		})
+	}
+}
+
 func TestDelegationCandidatesFilterByRoleAndCapabilitiesInDeclaredOrder(t *testing.T) {
 	cfg := validDelegationConfig()
+	cfg.Agents[0].Adapter = "acp"
 	cfg.Agents = append(cfg.Agents,
 		DelegationAgentConfig{Name: "backend", Roles: []string{"backend"}, Capabilities: []string{"read", "edit", "test"}},
 		DelegationAgentConfig{Name: "reviewer-limited", Roles: []string{"reviewer"}, Capabilities: []string{"read"}},
@@ -72,6 +108,9 @@ func TestDelegationCandidatesFilterByRoleAndCapabilitiesInDeclaredOrder(t *testi
 	if got[0].Name != "reviewer" || got[1].Name != "reviewer-second" {
 		t.Fatalf("candidate order = %q then %q, want reviewer then reviewer-second", got[0].Name, got[1].Name)
 	}
+	if got[0].Adapter != "acp" {
+		t.Fatalf("adapter = %q, want acp", got[0].Adapter)
+	}
 }
 
 func TestProjectConfigDecodesDelegation(t *testing.T) {
@@ -79,6 +118,10 @@ func TestProjectConfigDecodesDelegation(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(`delegation:
   agents:
     - name: reviewer
+      adapter: acp
+      contract: project-tester-reviewer
+      mutation_scope: [.sdt-probes]
+      probe_root: .sdt-probes
       command: [agent-bin, --acp]
       model: model-id
       roles: [reviewer]
@@ -99,6 +142,12 @@ func TestProjectConfigDecodesDelegation(t *testing.T) {
 	}
 	if cfg.Delegation.Agents[0].Name != "reviewer" || cfg.Delegation.Agents[0].Command[0] != "agent-bin" {
 		t.Fatalf("delegation config did not decode: %+v", cfg.Delegation)
+	}
+	if cfg.Delegation.Agents[0].Adapter != "acp" {
+		t.Fatalf("adapter did not decode: %+v", cfg.Delegation.Agents[0])
+	}
+	if cfg.Delegation.Agents[0].ContractID != "project-tester-reviewer" || cfg.Delegation.Agents[0].ProbeRoot != ".sdt-probes" || len(cfg.Delegation.Agents[0].MutationScope) != 1 {
+		t.Fatalf("contract policy did not decode: %+v", cfg.Delegation.Agents[0])
 	}
 }
 

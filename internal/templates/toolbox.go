@@ -69,7 +69,7 @@ func ToolboxRows() []ToolboxRow {
 			Replaces: "recalling a definition",
 		},
 		{
-			Operation: "a cold corpus: what it holds",
+			Operation: "corpus inventory",
 			Display:   "`sdt context map`",
 			Command:   toolboxCmdContext,
 			Subcommands: []string{
@@ -78,7 +78,7 @@ func ToolboxRows() []ToolboxRow {
 			Replaces: "guessing from `ls`",
 		},
 		{
-			Operation: "a book, by meaning, without an index",
+			Operation: "book search",
 			Display:   "`sdt chunk search <artifact> <q>`",
 			Command:   "chunk",
 			Subcommands: []string{
@@ -87,14 +87,14 @@ func ToolboxRows() []ToolboxRow {
 			Replaces: "a throwaway search index",
 		},
 		{
-			Operation: "corpus text, line range, numbered",
+			Operation: "corpus line read",
 			Display:   "`sdt read -p <ref> [--lines a:b] [--numbered] [--count]`",
 			Command:   toolboxCmdRead,
 			Flags:     []string{"lines", "numbered", "count"},
 			Replaces:  "`cat`/`sed -n`/host reader",
 		},
 		{
-			Operation: "checksum of a file",
+			Operation: "file checksum",
 			Display:   "`sdt sha256 <file> --hex`",
 			Command:   "sha256",
 			Replaces:  "`shasum`",
@@ -112,6 +112,14 @@ func ToolboxRows() []ToolboxRow {
 			Command:     toolboxCmdContext,
 			Subcommands: []string{"ingest"},
 			Replaces:    "`ls` of context/ingestion",
+		},
+		{
+			Operation:   "agent contracts",
+			Display:     "`sdt agent contracts list`",
+			Command:     toolboxCmdAgent,
+			Subcommands: []string{"contracts"},
+			Path:        []string{"agent", "contracts", "list"},
+			Replaces:    "guesswork",
 		},
 		{
 			Operation: "paths by glob",

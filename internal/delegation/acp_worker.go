@@ -43,6 +43,7 @@ type ACPWorkerOptions struct {
 	Workspace         string
 	Brief             string
 	Policy            PermissionPolicy
+	FileAuthorizer    func(context.Context, string, string, string) error
 	Trace             bool
 	bridgeStart       func(context.Context, *acpbridge.Bridge, []string, string) (string, error)
 }
@@ -63,6 +64,7 @@ func RunACPAttempt(ctx context.Context, opts ACPWorkerOptions) error { //nolint:
 	var captureErr, permissionErr error
 	bridge := acpbridge.New(acpbridge.Options{
 		Root: opts.Workspace, Version: "sdt", Models: nonEmpty(opts.Model),
+		FileAuthorizer: opts.FileAuthorizer,
 		PermissionHandler: func(ctx context.Context, request acpbridge.Permission) (string, error) {
 			optionID, err := opts.handlePermission(ctx, request)
 			if err != nil {

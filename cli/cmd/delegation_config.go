@@ -2,8 +2,11 @@ package cmd
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/sandrolain/sdt/internal/agentcontract"
 )
 
 // validateDelegationConfig rejects declarations that could otherwise produce
@@ -46,6 +49,32 @@ func validateDelegationConfig(cfg DelegationConfig) error { //nolint:gocyclo
 		prefix := fmt.Sprintf("delegation.agents[%d]", i)
 		if strings.TrimSpace(agent.Name) == "" {
 			return fmt.Errorf("%s name is required", prefix)
+		}
+		if agent.Adapter != "" && agent.Adapter != "acp" {
+			return fmt.Errorf("%s adapter %q is not available (supported: acp)", prefix, agent.Adapter)
+		}
+		if agent.ContractID != "" {
+			if _, err := agentcontract.Lookup(agent.ContractID); err != nil {
+				return fmt.Errorf("%s contract: %w", prefix, err)
+			}
+		}
+		if agent.ProbeRoot != "" {
+			if agent.ContractID != "project-tester-reviewer" {
+				return fmt.Errorf("%s probe_root requires contract project-tester-reviewer", prefix)
+			}
+			if err := validateDelegationScope(agent.ProbeRoot); err != nil {
+				return fmt.Errorf("%s probe_root: %w", prefix, err)
+			}
+		}
+		seenScopes := map[string]struct{}{}
+		for _, scope := range agent.MutationScope {
+			if err := validateDelegationScope(scope); err != nil {
+				return fmt.Errorf("%s mutation_scope: %w", prefix, err)
+			}
+			if _, exists := seenScopes[scope]; exists {
+				return fmt.Errorf("%s repeats mutation scope %q", prefix, scope)
+			}
+			seenScopes[scope] = struct{}{}
 		}
 		if _, exists := names[agent.Name]; exists {
 			return fmt.Errorf("duplicate delegation agent %q", agent.Name)
@@ -121,6 +150,17 @@ func validateDelegationConfig(cfg DelegationConfig) error { //nolint:gocyclo
 			return fmt.Errorf("duplicate delegation permission mandate for capability %q, operation %q, and scope %q", rule.Capability, rule.Operation, rule.Scope)
 		}
 		seenRules[key] = struct{}{}
+	}
+	return nil
+}
+
+func validateDelegationScope(scope string) error {
+	if strings.TrimSpace(scope) == "" || filepath.IsAbs(scope) {
+		return fmt.Errorf("must be a non-empty project-relative path")
+	}
+	clean := filepath.Clean(scope)
+	if clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("must stay inside the project workspace")
 	}
 	return nil
 }

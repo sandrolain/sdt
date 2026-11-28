@@ -2,6 +2,8 @@ package acpbridge
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -216,6 +218,66 @@ func TestWriteTextFileIsConfinedToTheRoot(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(outside, "planted.md")); !os.IsNotExist(err) {
 		t.Fatalf("a refused write created a file outside the root (stat err = %v)", err)
+	}
+}
+
+func TestFileAuthorizerReceivesResolvedPathRevisionAndDeniesBeforeWrite(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "notes", "page.md")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("before"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := newTestClient(t, root, nil)
+	var seen []string
+	c.fileAuthorizer = func(_ context.Context, operation, resolvedPath, revision string) error {
+		seen = append(seen, operation+":"+resolvedPath+":"+revision)
+		if operation == "update" {
+			return errors.New("outside assigned scope")
+		}
+		return nil
+	}
+	read, err := c.ReadTextFile(context.Background(), acp.ReadTextFileRequest{Path: path})
+	if err != nil || read.Content != "before" {
+		t.Fatalf("authorized read = %+v, %v", read, err)
+	}
+	digest := sha256.Sum256([]byte("before"))
+	resolvedPath, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantRead := "read:" + resolvedPath + ":" + hex.EncodeToString(digest[:])
+	if len(seen) != 1 || seen[0] != wantRead {
+		t.Fatalf("read authorization = %v, want %q", seen, wantRead)
+	}
+	if _, err := c.WriteTextFile(context.Background(), acp.WriteTextFileRequest{Path: path, Content: "after"}); !errors.Is(err, ErrFileActionDenied) {
+		t.Fatalf("refused update = %v, want ErrFileActionDenied", err)
+	}
+	content, err := os.ReadFile(path)
+	if err != nil || string(content) != "before" {
+		t.Fatalf("refused write changed file to %q, %v", content, err)
+	}
+}
+
+func TestFileAuthorizerDistinguishesCreateFromUpdate(t *testing.T) {
+	root := t.TempDir()
+	c := newTestClient(t, root, nil)
+	var operations []string
+	c.fileAuthorizer = func(_ context.Context, operation, _, _ string) error {
+		operations = append(operations, operation)
+		return nil
+	}
+	path := filepath.Join(root, "new.md")
+	if _, err := c.WriteTextFile(context.Background(), acp.WriteTextFileRequest{Path: path, Content: "first"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.WriteTextFile(context.Background(), acp.WriteTextFileRequest{Path: path, Content: "second"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(operations) != 2 || operations[0] != "create" || operations[1] != "update" {
+		t.Fatalf("authorized operations = %v, want create then update", operations)
 	}
 }
 

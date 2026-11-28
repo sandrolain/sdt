@@ -19,6 +19,10 @@ var ErrWaitingAvailability = errors.New("delegation task is queued until an elig
 
 type ACPAgentCandidate struct {
 	Name              string
+	Adapter           string
+	ContractID        string
+	MutationScope     []string
+	ProbeRoot         string
 	Command           []string
 	Model             string
 	Roles             []string
@@ -38,6 +42,7 @@ type ACPTaskOptions struct {
 	Workspace       string
 	Brief           string
 	Candidates      []ACPAgentCandidate
+	Adapters        map[string]TaskAdapter
 	MaxAttempts     int
 	Trace           bool
 	Policy          PermissionPolicy
@@ -151,13 +156,22 @@ func RunACPTask(ctx context.Context, opts ACPTaskOptions) error { //nolint:gocyc
 				ownedNotifier, opts.Notifier = notifier, notifier
 			}
 			attemptedAny = true
-			attemptOpts := ACPWorkerOptions{
+			invocation := TaskInvocation{
 				Store: opts.Store, Notifier: opts.Notifier, TaskID: opts.TaskID, AttemptID: attemptID,
-				Agent: candidate.Name, Model: candidate.Model, AvailabilityGroup: candidate.AvailabilityGroup,
-				Cooldown: candidate.Cooldown, Command: candidate.Command, Workspace: opts.Workspace,
-				Brief: brief, Policy: opts.Policy, Trace: opts.Trace, bridgeStart: opts.bridgeStart,
+				ContractID: candidate.ContractID, MutationScope: append([]string(nil), candidate.MutationScope...), ProbeRoot: candidate.ProbeRoot,
+				Role: task.Role, Agent: candidate.Name, Model: candidate.Model,
+				RequiredCapabilities: append([]string(nil), task.RequiredCapabilities...),
+				ToolPermissions:      append([]string(nil), task.RequiredCapabilities...),
+				AvailabilityGroup:    candidate.AvailabilityGroup,
+				Cooldown:             candidate.Cooldown, Command: candidate.Command, Workspace: opts.Workspace,
+				Brief: brief, Policy: opts.Policy, Trace: opts.Trace,
 			}
-			runErr := RunACPAttempt(ctx, attemptOpts)
+			adapter, err := resolveTaskAdapter(candidate.Adapter, opts.Adapters, opts.bridgeStart)
+			if err != nil {
+				_ = opts.Store.ReleaseCapacity(opts.TaskID) //nolint:errcheck // Preserve adapter selection error.
+				return err
+			}
+			runErr := adapter.Run(ctx, invocation)
 			if err := opts.Store.ReleaseCapacity(opts.TaskID); err != nil {
 				return err
 			}
@@ -213,6 +227,19 @@ func RunACPTask(ctx context.Context, opts ACPTaskOptions) error { //nolint:gocyc
 		}
 		return opts.intervene("No eligible configured agent remains for the task")
 	}
+}
+
+func resolveTaskAdapter(name string, adapters map[string]TaskAdapter, bridgeStart func(context.Context, *acpbridge.Bridge, []string, string) (string, error)) (TaskAdapter, error) {
+	if name == "" {
+		name = ACPAdapterName
+	}
+	if adapter, ok := adapters[name]; ok && adapter != nil {
+		return adapter, nil
+	}
+	if name == ACPAdapterName {
+		return ACPTaskAdapter{BridgeStart: bridgeStart}, nil
+	}
+	return nil, fmt.Errorf("delegation adapter %q is not registered", name)
 }
 
 func candidateCapacityKey(prefix, name string) string {
