@@ -95,6 +95,14 @@ function modelConfigOption(current: string) {
   };
 }
 
+async function openModelOptions() {
+  const control = (await screen.findByRole("combobox", { name: "Model" })) as HTMLInputElement;
+  await userEvent.click(control);
+  await userEvent.keyboard("{ArrowDown}");
+  const rows = await screen.findAllByRole("option");
+  return { control, rows };
+}
+
 /** mockViewer answers the viewer's endpoints as the real one does. */
 function mockViewer(
   options: {
@@ -665,13 +673,8 @@ describe("AgentPanel", () => {
 
     // The control is built from the wire fixture's own option and shows the value the agent
     // says is in use — the panel has no copy of the truth to disagree with.
-    const control = (await screen.findByRole("combobox", {
-      name: "Model",
-    })) as HTMLInputElement;
+    const { control } = await openModelOptions();
     expect(control.value).toBe("openrouter/meta/muse-spark-open");
-
-    await userEvent.click(control);
-    await userEvent.keyboard("{ArrowDown}");
     await userEvent.click(await screen.findByRole("option", { name: "opencode/big-pickle" }));
     expect(commands(calls).at(-1)).toEqual({
       type: "config",
@@ -696,10 +699,7 @@ describe("AgentPanel", () => {
     const source = await open();
     source.emit("message", { data: JSON.stringify(fixtureThread()) });
 
-    const control = (await screen.findByRole("combobox", { name: "Model" })) as HTMLInputElement;
-    await userEvent.click(control);
-    await userEvent.keyboard("{ArrowDown}");
-    const rows = await screen.findAllByRole("option");
+    const { rows } = await openModelOptions();
     expect(rows.map((row) => row.textContent)).toEqual([
       "opencode/big-pickle",
       "openrouter/meta/muse-spark-open",
@@ -727,11 +727,8 @@ describe("AgentPanel", () => {
     const source = await open();
     source.emit("message", { data: JSON.stringify(fixtureThread()) });
 
-    const control = (await screen.findByRole("combobox", { name: "Model" })) as HTMLInputElement;
+    const { control, rows } = await openModelOptions();
     expect(control.value).toBe("openrouter/meta/muse-spark-open");
-    await userEvent.click(control);
-    await userEvent.keyboard("{ArrowDown}");
-    const rows = await screen.findAllByRole("option");
     expect(rows.map((row) => row.textContent)).toEqual([
       "openrouter/meta/muse-spark-open",
       "opencode/big-pickle",
@@ -742,12 +739,7 @@ describe("AgentPanel", () => {
     const calls = mockViewer({ commandError: "the provider has no such model" });
     const source = await open();
     source.emit("message", { data: JSON.stringify(fixtureThread()) });
-    const control = (await screen.findByRole("combobox", {
-      name: "Model",
-    })) as HTMLInputElement;
-
-    await userEvent.click(control);
-    await userEvent.keyboard("{ArrowDown}");
+    const { control } = await openModelOptions();
     await userEvent.click(
       await screen.findByRole("option", { name: "opencode/deepseek-v4.1-flash-free" }),
     );
