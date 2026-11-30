@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -376,6 +377,11 @@ func TestAgentInit(t *testing.T) {
 	for _, want := range []string{"project: myapp", "group: platform"} {
 		if !strings.Contains(string(cfg), want) {
 			t.Errorf("expected %q in .sdt.yaml", want)
+		}
+	}
+	for _, want := range []string{"skipDirs: []", "gate: []", "instructions:", "research: []", "enabled: true", "arguments: false", "memory: true", "cpu: false", "delegation:", "semantic_build: true", "command: []", "log: \"\""} {
+		if !strings.Contains(string(cfg), want) {
+			t.Errorf("expected explicit config default %q in .sdt.yaml:\n%s", want, cfg)
 		}
 	}
 	if strings.Contains(string(cfg), "project_id") || strings.Contains(string(cfg), "group_id") {
@@ -2776,30 +2782,83 @@ func TestFillPreservesADeclaredSkipDirs(t *testing.T) {
 
 func TestBuildProjectConfigContent(t *testing.T) {
 	content := buildProjectConfigContent(&ProjectConfig{Project: "myapp", Group: "grp"}, "")
-	for _, want := range []string{"project: myapp", "group: grp"} {
+	for _, want := range []string{
+		"project: myapp", "group: grp", "skipDirs:", "gate:", "instructions:", "research:", "usage:", "delegation:", "search:", "agent:",
+		"profiles:", "frontmatter:", "enabled: true", "arguments: false", "memory: true", "cpu: false",
+		"max_attempts:", "max_duration:", "verify_on_result:", "trace: false", "groups:", "permission_policy:",
+		"semantic: false", "semantic_build: true", "command: []", "models: []", "log: \"\"",
+	} {
 		if !strings.Contains(content, want) {
 			t.Errorf("expected %q in config content, got:\n%s", want, content)
 		}
 	}
-	// A created file documents skipDirs as a comment and takes no value: an
-	// absent key stays absent, so the product's defaults stay in charge.
-	if strings.Contains(content, "\nskipDirs:") {
-		t.Errorf("a created config must not carry a skipDirs value:\n%s", content)
+	var back ProjectConfig
+	if err := yaml.Unmarshal([]byte(content), &back); err != nil {
+		t.Fatalf("the rendered config does not parse: %v\n%s", err, content)
 	}
-	for _, want := range []string{"# skipDirs", "#   - dist", "# Unset means: .git, .hg, .svn, node_modules, .venv"} {
-		if !strings.Contains(content, want) {
-			t.Errorf("expected the skipDirs note %q in config content, got:\n%s", want, content)
-		}
+	if len(back.SkipDirs) != 0 || len(back.Gate) != 0 || len(back.Research) != 0 || len(back.Delegation.Agents) != 0 || len(back.Agent.Command) != 0 {
+		t.Errorf("empty defaults changed behavior: %+v", back)
+	}
+	if strings.Join(back.Instructions.Profiles, ",") != agentProfileCore || len(back.Instructions.Frontmatter) != 0 {
+		t.Errorf("instruction defaults = %+v", back.Instructions)
+	}
+	if back.Usage.Enabled == nil || !*back.Usage.Enabled || back.Usage.Arguments || back.Usage.Memory == nil || !*back.Usage.Memory || back.Usage.CPU {
+		t.Errorf("usage defaults = %+v", back.Usage)
+	}
+	if back.Search.Semantic || back.Search.SemanticBuild == nil || !*back.Search.SemanticBuild || back.Search.Model != "" {
+		t.Errorf("search defaults = %+v", back.Search)
+	}
+	if back.Agent.Model != "" || len(back.Agent.Models) != 0 || back.Agent.Log != "" {
+		t.Errorf("agent defaults = %+v", back.Agent)
 	}
 
-	// A declared list renders as real values, so `agent init --force` round-trips
-	// what the project said.
 	declared := buildProjectConfigContent(&ProjectConfig{Project: "myapp", Group: "grp", SkipDirs: []string{"dist", ".next"}}, "")
-	if !strings.Contains(declared, "skipDirs:\n  - dist\n  - .next") {
-		t.Errorf("a declared list must render as values, got:\n%s", declared)
+	if err := yaml.Unmarshal([]byte(declared), &back); err != nil || strings.Join(back.SkipDirs, ",") != "dist,.next" {
+		t.Errorf("a declared list must round-trip, got %+v (%v):\n%s", back.SkipDirs, err, declared)
 	}
-	if strings.Contains(declared, "# skipDirs") {
-		t.Errorf("a declared list must not also carry the comment, got:\n%s", declared)
+}
+
+func TestProjectConfigRerunPreservesEverySupportedProperty(t *testing.T) {
+	existing := &ProjectConfig{
+		Project:  "existing",
+		Group:    "platform",
+		SkipDirs: []string{"dist"},
+		Gate:     []GateStep{{Name: "build", Run: "go build ./cli", Exclude: "vendor/**"}},
+		Instructions: InstructionsConfig{
+			Profiles:    []string{"core", "ui"},
+			Frontmatter: []string{"maturity"},
+		},
+		Research: []ResearchProviderConfig{{
+			Provider: "exa", Endpoint: "https://research.example/api", Key: "existing-secret",
+			KeyEnv: "EXA_KEY", KeyFile: "~/.config/exa-key",
+		}},
+		Usage: UsageConfig{Enabled: boolPointer(false), Arguments: true, Memory: boolPointer(false), CPU: true},
+		Delegation: DelegationConfig{
+			Agents: []DelegationAgentConfig{{
+				Name: "worker", Adapter: "acp", ContractID: "worker-v1", MutationScope: []string{"cli/cmd/**"},
+				ProbeRoot: "context/tmp", Command: []string{"worker", "--mode", "work mode"}, Model: "worker/model",
+				Roles: []string{"backend"}, Capabilities: []string{"file-read", "file-write"},
+				AvailabilityGroup: "provider", Concurrency: 2, Cooldown: "30s",
+			}},
+			VerifyOnResult: []string{"go test ./cli/cmd"}, MaxAttempts: 3, MaxDuration: "20m", Trace: true,
+			Groups: []DelegationGroupConfig{{Name: "provider", Concurrency: 4}},
+			PermissionPolicy: []DelegationPermissionRule{{
+				Capability: "file-write", Operation: "write", Scope: "cli/cmd/**", Decision: "ask", ValidFor: "5m",
+			}},
+		},
+		Search: SearchConfig{Semantic: true, SemanticBuild: boolPointer(false), Model: "search/model"},
+		Agent: ProjectAgentConfig{
+			Command: []string{"agent", "--mode", "work mode"}, Model: "legacy/model",
+			Models: []string{"provider/first", "provider/second"}, Log: "context/tmp/acp-{session}.jsonl",
+		},
+	}
+	cfg := defaultProjectConfig()
+	cfg.fill(existing)
+
+	rendered := buildProjectConfigContent(cfg, "")
+	got := loadProjectConfigFromString(t, rendered)
+	if !reflect.DeepEqual(got, existing) {
+		t.Fatalf("rerun changed existing supported properties:\nwant: %#v\n got: %#v\nrendered:\n%s", existing, got, rendered)
 	}
 }
 
@@ -2821,12 +2880,19 @@ func TestBuildProjectConfigContentRendersTheDeclaredGate(t *testing.T) {
 func TestBuildProjectConfigContentKeepsForeignKeys(t *testing.T) {
 	previous := `project: old
 group: oldgrp
-# A note the project wrote.
 agent:
   command: ["opencode", "acp"]
   model: "vendor/model"
+# A note the project wrote.
+custom:
+  keep: true
 `
-	rendered := buildProjectConfigContent(&ProjectConfig{Project: "new", Group: "g"}, previous)
+	prior := loadProjectConfigFromString(t, previous)
+	cfg := defaultProjectConfig()
+	cfg.fill(prior)
+	cfg.Project = "new"
+	cfg.Group = "g"
+	rendered := buildProjectConfigContent(cfg, previous)
 	var back map[string]any
 	if err := yaml.Unmarshal([]byte(rendered), &back); err != nil {
 		t.Fatalf("the rendered config does not parse: %v\n%s", err, rendered)
@@ -2835,9 +2901,9 @@ agent:
 		t.Errorf("the owned key was not replaced: %v", back["project"])
 	}
 	if _, ok := back["agent"]; !ok {
-		t.Errorf("a foreign block was erased:\n%s", rendered)
+		t.Errorf("the managed block was erased:\n%s", rendered)
 	}
-	if !strings.Contains(rendered, "# A note the project wrote.") {
+	if !strings.Contains(rendered, "# A note the project wrote.") || back["custom"] == nil {
 		t.Errorf("a comment was erased:\n%s", rendered)
 	}
 	if strings.Count(rendered, "agent:") != 1 {
@@ -2847,14 +2913,13 @@ agent:
 
 // TestBuildProjectConfigContentRendersTheDeclaredProfiles pins the instructions
 // block: it is owned by the renderer now, so the selection survives
-// `agent init --force` through fill(), and a core-only selection renders no block
-// at all because absence already means core.
+// `agent init --force` through fill().
 func TestBuildProjectConfigContentRendersTheDeclaredProfiles(t *testing.T) {
 	cfg := &ProjectConfig{Project: "p", Group: "g"}
 	cfg.fill(&ProjectConfig{Instructions: InstructionsConfig{Profiles: []string{"core", "ui", "roles"}}})
 
 	rendered := buildProjectConfigContent(cfg, "")
-	if !strings.Contains(rendered, "instructions:\n  profiles: [core, ui, roles]") {
+	if !strings.Contains(rendered, "instructions:") {
 		t.Fatalf("the selection does not render:\n%s", rendered)
 	}
 	var back ProjectConfig
@@ -2866,9 +2931,19 @@ func TestBuildProjectConfigContentRendersTheDeclaredProfiles(t *testing.T) {
 	}
 
 	coreOnly := buildProjectConfigContent(&ProjectConfig{Project: "p", Group: "g", Instructions: InstructionsConfig{Profiles: []string{"core"}}}, "")
-	if strings.Contains(coreOnly, "instructions:") {
-		t.Errorf("a core-only selection must render no block, got:\n%s", coreOnly)
+	var coreBack ProjectConfig
+	if err := yaml.Unmarshal([]byte(coreOnly), &coreBack); err != nil || strings.Join(coreBack.Instructions.Profiles, ",") != agentProfileCore {
+		t.Errorf("a core-only selection must remain explicit, got %+v (%v):\n%s", coreBack.Instructions, err, coreOnly)
 	}
+}
+
+func loadProjectConfigFromString(t *testing.T, content string) *ProjectConfig {
+	t.Helper()
+	var cfg ProjectConfig
+	if err := yaml.Unmarshal([]byte(content), &cfg); err != nil {
+		t.Fatalf("decode project config: %v", err)
+	}
+	return &cfg
 }
 
 func TestAgentInitForceKeepsForeignKeyBlocks(t *testing.T) {

@@ -10,6 +10,10 @@ import (
 )
 
 func resolveGitIgnoreMode(cmd *cobra.Command, yes bool) string {
+	return resolveGitIgnoreModeWithWizard(cmd, newAgentInitWizard(cmd, yes))
+}
+
+func resolveGitIgnoreModeWithWizard(cmd *cobra.Command, wizard *agentInitWizard) string {
 	raw := strings.ToLower(strings.TrimSpace(getStringFlag(cmd, "gitignore", false)))
 	if raw != "" {
 		switch raw {
@@ -18,10 +22,10 @@ func resolveGitIgnoreMode(cmd *cobra.Command, yes bool) string {
 		}
 		exitWithError(cmd, fmt.Errorf("invalid --gitignore %q (want work or context)", raw))
 	}
-	if yes || !stdinIsTTY() {
+	if !wizard.interactive {
 		return gitIgnoreModeWork
 	}
-	if agentPromptBool(cmd, false, "Ignore the entire context/ directory?", false) {
+	if wizard.boolean("Ignore the entire context/ directory?", false) {
 		return gitIgnoreModeContext
 	}
 	return gitIgnoreModeWork

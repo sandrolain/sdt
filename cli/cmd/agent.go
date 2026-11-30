@@ -165,7 +165,7 @@ var agentInitCmd = &cobra.Command{
 	Short: "Bootstrap an SDT-managed project for AI agents",
 	Long: `Bootstrap the current directory with everything an AI agent needs:
 
-  .sdt.yaml                           project identity (project/group)
+  .sdt.yaml                           complete project configuration and defaults
   AGENTS.md                           instructions block + optional write-once project template
   context/plan|worklog|notes|tasks|trash|tmp|scripts  working directories
   context/proposals/     proposals awaiting review
@@ -200,7 +200,11 @@ it non-interactively. Declining never removes an existing block; re-running
 never modifies a present block. The agent fills empty sections from project
 evidence, asking first (see the hard rules in the instructions block).
 
-Values not provided via flags are prompted interactively with sensible defaults.
+The interactive setup covers instruction profiles, usage logging, search, the
+project ACP agent and wire log, plus opt-in research, skipDirs, gate and delegation
+sections. Enter keeps the shown value; type !clear to clear it. Agent commands
+are entered as a YAML/JSON string array. Provider credentials use environment
+or file references; the wizard never asks for secret values.
 Use --yes to accept defaults without prompting (CI/non-interactive).
 
 Examples:
@@ -209,6 +213,7 @@ Examples:
   sdt agent init --project myapp --group platform --yes`,
 	Run: func(cmd *cobra.Command, args []string) {
 		yes := getBoolFlag(cmd, affirmativeYes, false)
+		wizard := newAgentInitWizard(cmd, yes)
 		project := getStringFlag(cmd, "project", false)
 		group := getStringFlag(cmd, "group", false)
 		force := getBoolFlag(cmd, "force", false)
@@ -223,15 +228,15 @@ Examples:
 			existingConfig = loadProjectConfig(sdtConfigFile)
 		}
 
-		cfg := &ProjectConfig{}
+		cfg := defaultProjectConfig()
 		cfg.fill(existingConfig)
 		// Explicit flags win. Otherwise the stored identity is the prompt default,
 		// with the directory basename used for a first initialization.
 		if project == "" {
-			project = agentPrompt(cmd, yes, "Project name", firstNonEmpty(cfg.Project, defaultProjectName()))
+			project = wizard.value("Project name", firstNonEmpty(cfg.Project, defaultProjectName()))
 		}
 		if group == "" {
-			group = agentPrompt(cmd, yes, "Group name", firstNonEmpty(cfg.Group, defaultProjectName()))
+			group = wizard.value("Group name", firstNonEmpty(cfg.Group, defaultProjectName()))
 		}
 		cfg.Project = project
 		cfg.Group = group
@@ -247,15 +252,17 @@ Examples:
 			cfg.Instructions.Profiles = resolved
 		}
 		cfg.Instructions.Profiles = normalizeProfileList(cfg.Instructions.Profiles)
+		if err := configureAgentInit(wizard, cfg, len(getStringArrayFlag(cmd, "with", false)) > 0); err != nil {
+			exitWithError(cmd, err)
+			return
+		}
 		if err := validateFrontmatterFamilies(cfg.Instructions.Frontmatter); err != nil {
 			exitWithError(cmd, err)
 			return
 		}
 		configResult := FileResult{Path: sdtConfigFile}
-		// A declared skipDirs or gate is carried through the rewrite, and so is
-		// every key SDT does not render: `agent init --force` must round-trip the
-		// project's own declarations rather than erase them. Leaving a key absent
-		// keeps it absent, and the create-only comment documents skipDirs.
+		// Every supported block is rendered explicitly; blocks SDT does not know
+		// remain foreign and are carried through verbatim.
 		if err := os.WriteFile(sdtConfigFile, []byte(buildProjectConfigContent(cfg, previousConfig)), 0o600); err != nil { //#nosec G306 -- user project config
 			exitWithError(cmd, err)
 		}
@@ -268,7 +275,7 @@ Examples:
 		//    location) — asked/picked even outside a git repository, never
 		//    resolved from a parent.
 		var gitIgnoreResults []FileResult
-		if res := ensureGitIgnore(resolveGitIgnoreMode(cmd, yes)); res != nil {
+		if res := ensureGitIgnore(resolveGitIgnoreModeWithWizard(cmd, wizard)); res != nil {
 			gitIgnoreResults = append(gitIgnoreResults, *res)
 		}
 
@@ -282,7 +289,7 @@ Examples:
 		//    user-owned and never refreshed.
 		wantProject := getBoolFlag(cmd, "project-block", false)
 		if !wantProject {
-			wantProject = agentPromptBool(cmd, yes, "Insert the `<!-- sdt:begin:project -->` block into AGENTS.md?", false)
+			wantProject = wizard.boolean("Insert the `<!-- sdt:begin:project -->` block into AGENTS.md?", false)
 		}
 		genResults, err := agentRefreshGenerated(cfg, target, force, wantProject)
 		if err != nil {
@@ -487,6 +494,66 @@ func (cfg *ProjectConfig) fill(existing *ProjectConfig) {
 	}
 	if len(existing.Instructions.Frontmatter) > 0 {
 		cfg.Instructions.Frontmatter = existing.Instructions.Frontmatter
+	}
+	if len(existing.Research) > 0 {
+		cfg.Research = existing.Research
+	}
+	if existing.Usage.Enabled != nil {
+		cfg.Usage.Enabled = existing.Usage.Enabled
+	}
+	cfg.Usage.Arguments = existing.Usage.Arguments
+	if existing.Usage.Memory != nil {
+		cfg.Usage.Memory = existing.Usage.Memory
+	}
+	cfg.Usage.CPU = existing.Usage.CPU
+	if len(existing.Delegation.Agents) > 0 || existing.Delegation.MaxAttempts != 0 || existing.Delegation.MaxDuration != "" || existing.Delegation.Trace || len(existing.Delegation.Groups) > 0 || len(existing.Delegation.PermissionPolicy) > 0 || len(existing.Delegation.VerifyOnResult) > 0 {
+		cfg.Delegation = existing.Delegation
+	}
+	cfg.Search.Semantic = existing.Search.Semantic
+	if existing.Search.SemanticBuild != nil {
+		cfg.Search.SemanticBuild = existing.Search.SemanticBuild
+	}
+	if existing.Search.Model != "" {
+		cfg.Search.Model = existing.Search.Model
+	}
+	if len(existing.Agent.Command) > 0 {
+		cfg.Agent.Command = existing.Agent.Command
+	}
+	if existing.Agent.Model != "" {
+		cfg.Agent.Model = existing.Agent.Model
+	}
+	if len(existing.Agent.Models) > 0 {
+		cfg.Agent.Models = existing.Agent.Models
+	}
+	if existing.Agent.Log != "" {
+		cfg.Agent.Log = existing.Agent.Log
+	}
+}
+
+func defaultProjectConfig() *ProjectConfig {
+	return &ProjectConfig{
+		SkipDirs: []string{},
+		Gate:     []GateStep{},
+		Instructions: InstructionsConfig{
+			Profiles:    []string{agentProfileCore},
+			Frontmatter: []string{},
+		},
+		Research: []ResearchProviderConfig{},
+		Usage: UsageConfig{
+			Enabled: boolPointer(true),
+			Memory:  boolPointer(true),
+		},
+		Delegation: DelegationConfig{
+			Agents:           []DelegationAgentConfig{},
+			VerifyOnResult:   []string{},
+			Groups:           []DelegationGroupConfig{},
+			PermissionPolicy: []DelegationPermissionRule{},
+		},
+		Search: SearchConfig{SemanticBuild: boolPointer(true)},
+		Agent: ProjectAgentConfig{
+			Command: []string{},
+			Models:  []string{},
+		},
 	}
 }
 

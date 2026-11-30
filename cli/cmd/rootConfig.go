@@ -22,10 +22,8 @@ type ProjectConfig struct {
 	Project string `json:"project" yaml:"project"`
 	Group   string `json:"group"   yaml:"group"`
 	// SkipDirs is the project's declared content-verb scope: glob patterns,
-	// relative to the project root, pruned from the working tree. Declaring it
-	// replaces the shipped defaults rather than extending them; leaving it unset
-	// uses them, which is why the defaults ship as comments below and not as a
-	// value here.
+	// relative to the project root, pruned from the working tree. An empty list
+	// selects the shipped defaults; a non-empty list replaces them.
 	SkipDirs []string `json:"skipDirs,omitempty" yaml:"skipDirs,omitempty"`
 	// Gate is the project's own delivery ladder: the commands `sdt agent gate`
 	// runs, in order, stopping at the first failure. SDT never assumes a
@@ -39,39 +37,57 @@ type ProjectConfig struct {
 	// block means the default order (tavily, firecrawl, exa, searxng), where a paid
 	// provider is used only when its key is set.
 	Research []ResearchProviderConfig `json:"research,omitempty" yaml:"research,omitempty"`
-	// Usage is the counted-usage log's own switch. Absent means on: the log holds
-	// no content, so only an explicit `enabled: false` or SDT_USAGE=off stops it.
+	// Usage is the counted-usage log's own switch. Its default is on: the log
+	// holds no content, so only an explicit `enabled: false` or SDT_USAGE=off
+	// stops it.
 	Usage UsageConfig `json:"usage,omitempty" yaml:"usage,omitempty"`
 	// Delegation declares ACP agents and the aggregate task limits used by the
 	// asynchronous task runner.
-	Delegation DelegationConfig `json:"delegation,omitempty" yaml:"delegation,omitempty"`
+	Delegation DelegationConfig   `json:"delegation,omitempty" yaml:"delegation,omitempty"`
+	Search     SearchConfig       `json:"search,omitempty" yaml:"search,omitempty"`
+	Agent      ProjectAgentConfig `json:"agent,omitempty" yaml:"agent,omitempty"`
+}
+
+// SearchConfig is the viewer's project-level search configuration.
+type SearchConfig struct {
+	Semantic      bool   `json:"semantic" yaml:"semantic"`
+	SemanticBuild *bool  `json:"semantic_build" yaml:"semantic_build"`
+	Model         string `json:"model" yaml:"model"`
+}
+
+// ProjectAgentConfig declares the viewer agent and optional ACP wire capture.
+type ProjectAgentConfig struct {
+	Command []string `json:"command" yaml:"command"`
+	Model   string   `json:"model" yaml:"model"`
+	Models  []string `json:"models" yaml:"models"`
+	Log     string   `json:"log" yaml:"log"`
 }
 
 // DelegationConfig is the project's ordered ACP agent pool and task limits.
 type DelegationConfig struct {
-	Agents           []DelegationAgentConfig    `json:"agents,omitempty" yaml:"agents,omitempty"`
-	VerifyOnResult   []string                   `json:"verify_on_result,omitempty" yaml:"verify_on_result,omitempty"`
-	MaxAttempts      int                        `json:"max_attempts,omitempty" yaml:"max_attempts,omitempty"`
-	MaxDuration      string                     `json:"max_duration,omitempty" yaml:"max_duration,omitempty"`
-	Trace            bool                       `json:"trace,omitempty" yaml:"trace,omitempty"`
-	Groups           []DelegationGroupConfig    `json:"groups,omitempty" yaml:"groups,omitempty"`
-	PermissionPolicy []DelegationPermissionRule `json:"permission_policy,omitempty" yaml:"permission_policy,omitempty"`
+	Agents           []DelegationAgentConfig    `json:"agents,omitempty" yaml:"agents"`
+	VerifyOnResult   []string                   `json:"verify_on_result,omitempty" yaml:"verify_on_result"`
+	MaxAttempts      int                        `json:"max_attempts,omitempty" yaml:"max_attempts"`
+	MaxDuration      string                     `json:"max_duration,omitempty" yaml:"max_duration"`
+	Trace            bool                       `json:"trace,omitempty" yaml:"trace"`
+	Groups           []DelegationGroupConfig    `json:"groups,omitempty" yaml:"groups"`
+	PermissionPolicy []DelegationPermissionRule `json:"permission_policy,omitempty" yaml:"permission_policy"`
 }
 
 // DelegationAgentConfig is one ordered candidate in delegation.agents.
 type DelegationAgentConfig struct {
 	Name              string   `json:"name" yaml:"name"`
-	Adapter           string   `json:"adapter,omitempty" yaml:"adapter,omitempty"`
-	ContractID        string   `json:"contract,omitempty" yaml:"contract,omitempty"`
-	MutationScope     []string `json:"mutation_scope,omitempty" yaml:"mutation_scope,omitempty"`
-	ProbeRoot         string   `json:"probe_root,omitempty" yaml:"probe_root,omitempty"`
+	Adapter           string   `json:"adapter,omitempty" yaml:"adapter"`
+	ContractID        string   `json:"contract,omitempty" yaml:"contract"`
+	MutationScope     []string `json:"mutation_scope,omitempty" yaml:"mutation_scope"`
+	ProbeRoot         string   `json:"probe_root,omitempty" yaml:"probe_root"`
 	Command           []string `json:"command" yaml:"command"`
 	Model             string   `json:"model" yaml:"model"`
 	Roles             []string `json:"roles" yaml:"roles"`
-	Capabilities      []string `json:"capabilities,omitempty" yaml:"capabilities,omitempty"`
-	AvailabilityGroup string   `json:"availability_group,omitempty" yaml:"availability_group,omitempty"`
-	Concurrency       int      `json:"concurrency,omitempty" yaml:"concurrency,omitempty"`
-	Cooldown          string   `json:"cooldown,omitempty" yaml:"cooldown,omitempty"`
+	Capabilities      []string `json:"capabilities,omitempty" yaml:"capabilities"`
+	AvailabilityGroup string   `json:"availability_group,omitempty" yaml:"availability_group"`
+	Concurrency       int      `json:"concurrency,omitempty" yaml:"concurrency"`
+	Cooldown          string   `json:"cooldown,omitempty" yaml:"cooldown"`
 }
 
 // DelegationGroupConfig configures a shared provider/account capacity group.
@@ -83,37 +99,37 @@ type DelegationGroupConfig struct {
 // DelegationPermissionRule maps a request capability to allow, deny, or ask.
 type DelegationPermissionRule struct {
 	Capability string `json:"capability" yaml:"capability"`
-	Operation  string `json:"operation,omitempty" yaml:"operation,omitempty"`
-	Scope      string `json:"scope,omitempty" yaml:"scope,omitempty"`
+	Operation  string `json:"operation,omitempty" yaml:"operation"`
+	Scope      string `json:"scope,omitempty" yaml:"scope"`
 	Decision   string `json:"decision" yaml:"decision"`
-	ValidFor   string `json:"valid_for,omitempty" yaml:"valid_for,omitempty"`
+	ValidFor   string `json:"valid_for,omitempty" yaml:"valid_for"`
 }
 
 // UsageConfig is the `usage:` block. Arguments and CPU default off; Enabled and
 // Memory are pointers so absent keys preserve their default-on behavior.
 type UsageConfig struct {
-	Enabled   *bool `json:"enabled,omitempty" yaml:"enabled,omitempty"`
-	Arguments bool  `json:"arguments,omitempty" yaml:"arguments,omitempty"`
-	Memory    *bool `json:"memory,omitempty" yaml:"memory,omitempty"`
-	CPU       bool  `json:"cpu,omitempty" yaml:"cpu,omitempty"`
+	Enabled   *bool `json:"enabled,omitempty" yaml:"enabled"`
+	Arguments bool  `json:"arguments,omitempty" yaml:"arguments"`
+	Memory    *bool `json:"memory,omitempty" yaml:"memory"`
+	CPU       bool  `json:"cpu,omitempty" yaml:"cpu"`
 }
 
 // ResearchProviderConfig is one `research:` entry.
 type ResearchProviderConfig struct {
 	Provider string `json:"provider" yaml:"provider"`
-	Endpoint string `json:"endpoint,omitempty" yaml:"endpoint,omitempty"`
-	Key      string `json:"key,omitempty" yaml:"key,omitempty"`
-	KeyEnv   string `json:"key_env,omitempty" yaml:"key_env,omitempty"`
-	KeyFile  string `json:"key_file,omitempty" yaml:"key_file,omitempty"`
+	Endpoint string `json:"endpoint,omitempty" yaml:"endpoint"`
+	Key      string `json:"key,omitempty" yaml:"key"`
+	KeyEnv   string `json:"key_env,omitempty" yaml:"key_env"`
+	KeyFile  string `json:"key_file,omitempty" yaml:"key_file"`
 }
 
 // InstructionsConfig is the `instructions:` block. An absent key is the default
 // selection (`core` only) with no optional frontmatter family enabled.
 type InstructionsConfig struct {
 	// Profiles is the resolved generation selection, in register order.
-	Profiles []string `json:"profiles,omitempty" yaml:"profiles,omitempty"`
+	Profiles []string `json:"profiles,omitempty" yaml:"profiles"`
 	// Frontmatter names the optional frontmatter families the lint checks.
-	Frontmatter []string `json:"frontmatter,omitempty" yaml:"frontmatter,omitempty"`
+	Frontmatter []string `json:"frontmatter,omitempty" yaml:"frontmatter"`
 }
 
 // GateStep is one rung of the project-declared delivery gate. Run is a shell
@@ -121,52 +137,88 @@ type InstructionsConfig struct {
 type GateStep struct {
 	Name    string `json:"name" yaml:"name"`
 	Run     string `json:"run"  yaml:"run"`
-	Exclude string `json:"exclude,omitempty" yaml:"exclude,omitempty"`
+	Exclude string `json:"exclude,omitempty" yaml:"exclude"`
 }
-
-// skipDirsComment is the create-only note written under a new .sdt.yaml. It
-// documents the key, its shape and the shipped defaults **without** taking a
-// value: a written default would stop being a default, freezing every
-// bootstrapped project to whatever shipped on the day it was created.
-const skipDirsComment = `# skipDirs — globs pruned from the working tree, relative to this file.
-# Declaring a list REPLACES the defaults below, it does not extend them.
-# Unset means: .git, .hg, .svn, node_modules, .venv
-# skipDirs:
-#   - dist
-#   - .next`
 
 // configOwnedKeys are the top-level keys buildProjectConfigContent renders
 // itself. A rewrite replaces them and carries every other top-level block of the
 // previous file over verbatim, so `agent init --force` cannot erase a key SDT
-// does not know about (`agent:`, `instructions:` and whatever the project adds).
+// does not know about.
 var configOwnedKeys = map[string]bool{
 	"project":      true,
 	"group":        true,
 	"skipDirs":     true,
 	"gate":         true,
 	"instructions": true,
+	"research":     true,
+	"usage":        true,
+	"delegation":   true,
+	"search":       true,
+	"agent":        true,
 }
 
-// buildProjectConfigContent renders the YAML body of a .sdt.yaml file. A
-// declared skipDirs is rendered as real values; otherwise the create-only
-// comment documents the mechanism and leaves the key absent, so the product stays
-// free to change its defaults. previous is the file being replaced ("" for a new
-// one): its blocks under unowned keys are appended unchanged.
+// buildProjectConfigContent renders every supported property in a .sdt.yaml file.
+// Empty skipDirs and research lists retain their shipped defaults; unknown blocks
+// from previous are appended unchanged.
 func buildProjectConfigContent(cfg *ProjectConfig, previous string) string {
-	lines := []string{fmt.Sprintf("project: %s", cfg.Project)}
-	if cfg.Group != "" {
-		lines = append(lines, fmt.Sprintf("group: %s", cfg.Group))
+	lines := []string{fmt.Sprintf("project: %s", yamlScalar(cfg.Project)), fmt.Sprintf("group: %s", yamlScalar(cfg.Group))}
+	if cfg.SkipDirs == nil {
+		cfg.SkipDirs = []string{}
 	}
-	if len(cfg.SkipDirs) > 0 {
-		lines = append(lines, "skipDirs:")
-		for _, d := range cfg.SkipDirs {
-			lines = append(lines, fmt.Sprintf("  - %s", d))
-		}
-	} else {
-		lines = append(lines, skipDirsComment)
+	if cfg.Gate == nil {
+		cfg.Gate = []GateStep{}
 	}
-	lines = append(lines, gateConfigLines(cfg.Gate)...)
-	lines = append(lines, instructionsConfigLines(cfg.Instructions)...)
+	if cfg.Instructions.Profiles == nil {
+		cfg.Instructions.Profiles = []string{agentProfileCore}
+	}
+	if cfg.Instructions.Frontmatter == nil {
+		cfg.Instructions.Frontmatter = []string{}
+	}
+	if cfg.Research == nil {
+		cfg.Research = []ResearchProviderConfig{}
+	}
+	if cfg.Delegation.Agents == nil {
+		cfg.Delegation.Agents = []DelegationAgentConfig{}
+	}
+	if cfg.Delegation.VerifyOnResult == nil {
+		cfg.Delegation.VerifyOnResult = []string{}
+	}
+	if cfg.Delegation.Groups == nil {
+		cfg.Delegation.Groups = []DelegationGroupConfig{}
+	}
+	if cfg.Delegation.PermissionPolicy == nil {
+		cfg.Delegation.PermissionPolicy = []DelegationPermissionRule{}
+	}
+	if cfg.Agent.Command == nil {
+		cfg.Agent.Command = []string{}
+	}
+	if cfg.Agent.Models == nil {
+		cfg.Agent.Models = []string{}
+	}
+	if cfg.Search.SemanticBuild == nil {
+		cfg.Search.SemanticBuild = boolPointer(true)
+	}
+	if cfg.Usage.Enabled == nil {
+		cfg.Usage.Enabled = boolPointer(true)
+	}
+	if cfg.Usage.Memory == nil {
+		cfg.Usage.Memory = boolPointer(true)
+	}
+	lines = append(lines,
+		"# Empty uses the shipped directory exclusions; a non-empty list replaces them.",
+		yamlBlock("skipDirs", cfg.SkipDirs),
+		"# An empty gate means no delivery gate is declared.",
+		yamlBlock("gate", cfg.Gate),
+		yamlBlock("instructions", cfg.Instructions),
+		"# Empty uses the shipped research provider order.",
+		yamlBlock("research", cfg.Research),
+		"# Defaults: enabled and memory on; argument capture and CPU metrics off.",
+		yamlBlock("usage", cfg.Usage),
+		yamlBlock("delegation", cfg.Delegation),
+		yamlBlock("search", cfg.Search),
+		"# command is argv executed directly without a shell; an empty list disables the viewer agent.",
+		yamlBlock("agent", cfg.Agent),
+	)
 	content := strings.Join(lines, "\n") + "\n"
 	if foreign := foreignConfigBlocks(previous); foreign != "" {
 		content += "\n" + foreign
@@ -174,41 +226,15 @@ func buildProjectConfigContent(cfg *ProjectConfig, previous string) string {
 	return content
 }
 
-// gateConfigLines renders the declared delivery gate. No declaration renders
-// nothing: an absent key means no gate, which is different from a gate that runs
-// no steps.
-func gateConfigLines(steps []GateStep) []string {
-	if len(steps) == 0 {
-		return nil
+func yamlBlock(key string, value any) string {
+	data, err := yaml.Marshal(map[string]any{key: value})
+	if err != nil {
+		return key + ": null"
 	}
-	out := make([]string, 0, 1+2*len(steps))
-	out = append(out, "gate:")
-	for _, s := range steps {
-		out = append(out, "  - name: "+yamlSingleQuoted(s.Name), "    run: "+yamlSingleQuoted(s.Run))
-		if s.Exclude != "" {
-			out = append(out, "    exclude: "+yamlSingleQuoted(s.Exclude))
-		}
-	}
-	return out
+	return strings.TrimSpace(string(data))
 }
 
-// instructionsConfigLines renders the `instructions:` block. The default
-// selection (core alone) renders nothing: absence means core, exactly as an
-// absent skipDirs means the shipped defaults, so a project that opted into
-// nothing keeps a minimal config.
-func instructionsConfigLines(cfg InstructionsConfig) []string {
-	var out []string
-	if profiles := normalizeProfileList(cfg.Profiles); len(profiles) > 1 {
-		out = append(out, "instructions:", "  profiles: ["+strings.Join(profiles, ", ")+"]")
-	}
-	if len(cfg.Frontmatter) > 0 {
-		if len(out) == 0 {
-			out = append(out, "instructions:")
-		}
-		out = append(out, "  frontmatter: ["+strings.Join(cfg.Frontmatter, ", ")+"]")
-	}
-	return out
-}
+func boolPointer(value bool) *bool { return &value }
 
 // normalizeProfileList returns the selection in register order with core
 // included, tolerating a hand-edited config.
@@ -218,12 +244,6 @@ func normalizeProfileList(profiles []string) []string {
 		return []string{agentProfileCore}
 	}
 	return resolved
-}
-
-// yamlSingleQuoted renders a string as a YAML single-quoted scalar: no escape
-// sequences, and the only character needing a rule (the quote itself) doubles.
-func yamlSingleQuoted(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
 }
 
 // foreignConfigBlocks returns the top-level YAML blocks of previous whose key is
