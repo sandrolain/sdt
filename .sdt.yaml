@@ -1,39 +1,95 @@
 project: sdt_44f24890
 group: sdt_44f24890
-# skipDirs — globs pruned from the working tree, relative to this file.
-# Declaring a list REPLACES the defaults below, it does not extend them.
-# Unset means: .git, .hg, .svn, node_modules, .venv
-# skipDirs:
-#   - dist
-#   - .next
+# Empty uses the shipped directory exclusions; a non-empty list replaces them.
+skipDirs: []
+# An empty gate means no delivery gate is declared.
 gate:
-  - name: 'delivery'
-    run: 'sh scripts/verify-delivery.sh'
+- name: delivery
+  run: sh scripts/verify-delivery.sh
+  exclude: ""
 instructions:
-  profiles: [core, knowledge, ui, vector, slides, mindmap, diagram, browser, security, roles]
-  frontmatter: [maturity, warrant, evidence, verified, rigor, objectives, learning, privacy]
-
-agent:
-  command: ["opencode", "acp"]
-  models:
-    - "opencode/big-pickle"
-
+  profiles:
+  - core
+  - knowledge
+  - ui
+  - vector
+  - slides
+  - mindmap
+  - diagram
+  - browser
+  - security
+  - roles
+  frontmatter:
+  - maturity
+  - warrant
+  - evidence
+  - verified
+  - rigor
+  - objectives
+  - learning
+  - privacy
+# Empty uses the shipped research provider order.
+research: []
+# Defaults: enabled and memory on; argument capture and CPU metrics off.
+usage:
+  enabled: true
+  arguments: true
+  memory: true
+  cpu: true
 delegation:
+  agents:
+  - name: opencode-deepseek
+    adapter: ""
+    contract: ""
+    mutation_scope: []
+    probe_root: ""
+    command:
+    - opencode
+    - acp
+    model: opencode/deepseek-v4.1-flash-free
+    roles:
+    - backend
+    capabilities:
+    - file-read
+    - file-write
+    - testing
+    availability_group: ""
+    concurrency: 1
+    cooldown: 10m
+  - name: copilot-luna
+    adapter: ""
+    contract: ""
+    mutation_scope: []
+    probe_root: ""
+    command:
+    - copilot
+    - --acp
+    model: gpt-6-luna
+    roles:
+    - backend
+    capabilities:
+    - file-read
+    - file-write
+    - testing
+    availability_group: ""
+    concurrency: 1
+    cooldown: 10m
+  verify_on_result: []
   max_attempts: 2
   max_duration: 45m
   trace: true
-  agents:
-    - name: opencode-deepseek
-      command: ["opencode", "acp"]
-      model: "opencode/deepseek-v4.1-flash-free"
-      roles: [backend]
-      capabilities: [file-read, file-write, testing]
-      concurrency: 1
-      cooldown: 10m
-    - name: copilot-luna
-      command: ["copilot", "--acp"]
-      model: "gpt-6-luna"
-      roles: [backend]
-      capabilities: [file-read, file-write, testing]
-      concurrency: 1
-      cooldown: 10m
+  groups: []
+  permission_policy: []
+search:
+  semantic: false
+  semantic_build: true
+  model: ""
+# command is argv executed directly without a shell; an empty list disables the viewer agent.
+agent:
+  command:
+  - opencode
+  - acp
+  model: ""
+  models:
+  - opencode/big-pickle
+  log: ""

@@ -48,8 +48,6 @@ skills-lock.json
 deploy/searxng/searxng/settings.yml
 
 # sdt:start
-/context/tmp/
-/context/sdtdocs/
+/.sdt/
 /context/
-/context/trash/
 # sdt:end
