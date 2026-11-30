@@ -11,7 +11,7 @@ import (
 )
 
 // TestWorkspaceTrashLayout pins the merged trash layout while keeping the
-// default ignore scope limited to generated docs and temporary files.
+// default ignore scope covering generated docs, temporary files and trash.
 func TestWorkspaceTrashLayout(t *testing.T) {
 	runInTempDir(t)
 	ensureWorkDirs(false)
@@ -30,12 +30,13 @@ func TestWorkspaceTrashLayout(t *testing.T) {
 	if !strings.Contains(strings.Join(agentVerifyWorkDirs, " "), sdtTrashDir) {
 		t.Errorf("the verify list must name %s", sdtTrashDir)
 	}
-	if strings.Contains(strings.Join(gitIgnoreWorkEntries, " "), sdtTrashDir) {
-		t.Errorf("the minimal ignore scope must not include %s/", sdtTrashDir)
+	if !strings.Contains(strings.Join(gitIgnoreWorkEntries, " "), sdtTrashDir) {
+		t.Errorf("the minimal ignore scope must include %s/", sdtTrashDir)
 	}
 	if !strings.Contains(strings.Join(gitIgnoreWorkEntries, " "), "context/tmp") ||
+		!strings.Contains(strings.Join(gitIgnoreWorkEntries, " "), "context/trash") ||
 		!strings.Contains(strings.Join(gitIgnoreWorkEntries, " "), "context/sdtdocs") {
-		t.Error("the minimal ignore scope must include context/tmp and context/sdtdocs")
+		t.Error("the minimal ignore scope must include context/tmp, context/trash and context/sdtdocs")
 	}
 
 	readme := sdtWorkReadmeContent()

@@ -35,7 +35,6 @@ const gitIgnoreTmpEntry = "/context/tmp/"
 
 const gitIgnoreSDTEntry = "/.sdt/"
 
-// Retained for migration tests that ensure obsolete managed entries are removed.
 const gitIgnoreTrashEntry = "/context/trash/"
 
 // gitIgnoreDocsEntry keeps generated agent docs out of version control. The
@@ -49,7 +48,7 @@ const gitIgnoreDocsEntry = "/context/sdtdocs/"
 const gitIgnoreContextEntry = "/context/"
 
 // gitIgnoreWorkEntries is the default minimal context ignore scope.
-var gitIgnoreWorkEntries = []string{gitIgnoreSDTEntry, gitIgnoreTmpEntry, gitIgnoreDocsEntry}
+var gitIgnoreWorkEntries = []string{gitIgnoreSDTEntry, gitIgnoreTmpEntry, gitIgnoreTrashEntry, gitIgnoreDocsEntry}
 
 // gitIgnore block markers bound the sdt-managed .gitignore entries so later
 // runs can update them in place and the block is distinguishable from

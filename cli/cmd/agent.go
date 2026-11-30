@@ -187,8 +187,9 @@ markers, and to move obsolete instruction files to context/trash/
 instead of deleting them.
 
 The .gitignore scope is always configured. You are asked whether to ignore the
-whole context/ directory (default no); no ignores only context/tmp/ and
-context/sdtdocs/. The file is created or updated in the execution directory —
+whole context/ directory (default no); work ignores context/tmp/,
+context/trash/ and context/sdtdocs/. The file is created or updated in the
+execution directory —
 the same directory as .sdt.yaml — even when it is not a git repository; parent
 directories are never resolved. Use --gitignore work|context to pick
 non-interactively; work is the default. --yes accepts that default without
@@ -681,7 +682,7 @@ const (
 	gitIgnoreModeNone    = "none"    // leave .gitignore untouched
 	gitIgnoreModeTmp     = "tmp"     // ignore context/tmp/
 	gitIgnoreModeDocs    = "docs"    // ignore context/sdtdocs/
-	gitIgnoreModeWork    = "work"    // ignore tmp/ + sdtdocs/ (default)
+	gitIgnoreModeWork    = "work"    // ignore tmp/, trash/ + sdtdocs/ (default)
 	gitIgnoreModeContext = "context" // ignore the whole context/
 )
 
