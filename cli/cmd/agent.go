@@ -194,17 +194,11 @@ directories are never resolved. Use --gitignore work|context to pick
 non-interactively; work is the default. --yes accepts that default without
 prompting.
 
-The write-once project block (<!-- sdt:begin:project -->) is optional: you
-are asked whether to insert it (default no), or pass --project-block to insert
-it non-interactively. Declining never removes an existing block; re-running
-never modifies a present block. The agent fills empty sections from project
-evidence, asking first (see the hard rules in the instructions block).
-
-The interactive setup covers instruction profiles, usage logging, search, the
-project ACP agent and wire log, plus opt-in research, skipDirs, gate and delegation
-sections. Enter keeps the shown value; type !clear to clear it. Agent commands
-are entered as a YAML/JSON string array. Provider credentials use environment
-or file references; the wizard never asks for secret values.
+The initial .sdt.yaml contains every supported option. Missing options receive
+their defaults, while values already present are preserved. The interactive
+setup asks only for project, group, and .gitignore scope. Edit .sdt.yaml to
+customize other options. The write-once project block (<!-- sdt:begin:project -->)
+can be added with --project-block; a present block is never modified.
 Use --yes to accept defaults without prompting (CI/non-interactive).
 
 Examples:
@@ -240,7 +234,7 @@ Examples:
 		}
 		cfg.Project = project
 		cfg.Group = group
-		// 1a. Generation profiles: the flag wins, the stored list is reused, and
+		// Generation profiles: the flag wins, the stored list is reused, and
 		// core is always included. An unknown slug is refused before anything is
 		// written, so a typo cannot silently shrink the generated set.
 		if with := getStringArrayFlag(cmd, "with", false); len(with) > 0 {
@@ -252,10 +246,6 @@ Examples:
 			cfg.Instructions.Profiles = resolved
 		}
 		cfg.Instructions.Profiles = normalizeProfileList(cfg.Instructions.Profiles)
-		if err := configureAgentInit(wizard, cfg, len(getStringArrayFlag(cmd, "with", false)) > 0); err != nil {
-			exitWithError(cmd, err)
-			return
-		}
 		if err := validateFrontmatterFamilies(cfg.Instructions.Frontmatter); err != nil {
 			exitWithError(cmd, err)
 			return
@@ -284,13 +274,9 @@ Examples:
 		//    Written by one shared function, so `sdt agent refresh` cannot drift
 		//    from `sdt agent init`.
 		//
-		//    The write-once project block is inserted only when asked (prompt,
-		//    --project-block, or declined by default when --yes/non-TTY): it is
-		//    user-owned and never refreshed.
+		//    The write-once project block is inserted only with --project-block;
+		//    it is user-owned and never refreshed.
 		wantProject := getBoolFlag(cmd, "project-block", false)
-		if !wantProject {
-			wantProject = wizard.boolean("Insert the `<!-- sdt:begin:project -->` block into AGENTS.md?", false)
-		}
 		genResults, err := agentRefreshGenerated(cfg, target, force, wantProject)
 		if err != nil {
 			exitWithError(cmd, err)
@@ -708,7 +694,7 @@ func init() {
 	agentInitCmd.Flags().String("target", agentTargetDefault, "Output instruction file")
 	agentInitCmd.Flags().String("gitignore", "", "Which context scope to ignore (work or context); prompts interactively when omitted")
 	agentInitCmd.Flags().Bool("force", false, "Refresh generated template content")
-	agentInitCmd.Flags().Bool("project-block", false, "Insert the write-once <!-- sdt:begin:project --> block (asks interactively when omitted)")
+	agentInitCmd.Flags().Bool("project-block", false, "Insert the write-once <!-- sdt:begin:project --> block")
 	agentInitCmd.Flags().Bool(affirmativeYes, false, "Accept defaults without prompting")
 	agentInitCmd.Flags().StringArray("with", nil, "Optional generation profile to add (repeatable): "+strings.Join(agentProfileSlugs()[1:], ", "))
 
