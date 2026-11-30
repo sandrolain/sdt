@@ -62,6 +62,29 @@ Match each claim to the evidence it needs:
 | expected | the artefact was written and inspected, not executed |
 | inferred | a static reading only (file, diff, type) — say so |
 
+### Targeted verification contract (when applicable)
+
+For **stateful or failure-sensitive logic** (state transitions, retries,
+caching, persistence, concurrency, protocols or authorization), the plan states
+the applicable properties and the verify-step checks the evidence:
+
+- State relevant states/transitions, preconditions/postconditions, invariants
+  and liveness only where eventual progress is part of the contract.
+- Name changed component boundaries and hand-offs; identify integration checks
+  or explain why none apply.
+- Map every changed logic area to an observable property and check, or a specific
+  gap/reasoned waiver. Keep this map in the current plan/task, not a global ledger.
+- Label each claim **exhaustive**, **bounded** or **sampled**; state its
+  model/sample, bounds, assumptions and uncovered behavior.
+- For each selected critical property, run a controlled defect probe in an
+  isolated, reversible setup; confirm its check fails, restore the setup, and
+  record the property, probe, failure and restoration. If not run, mark the gap
+  UNVERIFIED.
+
+At review, verify the map, boundary evidence, depth/limits and probe record.
+When the contract does not apply, confirm that the plan gives a reason. Do not
+claim project-wide coverage or infer stale checks from code hashes.
+
 Four rules bound what the evidence may conclude:
 
 - **Absence of evidence is not evidence of absence.** A search that finds

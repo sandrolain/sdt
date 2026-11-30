@@ -254,14 +254,10 @@ the failure the work risks, not about effort or size:
 | `P3` | **the failure mode is invisible to its own author** — it passes review and still ships wrong |
 | `P4` | the failure is silent, expensive and outside this project's ability to notice it |
 
-P3 is the threshold that changes the Validation phase's obligations: when the
-failure mode is invisible to the author, the validate step cannot be "the tests
-pass" — it names the specific evidence that would have caught it, or records
-that no such evidence exists. A plan that quietly ships P3 work as P1 is the
-miscalibration this dial exists to prevent.
-
-`rigor` is a per-plan claim, distinct from the per-phase validation contract: it
-never lowers the gate, it states what the gate has to answer.
+`P3` requires specific evidence for failures invisible to the author. For
+stateful or failure-sensitive logic, follow the targeted verification contract
+in `instructions/tasks-review.md`. `rigor` states what the gate must answer; it
+never lowers it.
 
 ## Frontmatter properties
 
