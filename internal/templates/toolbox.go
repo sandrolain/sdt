@@ -35,12 +35,13 @@ type ToolboxRow struct {
 // The command names that appear on more than one row, so the table's data and
 // the gate's lookups agree on one spelling.
 const (
-	toolboxCmdContext  = "context"
-	toolboxCmdRead     = "read"
-	toolboxCmdAgent    = "agent"
-	toolboxCmdMaterial = "material"
-	toolboxSubEdit     = "edit"
-	toolboxSubTask     = "task"
+	toolboxCmdContext       = "context"
+	toolboxCmdRead          = "read"
+	toolboxCmdAgent         = "agent"
+	toolboxCmdMaterial      = "material"
+	toolboxSubEdit          = "edit"
+	toolboxSubTask          = "task"
+	toolboxReplaceGuesswork = "guesswork"
 )
 
 // ToolboxRows is the ordered table. Order is by how often the operation comes
@@ -66,16 +67,23 @@ func ToolboxRows() []ToolboxRow {
 				"wiki",
 				"glossary",
 			},
-			Replaces: "recalling a definition",
+			Replaces: "memory",
 		},
 		{
-			Operation: "corpus inventory",
+			Operation: "inventory",
 			Display:   "`sdt context map`",
 			Command:   toolboxCmdContext,
 			Subcommands: []string{
 				"map",
 			},
-			Replaces: "guessing from `ls`",
+			Replaces: toolboxReplaceGuesswork,
+		},
+		{
+			Operation: "worklog",
+			Display:   "`sdt context worklog report`",
+			Command:   toolboxCmdContext,
+			Path:      []string{toolboxCmdContext, "worklog", "report"},
+			Replaces:  "manual report",
 		},
 		{
 			Operation: "book search",
@@ -84,23 +92,23 @@ func ToolboxRows() []ToolboxRow {
 			Subcommands: []string{
 				"search",
 			},
-			Replaces: "a throwaway search index",
+			Replaces: "index",
 		},
 		{
-			Operation: "corpus line read",
+			Operation: "line read",
 			Display:   "`sdt read -p <ref> [--lines a:b] [--numbered] [--count]`",
 			Command:   toolboxCmdRead,
 			Flags:     []string{"lines", "numbered", "count"},
 			Replaces:  "`cat`/`sed -n`/host reader",
 		},
 		{
-			Operation: "file checksum",
+			Operation: "checksum",
 			Display:   "`sdt sha256 <file> --hex`",
 			Command:   "sha256",
 			Replaces:  "`shasum`",
 		},
 		{
-			Operation: "listing, sizes",
+			Operation: "listing",
 			Display:   "`sdt ls --stat`",
 			Command:   "ls",
 			Flags:     []string{"stat"},
@@ -119,7 +127,7 @@ func ToolboxRows() []ToolboxRow {
 			Command:     toolboxCmdAgent,
 			Subcommands: []string{"contracts"},
 			Path:        []string{"agent", "contracts", "list"},
-			Replaces:    "guesswork",
+			Replaces:    toolboxReplaceGuesswork,
 		},
 		{
 			Operation: "paths by glob",
@@ -185,7 +193,7 @@ func ToolboxRows() []ToolboxRow {
 			Operation: "what SDT actually did",
 			Display:   "`sdt gain`",
 			Command:   "gain",
-			Replaces:  "guesswork",
+			Replaces:  toolboxReplaceGuesswork,
 		},
 		{
 			Operation: "track delegated work",
@@ -217,14 +225,14 @@ func ToolboxRows() []ToolboxRow {
 			Replaces:  "manual worktree patch transfer",
 		},
 		{
-			Operation: "several commands at once",
+			Operation: "parallel commands",
 			Display:   "`sdt parallel --cmd '<json argv>'`",
 			Command:   "parallel",
 			Flags:     []string{"cmd"},
 			Replaces:  "shell job control",
 		},
 		{
-			Operation: "colour contrast from two values",
+			Operation: "colour contrast",
 			Display:   "`sdt color contrast <fg> <bg>`",
 			Command:   "color",
 			Subcommands: []string{

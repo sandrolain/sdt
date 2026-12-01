@@ -11,12 +11,13 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
 | Need | Verb | Instead of |
 |---|---|---|
 | corpus, by meaning | `sdt context search <q>` | `grep` |
-| term meaning | `sdt context wiki glossary` | recalling a definition |
-| corpus inventory | `sdt context map` | guessing from `ls` |
-| book search | `sdt chunk search <artifact> <q>` | a throwaway search index |
-| corpus line read | `sdt read -p <ref> [--lines a:b] [--numbered] [--count]` | `cat`/`sed -n`/host reader |
-| file checksum | `sdt sha256 <file> --hex` | `shasum` |
-| listing, sizes | `sdt ls --stat` | `ls -la` |
+| term meaning | `sdt context wiki glossary` | memory |
+| inventory | `sdt context map` | guesswork |
+| worklog | `sdt context worklog report` | manual report |
+| book search | `sdt chunk search <artifact> <q>` | index |
+| line read | `sdt read -p <ref> [--lines a:b] [--numbered] [--count]` | `cat`/`sed -n`/host reader |
+| checksum | `sdt sha256 <file> --hex` | `shasum` |
+| listing | `sdt ls --stat` | `ls -la` |
 | ingestion queue | `sdt context ingest list` | `ls` of context/ingestion |
 | agent contracts | `sdt agent contracts list` | guesswork |
 | paths by glob | `sdt find <glob>` | `find` |
@@ -32,8 +33,8 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
 | resume delegated work | `sdt agent task list` | manual task-state reconstruction |
 | coordinate delegated work | `sdt agent task message send|list <task-id>` | untracked agent handoffs |
 | apply accepted delegated changes | `sdt agent task apply preview|execute <task-id>` | manual worktree patch transfer |
-| several commands at once | `sdt parallel --cmd '<json argv>'` | shell job control |
-| colour contrast from two values | `sdt color contrast <fg> <bg>` | a calculator |
+| parallel commands | `sdt parallel --cmd '<json argv>'` | shell job control |
+| colour contrast | `sdt color contrast <fg> <bg>` | a calculator |
 | image size and pixel diff | `sdt image inspect|diff` | `magick`/`sharp` |
 | manage recipient profiles | `sdt material profile create|check <id> <revision>` | manual YAML |
 | export a syllabus ZIP | `sdt material package export <syllabus-id>` | manual ZIP |

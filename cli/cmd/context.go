@@ -242,7 +242,7 @@ the derived indexes.
 
   new · edit · set · unset · get · touch    create a document, edit its frontmatter or body
   rename · rm · clean                       move, retire or discard one
-  list · search · map · status · resume     what the corpus holds, and where execution stands
+  list · worklog · search · map · status · resume     worklog reports, corpus contents and execution state
   path · template · docs                    a document path, a type contract, the command docs
   task · check · checklist · close · deprecate
                                             run a plan: checklists, item states, the close
@@ -425,6 +425,6 @@ func init() {
 	addCascadeFlag(contextTaskReviewCmd)
 
 	contextTaskCmd.AddCommand(contextTaskListCmd, contextTaskAddCmd, contextTaskDoneCmd, contextTaskBlockCmd, contextTaskWipCmd, contextTaskReviewCmd, contextTaskProgressCmd, contextDeviationCmd, contextTaskClaimCmd, contextTaskReleaseCmd)
-	contextCmd.AddCommand(contextPathCmd, contextNewCmd, contextListCmd, contextTaskCmd, contextCheckCmd, contextChecklistCmd, contextTouchCmd, contextCloseCmd, contextReindexCmd, contextLintCmd, contextResumeCmd, contextStatusCmd, contextBudgetCmd, contextDeprecateCmd, contextRmCmd, contextCleanCmd, contextTemplateCmd, contextSearchCmd, contextShowCmd, contextUIDCmd, contextRelationsCmd, contextMemoCmd, contextTodoCmd)
+	contextCmd.AddCommand(contextPathCmd, contextNewCmd, contextListCmd, contextWorklogCmd, contextTaskCmd, contextCheckCmd, contextChecklistCmd, contextTouchCmd, contextCloseCmd, contextReindexCmd, contextLintCmd, contextResumeCmd, contextStatusCmd, contextBudgetCmd, contextDeprecateCmd, contextRmCmd, contextCleanCmd, contextTemplateCmd, contextSearchCmd, contextShowCmd, contextUIDCmd, contextRelationsCmd, contextMemoCmd, contextTodoCmd)
 	rootCmd.AddCommand(contextCmd)
 }
