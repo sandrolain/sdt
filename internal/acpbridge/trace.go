@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"strings"
 	"sync"
 	"time"
+
+	acp "github.com/coder/acp-go-sdk"
 )
 
 // The capture's own bounds. The SDK reads a frame with a line scanner capped at
@@ -127,6 +130,7 @@ type runTrace struct {
 	err      error
 	dropped  int
 	pending  map[string]*pendingFrame
+	secrets  []string
 }
 
 func newRunTrace(sink TraceSink, run traceRun) *runTrace {
@@ -135,6 +139,45 @@ func newRunTrace(sink TraceSink, run traceRun) *runTrace {
 		run:     run,
 		pending: map[string]*pendingFrame{},
 	}
+}
+
+// protectToolEnvironment is called before the host's session request reaches the
+// wire. Session-scoped stdio environments can carry local capabilities.
+func (rt *runTrace) protectToolEnvironment(servers []acp.McpServer) {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	for _, server := range servers {
+		if server.Stdio == nil {
+			continue
+		}
+		for _, variable := range server.Stdio.Env {
+			if variable.Value == "" {
+				continue
+			}
+			rt.secrets = append(rt.secrets, variable.Value)
+			if encoded, err := json.Marshal(variable.Value); err == nil {
+				escaped := string(encoded[1 : len(encoded)-1])
+				if escaped != variable.Value {
+					rt.secrets = append(rt.secrets, escaped)
+				}
+			}
+		}
+	}
+}
+
+func (rt *runTrace) redact(value string, truncated bool) string {
+	for _, secret := range rt.secrets {
+		value = strings.ReplaceAll(value, secret, "[redacted]")
+		if truncated {
+			for n := min(len(secret)-1, len(value)); n > 0; n-- {
+				if strings.HasSuffix(value, secret[:n]) {
+					value = value[:len(value)-n] + "[redacted]"
+					break
+				}
+			}
+		}
+	}
+	return value
 }
 
 // capture feeds the bytes the wrapper saw in one read or write into the
@@ -189,6 +232,7 @@ func (rt *runTrace) emitLocked(e traceEntry) {
 	if rt.disabled || rt.closed {
 		return
 	}
+	e.Frame, e.Reason = rt.redact(e.Frame, e.Truncated), rt.redact(e.Reason, false)
 	line, err := json.Marshal(e)
 	if err != nil {
 		// A line this code built cannot fail to marshal; if one ever did, the

@@ -58,6 +58,7 @@ const (
 type Task struct {
 	SchemaVersion            int                       `json:"schema_version"`
 	ID                       string                    `json:"id"`
+	Brief                    string                    `json:"brief,omitempty"`
 	Status                   TaskStatus                `json:"status"`
 	Role                     string                    `json:"role"`
 	PlanReference            string                    `json:"plan_reference,omitempty"`
@@ -502,7 +503,7 @@ func (s *Store) Cancel(ctx context.Context, id string) error {
 		task.Status = TaskCancelled
 		if len(task.Attempts) > 0 {
 			last := &task.Attempts[len(task.Attempts)-1]
-			last.Status = "cancelled"
+			last.Status = CoordinatorEventCancelled
 			last.FinishedAt = time.Now().UTC()
 		}
 		return nil

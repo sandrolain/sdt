@@ -76,7 +76,7 @@ describe("DelegationPage plan scope", () => {
         next_action: "Review each pending permission and resolve it through the CLI",
       },
     ]);
-    expect(screen.getByRole("heading", { name: "Principal inbox" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Needs your attention" })).toBeTruthy();
     const item = screen.getByRole("button", { name: /2 pending permission requests/ });
     fireEvent.click(item);
     expect(item.getAttribute("aria-pressed")).toBe("true");

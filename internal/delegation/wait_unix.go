@@ -149,7 +149,7 @@ func (s *Store) waitEnd(ids []string, mode string, cause error) (WaitSnapshot, e
 		return result, nil
 	}
 	result.TimedOut = errors.Is(cause, context.DeadlineExceeded)
-	result.Reason = "cancelled"
+	result.Reason = CoordinatorEventCancelled
 	if result.TimedOut {
 		result.Reason = "timeout"
 	}

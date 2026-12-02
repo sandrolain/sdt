@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"github.com/sandrolain/sdt/internal/acpbridge"
+	"github.com/sandrolain/sdt/internal/delegation"
 )
 
 const (
@@ -355,6 +356,7 @@ func (s *server) handleAgentStream(w http.ResponseWriter, r *http.Request) {
 	if !writeAgentFrame(w, flusher, <-frames) {
 		return
 	}
+	go s.watchCoordinatorNotifications(ctx, session)
 
 	heartbeat := time.NewTicker(agentHeartbeat)
 	defer heartbeat.Stop()
@@ -650,9 +652,15 @@ func (s *server) enableAgent(host string) {
 	}
 	declared := loadViewerConfig(s.root)
 	s.agentCommand, s.agentModels = declared.agentCommand(), declared.agentModels()
+	s.coordinatorRoles = declared.delegationRoles()
+	s.coordinatorStore = delegation.NewStore(s.root)
+	s.coordinatorHandoff = newCoordinatorHandoffHub(s)
 	// The model is the bridge's from birth, not applied afterwards: the declaration
 	// is what every session this bridge opens runs on, including the first.
-	s.agent = acpbridge.New(acpbridge.Options{Root: s.root, Version: version, Models: s.agentModels})
+	s.agent = acpbridge.New(acpbridge.Options{
+		Root: s.root, Version: version, Models: s.agentModels,
+		SessionMCPServers: s.coordinatorHandoff.tools,
+	})
 	// One subscription per bridge: a posture change is fanned out to every stream
 	// this viewer holds, and the bridge stays transport-agnostic.
 	s.agent.ListenStatus(s.broadcastAgentStatus)

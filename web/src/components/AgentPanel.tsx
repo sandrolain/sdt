@@ -29,6 +29,7 @@ import {
 } from "react-aria-components";
 import { ComposerPrimitive, useAui } from "@assistant-ui/react";
 import { AgentThread } from "./AgentThread";
+import { CoordinatorConversation } from "./CoordinatorConversation";
 import { AgentStateWord } from "./AgentStateWord";
 import { ComboBox, type UiComboOption } from "./ui/ComboBox";
 import { TooltipButton } from "./ui/Tooltip";
@@ -493,6 +494,7 @@ export function AgentPanel({
                 </>
               )}
               <div
+                id="agent-panel-view-agent"
                 className={`agent-panel__body${
                   phase === "active" && envelope ? " agent-panel__body--thread" : ""
                 }`}
@@ -622,6 +624,7 @@ export function AgentPanel({
                     />
                   </AgentThread>
                 )}
+                <CoordinatorConversation />
               </div>
             </>
           )}

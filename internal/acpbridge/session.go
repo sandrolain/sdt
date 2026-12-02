@@ -29,8 +29,10 @@ type Session struct {
 	ctx  context.Context
 	halt context.CancelFunc
 
-	turnsMu sync.Mutex
-	running bool
+	turnsMu                 sync.Mutex
+	running                 bool
+	userTurnID              string
+	coordinatorNotification *coordinatorTurn
 }
 
 // ID is the ACP session id the agent assigned.
@@ -73,20 +75,14 @@ func (s *Session) State() *ThreadState { return s.state }
 // One turn at a time: a second prompt arrives as ErrTurnRunning rather than as two
 // interleaved streams of updates that the thread could not attribute to either.
 func (s *Session) Prompt(ctx context.Context, text string) error {
-	s.turnsMu.Lock()
-	if s.running {
-		s.turnsMu.Unlock()
-		return ErrTurnRunning
+	if err := s.beginUserTurn(ctx); err != nil {
+		return err
 	}
-	s.running = true
-	s.turnsMu.Unlock()
 	defer func() {
-		s.turnsMu.Lock()
-		s.running = false
-		s.turnsMu.Unlock()
 		// Cleared after the ending was written, so a reader who sees the turn finish also
 		// sees it stopped: the two facts travel in one snapshot, never in two.
 		s.state.SetRunning(false)
+		s.endUserTurn()
 	}()
 
 	// The span opens before the message it belongs to: a reader who sees the turn is
@@ -100,6 +96,9 @@ func (s *Session) Prompt(ctx context.Context, text string) error {
 		MessageId: &id,
 		Prompt:    []acp.ContentBlock{acp.TextBlock(text)},
 	})
+	s.turnsMu.Lock()
+	s.userTurnID = ""
+	s.turnsMu.Unlock()
 	if err != nil {
 		// The reader is told before the error leaves: the returned error is the viewer's
 		// log and its tests, and the thread is where the reader looks.

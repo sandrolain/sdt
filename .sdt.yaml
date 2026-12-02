@@ -87,9 +87,10 @@ search:
 # command is argv executed directly without a shell; an empty list disables the viewer agent.
 agent:
   command:
-  - opencode
-  - acp
+  - copilot
+  - --acp
   model: ""
   models:
-  - opencode/big-pickle
+  - gpt-6-luna
+  coordinator_notifications: copilot-1.0.118-no-tools
   log: ""

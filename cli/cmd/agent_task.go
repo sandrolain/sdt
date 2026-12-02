@@ -24,6 +24,7 @@ import (
 )
 
 const taskWorkerHealthRunning = "running"
+const agentTaskCommandName = "task"
 
 const (
 	delegationFieldTaskID = "task_id"
@@ -33,7 +34,7 @@ const (
 )
 
 var agentTaskCmd = &cobra.Command{
-	Use: "task", Short: "Delegate and inspect asynchronous ACP tasks",
+	Use: agentTaskCommandName, Short: "Delegate and inspect asynchronous ACP tasks",
 	Long: `Run bounded ACP tasks in retained Git worktrees.
 
 Example project configuration (verify each configured server's ACP behavior):
@@ -156,7 +157,7 @@ func runAgentTaskStart(cmd *cobra.Command, _ []string) (runErr error) {
 	if err != nil {
 		return fmt.Errorf("invalid delegation.max_duration: %w", err)
 	}
-	task := delegation.Task{ID: taskID, Role: role, RequiredCapabilities: capabilities, Deadline: time.Now().Add(duration).UTC(), PlanReference: planReference, PlanPhase: planPhase}
+	task := delegation.Task{ID: taskID, Brief: brief, Role: role, RequiredCapabilities: capabilities, Deadline: time.Now().Add(duration).UTC(), PlanReference: planReference, PlanPhase: planPhase}
 	if err := store.Create(task); err != nil {
 		return err
 	}

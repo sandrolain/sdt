@@ -16,6 +16,7 @@ import (
 	"github.com/sandrolain/sdt/internal/contextwiki"
 	"github.com/sandrolain/sdt/internal/corpus"
 	"github.com/sandrolain/sdt/internal/ctxrel"
+	"github.com/sandrolain/sdt/internal/delegation"
 	"github.com/sandrolain/sdt/internal/graph"
 	"github.com/sandrolain/sdt/internal/search"
 	"github.com/sandrolain/sdt/internal/semantic"
@@ -91,10 +92,15 @@ type server struct {
 	// agentModels is the model list the same declaration names, empty when it names
 	// none; it is the bridge's, and is reported here so a panel can say which model a
 	// session starts on.
-	agent        *acpbridge.Bridge
-	agentReason  string
-	agentCommand []string
-	agentModels  []string
+	agent              *acpbridge.Bridge
+	agentReason        string
+	agentCommand       []string
+	agentModels        []string
+	coordinatorRoles   []string
+	coordinatorStore   *delegation.Store
+	coordinatorHandoff *coordinatorHandoffHub
+	coordinatorTurnMu  sync.Mutex
+	coordinatorTurn    delegation.CoordinatorTurn
 	// agentTrace is the viewer's wire-log sink, nil when the project declared no
 	// path or declared one this viewer refused; agentLogReason is the refusal's
 	// sentence. Both are set before the server serves, so they are read without a
@@ -239,6 +245,9 @@ func (s *server) mux() http.Handler {
 	mux.HandleFunc(agentCommandPath, s.handleAgentCommand)
 	mux.HandleFunc(agentStreamPath, s.handleAgentStream)
 	mux.HandleFunc(agentNewChatPath, s.handleAgentNewChat)
+	mux.HandleFunc(coordinatorStatePath, s.handleCoordinatorState)
+	mux.HandleFunc(coordinatorMessagePath, s.handleCoordinatorMessage)
+	mux.HandleFunc(coordinatorDecisionPath, s.handleCoordinatorDecision)
 	mux.HandleFunc(contextCommandPath, s.handleContextCommand)
 	mux.HandleFunc(learnCoursePath, s.handleLearnCourse)
 	mux.HandleFunc(learnLessonPath, s.handleLearnLesson)

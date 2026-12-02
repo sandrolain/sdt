@@ -20,6 +20,7 @@ import {
   AGENT_STREAM_PATH,
   type AgentStateEnvelope,
 } from "../lib/agent";
+import { COORDINATOR_DECISION_PATH, COORDINATOR_STATE_PATH } from "../lib/coordinator";
 import { PET_ENABLED_KEY, PET_VARIANT_KEY } from "../lib/petPreference";
 import {
   DEFAULT_PET_HEIGHT,
@@ -165,6 +166,23 @@ function mockViewer(
         { status: 200 },
       );
     }
+    if (path === COORDINATOR_STATE_PATH) {
+      return new Response(
+        JSON.stringify({
+          messages: [
+            {
+              id: "delivery-1",
+              role: "assistant",
+              text: "Task task-1 completed.",
+              kind: "task_report",
+              created_at: "2026-12-01T10:00:00Z",
+              work_id: "task-1",
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    }
     return new Response(JSON.stringify({}), { status: 200 });
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -214,6 +232,99 @@ describe("AgentPanel", () => {
     expect(screen.queryByRole("button", { name: "Start the agent" })).toBeNull();
   });
 
+  it("shows durable Coordinator reports inside the Agent chat", async () => {
+    const calls = mockViewer();
+    render(<AgentPanel open onOpenChange={vi.fn()} />);
+
+    expect(await screen.findByText("Task task-1 completed.")).toBeTruthy();
+    expect(calls.some((call) => call.path === COORDINATOR_STATE_PATH)).toBe(true);
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Message the project coordinator" })).toBeNull();
+  });
+
+  it("keeps the durable Coordinator card visible after its notification turn fails", async () => {
+    const calls = mockViewer();
+    const fetchMock = vi.mocked(globalThis.fetch);
+    // Notification status is persisted separately; the conversation reads the same delivery card.
+    fetchMock.mockImplementation(async (path, init) => {
+      calls.push({ path: String(path), init });
+      if (path === COORDINATOR_STATE_PATH)
+        return new Response(
+          JSON.stringify({
+            messages: [
+              {
+                id: "uncertain-delivery",
+                role: "assistant",
+                text: "The task needs your attention.",
+                kind: "task_report",
+                created_at: "2026-12-02T06:00:00Z",
+                work_id: "task-uncertain",
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    render(<AgentPanel open onOpenChange={vi.fn()} />);
+
+    expect(await screen.findByText("The task needs your attention.")).toBeTruthy();
+    expect(calls.some((call) => call.path === COORDINATOR_STATE_PATH)).toBe(true);
+  });
+
+  it.each([
+    { action: "Approve", decision: "approve" as const },
+    { action: "Reject", decision: "reject" as const },
+  ])(
+    "keeps Coordinator $action decisions bound to the exact delivery",
+    async ({ action, decision }) => {
+      const calls = mockViewer();
+      // The sample report is read-only; a decision card comes from the same durable projection.
+      const fetchMock = vi.mocked(globalThis.fetch);
+      fetchMock.mockImplementation(async (path, init) => {
+        calls.push({ path: String(path), init });
+        if (path === COORDINATOR_STATE_PATH)
+          return new Response(
+            JSON.stringify({
+              messages: [
+                {
+                  id: "approval-delivery",
+                  reply_id: "approval-delivery",
+                  role: "assistant",
+                  text: "Approval required.",
+                  kind: "approval_required",
+                  created_at: "2026-12-01T10:00:00Z",
+                  work_id: "task-1",
+                  revision: 3,
+                  target_work_id: "task-2",
+                  target_role: "backend",
+                  target_brief: "Implement the accepted task.",
+                  requires_decision: true,
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        if (path === COORDINATOR_DECISION_PATH)
+          return new Response(JSON.stringify({ messages: [] }));
+        return new Response(JSON.stringify({}), { status: 200 });
+      });
+      render(<AgentPanel open onOpenChange={vi.fn()} />);
+      const decisionButton = await screen.findByRole("button", { name: `${action} task-2` });
+      decisionButton.focus();
+      await userEvent.keyboard("{Enter}");
+      await waitFor(() =>
+        expect(calls.some((call) => call.path === COORDINATOR_DECISION_PATH)).toBe(true),
+      );
+      const decisionCall = calls.find((call) => call.path === COORDINATOR_DECISION_PATH);
+      expect(JSON.parse(String(decisionCall?.init?.body))).toMatchObject({
+        approval_id: "approval-delivery",
+        revision: 3,
+        decision,
+      });
+    },
+  );
+
   it("gives the thread the scroll when a thread is on screen, and keeps it for the notes", async () => {
     mockViewer();
     await open();
@@ -241,8 +352,8 @@ describe("AgentPanel", () => {
     render(<AgentPanel open onOpenChange={vi.fn()} />);
 
     expect(await screen.findByRole("button", { name: "Start the agent" })).toBeTruthy();
-    expect(calls[0].path).toBe(AGENT_STATE_PATH);
-    expect(calls[0].init?.method).toBe("GET");
+    const agentState = calls.find((call) => call.path === AGENT_STATE_PATH);
+    expect(agentState?.init?.method).toBe("GET");
     // A start is one click and the argv is the project's: the panel does not put what will
     // run on screen, so a reader meets a state and a control, not a command line.
     expect(screen.queryByText("opencode acp")).toBeNull();

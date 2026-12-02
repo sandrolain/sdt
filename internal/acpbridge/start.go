@@ -43,6 +43,40 @@ func (b *Bridge) Start(ctx context.Context, command []string, dir string) (strin
 	return session, err
 }
 
+// StartWithSession starts the declared ACP command and asks it to restore the
+// persisted session ID when the agent supports session/load. A refused or
+// unsupported load follows the bridge's existing session/new fallback; restored
+// is false in that case so the caller can rebuild context from its own durable
+// conversation records.
+func (b *Bridge) StartWithSession(ctx context.Context, command []string, dir, sessionID string) (session string, restored bool, note string, err error) {
+	b.startMu.Lock()
+	defer b.startMu.Unlock()
+
+	var previous *restartState
+	if sessionID != "" {
+		sessionCtx, halt := context.WithCancel(b.life)
+		prior := &Session{
+			id:      sessionID,
+			state:   newThreadState(sessionID, b.log),
+			perms:   b.perms,
+			elicits: b.elicits,
+			ctx:     sessionCtx,
+			halt:    halt,
+		}
+		prior.detach = func() { b.forget(prior) }
+		previous = &restartState{sessions: []*Session{prior}, initial: sessionID}
+	}
+	_, session, note, err = b.startWith(ctx, command, dir, previous)
+	if err != nil {
+		if previous != nil {
+			previous.sessions[0].halt()
+		}
+		return "", false, "", err
+	}
+	restored = sessionID != "" && session == sessionID && !strings.HasPrefix(note, lostContextNote)
+	return session, restored, note, nil
+}
+
 // start is where a process comes into existence: a direct Start, EnsureStarted and a
 // restart all come through here, so there is one spawn path and one transport to
 // own, and an agent that dies leaves exactly what any other start leaves.

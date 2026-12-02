@@ -126,6 +126,18 @@ func TestViewerConfigReadsTheAgentModels(t *testing.T) {
 	}
 }
 
+func TestViewerConfigReadsIndependentCoordinatorReporter(t *testing.T) {
+	root := t.TempDir()
+	writeFixture(t, root, ".sdt.yaml", "agent:\n  command: [copilot, --acp]\n  models: [gpt-6-luna]\n  coordinator_notifications: copilot-1.0.118-no-tools\n")
+	cfg := loadViewerConfig(root)
+	if got := cfg.agentModels(); !reflect.DeepEqual(got, []string{"gpt-6-luna"}) {
+		t.Fatalf("interactive models = %v", got)
+	}
+	if cfg.Agent.CoordinatorNotifications != coordinatorReportProfile {
+		t.Fatalf("report profile = %q", cfg.Agent.CoordinatorNotifications)
+	}
+}
+
 // TestResolveCommand covers how a configured argv becomes runnable: a name on
 // PATH, a name beside the running binary, an explicit path, and the refusals.
 // It runs at spawn time, so every refusal here is a sentence the panel shows.

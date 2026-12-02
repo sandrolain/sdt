@@ -41,11 +41,30 @@ type ProjectConfig struct {
 	// holds no content, so only an explicit `enabled: false` or SDT_USAGE=off
 	// stops it.
 	Usage UsageConfig `json:"usage,omitempty" yaml:"usage,omitempty"`
+	// Coordinator is an explicit schedule register for bounded work items.
+	Coordinator ProjectCoordinatorConfig `json:"coordinator,omitempty" yaml:"coordinator,omitempty"`
 	// Delegation declares ACP agents and the aggregate task limits used by the
 	// asynchronous task runner.
 	Delegation DelegationConfig   `json:"delegation,omitempty" yaml:"delegation,omitempty"`
 	Search     SearchConfig       `json:"search,omitempty" yaml:"search,omitempty"`
 	Agent      ProjectAgentConfig `json:"agent,omitempty" yaml:"agent,omitempty"`
+}
+
+type ProjectCoordinatorConfig struct {
+	Schedules []ProjectCoordinatorSchedule `json:"schedules,omitempty" yaml:"schedules,omitempty"`
+}
+
+// ProjectCoordinatorSchedule names one existing plan checklist item and role.
+// It contains no executable command or free-form task brief.
+type ProjectCoordinatorSchedule struct {
+	ID      string `json:"id" yaml:"id"`
+	Plan    string `json:"plan" yaml:"plan"`
+	Phase   string `json:"phase" yaml:"phase"`
+	WorkID  string `json:"work_id" yaml:"work_id"`
+	Role    string `json:"role" yaml:"role"`
+	DueAt   string `json:"due_at" yaml:"due_at"`
+	Every   string `json:"every,omitempty" yaml:"every,omitempty"`
+	Expires string `json:"expires,omitempty" yaml:"expires,omitempty"`
 }
 
 // SearchConfig is the viewer's project-level search configuration.
@@ -57,10 +76,11 @@ type SearchConfig struct {
 
 // ProjectAgentConfig declares the viewer agent and optional ACP wire capture.
 type ProjectAgentConfig struct {
-	Command []string `json:"command" yaml:"command"`
-	Model   string   `json:"model" yaml:"model"`
-	Models  []string `json:"models" yaml:"models"`
-	Log     string   `json:"log" yaml:"log"`
+	Command                  []string `json:"command" yaml:"command"`
+	Model                    string   `json:"model" yaml:"model"`
+	Models                   []string `json:"models" yaml:"models"`
+	Log                      string   `json:"log" yaml:"log"`
+	CoordinatorNotifications string   `json:"coordinator_notifications,omitempty" yaml:"coordinator_notifications,omitempty"`
 }
 
 // DelegationConfig is the project's ordered ACP agent pool and task limits.

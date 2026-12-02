@@ -64,11 +64,11 @@ func handshake(ctx context.Context, conn *acp.ClientSideConnection, version stri
 // The answer's config options come back with it: an agent that takes a session back
 // answers what it now offers for it, and an agent that says nothing leaves the caller
 // with what the thread already holds.
-func loadSession(ctx context.Context, conn *acp.ClientSideConnection, sessionID, root string) ([]acp.SessionConfigOption, error) {
+func loadSession(ctx context.Context, conn *acp.ClientSideConnection, sessionID, root string, servers []acp.McpServer) ([]acp.SessionConfigOption, error) {
 	loaded, err := conn.LoadSession(ctx, acp.LoadSessionRequest{
 		SessionId:  acp.SessionId(sessionID),
 		Cwd:        root,
-		McpServers: []acp.McpServer{},
+		McpServers: servers,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("%w: session/load: %v", ErrHandshake, err)
@@ -84,10 +84,10 @@ func loadSession(ctx context.Context, conn *acp.ClientSideConnection, sessionID,
 // place they are ever announced: an agent advertises what it offers for a session —
 // the model it will use, its mode — in the answer to session/new, and a real agent
 // sends no update for it afterwards. The caller folds them into the thread.
-func openSession(ctx context.Context, conn *acp.ClientSideConnection, root string) (string, []acp.SessionConfigOption, error) {
+func openSession(ctx context.Context, conn *acp.ClientSideConnection, root string, servers []acp.McpServer) (string, []acp.SessionConfigOption, error) {
 	session, err := conn.NewSession(ctx, acp.NewSessionRequest{
 		Cwd:        root,
-		McpServers: []acp.McpServer{},
+		McpServers: servers,
 	})
 	if err != nil {
 		return "", nil, fmt.Errorf("%w: session/new: %v", ErrHandshake, err)

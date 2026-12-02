@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { documentRoute } from "../lib/documentRoutes";
 import { formatFieldDateTime } from "../lib/frontmatter";
 import { Icon } from "../lib/icon";
@@ -13,8 +13,11 @@ import {
 const refreshIntervalMS = 5000;
 
 export function DelegationPage() {
+  const [searchParams] = useSearchParams();
   const [snapshot, setSnapshot] = useState<DelegatedTasksSnapshot | null>(null);
-  const [selectedTaskID, setSelectedTaskID] = useState<string | null>(null);
+  const [selectedTaskID, setSelectedTaskID] = useState<string | null>(() =>
+    searchParams.get("task_id"),
+  );
   const [error, setError] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
   const loading = useRef(false);
@@ -52,7 +55,6 @@ export function DelegationPage() {
     <main className="content">
       <header className="delegation-header">
         <div>
-          <p className="delegation-eyebrow">Principal workspace</p>
           <h1>Delegated tasks</h1>
           <p className="oc-muted">Monitor work assigned through the SDT CLI.</p>
         </div>
@@ -90,7 +92,7 @@ export function DelegationPage() {
           aria-labelledby="delegation-inbox-title"
         >
           <div className="delegation-list__header">
-            <h2 id="delegation-inbox-title">Principal inbox</h2>
+            <h2 id="delegation-inbox-title">Needs your attention</h2>
             <span>{snapshot.inbox?.length ?? 0}</span>
           </div>
           {snapshot.inbox?.length ? (
@@ -279,8 +281,8 @@ function TaskDetails({ task }: { task: DelegatedTask }) {
         </section>
       ) : null}
 
-      <section className="delegation-next" aria-label="Next principal action">
-        <span>Next principal action</span>
+      <section className="delegation-next" aria-label="Next step">
+        <span>Next step</span>
         <p>{task.next_action}</p>
       </section>
 

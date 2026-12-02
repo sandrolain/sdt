@@ -21,10 +21,19 @@ var errConfiguredCommand = errors.New("the configured agent command cannot be ru
 // viewerConfig is the subset of .sdt.yaml the viewer consumes; unknown keys are
 // ignored.
 type viewerConfig struct {
-	Project string             `yaml:"project"`
-	Group   string             `yaml:"group"`
-	Search  viewerSearchConfig `yaml:"search"`
-	Agent   viewerAgentConfig  `yaml:"agent"`
+	Project    string                 `yaml:"project"`
+	Group      string                 `yaml:"group"`
+	Search     viewerSearchConfig     `yaml:"search"`
+	Agent      viewerAgentConfig      `yaml:"agent"`
+	Delegation viewerDelegationConfig `yaml:"delegation"`
+}
+
+type viewerDelegationConfig struct {
+	Agents []viewerDelegationAgent `yaml:"agents"`
+}
+
+type viewerDelegationAgent struct {
+	Roles []string `yaml:"roles"`
 }
 
 type viewerSearchConfig struct {
@@ -56,6 +65,9 @@ type viewerAgentConfig struct {
 	// is the id the agent itself offers, taken verbatim: the viewer never maps a
 	// name. A blank entry names nothing and is dropped; duplicates collapse.
 	Models []string `yaml:"models"`
+	// CoordinatorNotifications opts into a qualified, restricted reporting
+	// profile. Blank means the Coordinator cards remain visible without ACP wakes.
+	CoordinatorNotifications string `yaml:"coordinator_notifications"`
 	// Log is the wire log's declared path, resolved against the project root. Its
 	// presence is what turns the capture on: absent or blank means off, so the key
 	// is additive and nothing has to be removed to stop logging. The path may
@@ -103,6 +115,21 @@ func (c viewerConfig) agentModels() []string {
 // by nothing.
 func (c viewerConfig) agentLog() string {
 	return strings.TrimSpace(c.Agent.Log)
+}
+
+func (c viewerConfig) delegationRoles() []string {
+	seen := make(map[string]bool)
+	var roles []string
+	for _, agent := range c.Delegation.Agents {
+		for _, role := range agent.Roles {
+			role = strings.TrimSpace(role)
+			if role != "" && !seen[role] {
+				seen[role] = true
+				roles = append(roles, role)
+			}
+		}
+	}
+	return roles
 }
 
 // loadViewerConfig reads root/.sdt.yaml for viewer-relevant keys. A missing or

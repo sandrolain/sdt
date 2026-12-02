@@ -108,10 +108,11 @@ func (b *Bridge) carryOne(ctx context.Context, conn *acp.ClientSideConnection, s
 	lost := true
 	if b.SupportsSessionLoad() && previous != "" {
 		loadCtx, cancel := context.WithTimeout(ctx, handshakeTimeout)
+		servers := b.toolsForSession(session)
 		var options []acp.SessionConfigOption
 		err := session.State().WhileLoading(func() error {
 			var loadErr error
-			options, loadErr = loadSession(loadCtx, conn, previous, b.root)
+			options, loadErr = loadSession(loadCtx, conn, previous, b.root, servers)
 			return loadErr
 		})
 		cancel()
@@ -129,7 +130,7 @@ func (b *Bridge) carryOne(ctx context.Context, conn *acp.ClientSideConnection, s
 	}
 	if lost {
 		openCtx, cancel := context.WithTimeout(ctx, handshakeTimeout)
-		id, options, err := openSession(openCtx, conn, b.root)
+		id, options, err := openSession(openCtx, conn, b.root, b.toolsForSession(session))
 		cancel()
 		if err != nil {
 			return false, "", err

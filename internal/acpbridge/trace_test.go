@@ -11,7 +11,26 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	acp "github.com/coder/acp-go-sdk"
 )
+
+func TestTraceRedactsSessionToolEnvironment(t *testing.T) {
+	sink := &traceSinkRecorder{}
+	trace := newRunTrace(sink, traceRun{})
+	const secret = "local-capability-916532"
+	trace.protectToolEnvironment([]acp.McpServer{{Stdio: &acp.McpServerStdio{
+		Env: []acp.EnvVariable{{Name: "PRIVATE", Value: secret}},
+	}}})
+	trace.capture("out", []byte(`{"method":"session/new","value":"`+secret+"\"}\n"))
+	trace.setSession("session")
+	trace.capture("in", []byte("partial "+secret[:15]))
+	trace.finish("closed " + secret)
+	wire := sink.writer(0).String()
+	if strings.Contains(wire, secret[:15]) || !strings.Contains(wire, "[redacted]") || !strings.Contains(wire, "session/new") {
+		t.Fatalf("tool credential was leaked or frame was lost: %s", wire)
+	}
+}
 
 // The wire log's tests drive a recording sink rather than a file: the bridge's
 // side of the contract is an io.WriteCloser per run, so a buffer proves the

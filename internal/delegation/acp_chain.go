@@ -262,7 +262,7 @@ func (opts ACPTaskOptions) intervene(summary string) error {
 		if len(task.Attempts) > 0 {
 			last := &task.Attempts[len(task.Attempts)-1]
 			if last.Status == string(TaskRunning) {
-				last.Status, last.FinishedAt = "intervention_required", time.Now().UTC()
+				last.Status, last.FinishedAt = string(TaskInterventionRequired), time.Now().UTC()
 			}
 		}
 		return nil

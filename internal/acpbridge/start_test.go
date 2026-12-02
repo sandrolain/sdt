@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -35,6 +36,38 @@ func TestStartSpawnsARealAgentOverStdio(t *testing.T) {
 		raw, err := os.ReadFile(filepath.Join(scratch, "cwd")) //#nosec G304 -- a path this test built
 		return err == nil && string(raw) == root
 	})
+}
+
+func TestStartWithSessionRestoresOrRecreatesDurableSession(t *testing.T) {
+	root, scratch := t.TempDir(), t.TempDir()
+	first := New(Options{Root: root})
+	sessionID, err := first.Start(context.Background(), spawnCommand(scratch, spawnHelperLoadMode), root)
+	if err != nil {
+		t.Fatalf("initial Start: %v", err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatalf("initial Close: %v", err)
+	}
+
+	restoredBridge := New(Options{Root: root})
+	defer func() { _ = restoredBridge.Close() }()
+	got, restored, note, err := restoredBridge.StartWithSession(context.Background(), spawnCommand(t.TempDir(), spawnHelperLoadMode), root, sessionID)
+	if err != nil {
+		t.Fatalf("restore StartWithSession: %v", err)
+	}
+	if got != sessionID || !restored || note != "" {
+		t.Fatalf("restore result = %q, %v, %q; want prior session restored", got, restored, note)
+	}
+
+	freshBridge := New(Options{Root: root})
+	defer func() { _ = freshBridge.Close() }()
+	fresh, restored, note, err := freshBridge.StartWithSession(context.Background(), spawnCommand(t.TempDir(), spawnHelperRefuseMode), root, "saved-session-not-held-by-agent")
+	if err != nil {
+		t.Fatalf("fallback StartWithSession: %v", err)
+	}
+	if fresh == "saved-session-not-held-by-agent" || restored || !strings.Contains(note, "could not be put back") {
+		t.Fatalf("fallback result = %q, %v, %q; want a fresh session and loss note", fresh, restored, note)
+	}
 }
 
 // TestStartRefusesWhatItCannotRun keeps the refusals where a reader can act on them:

@@ -130,7 +130,7 @@ func RunACPAttempt(ctx context.Context, opts ACPWorkerOptions) error { //nolint:
 			_ = opts.update("attempt_intervention", "ACP attempt stopped with an unresolved permission request", func(task *Task) error { //nolint:errcheck // Cleanup or secondary reporting must not replace the primary result.
 				if len(task.Attempts) > 0 && task.Attempts[len(task.Attempts)-1].ID == opts.AttemptID {
 					last := &task.Attempts[len(task.Attempts)-1]
-					last.Status, last.FinishedAt = "intervention_required", time.Now().UTC()
+					last.Status, last.FinishedAt = string(TaskInterventionRequired), time.Now().UTC()
 				}
 				return nil
 			})

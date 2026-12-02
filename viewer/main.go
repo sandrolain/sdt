@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net"
@@ -60,6 +61,9 @@ func main() {
 
 // run executes the root command; factored out of main for testability.
 func run() error {
+	if len(os.Args) == 2 && os.Args[1] == coordinatorHandoffMode {
+		return runCoordinatorHandoffMCP(context.Background())
+	}
 	return newRootCmd().Execute()
 }
 
@@ -87,8 +91,12 @@ func newServeCmd() *cobra.Command {
 			"on the models the same file lists (agent.models, tried in order; agent.model is its\n" +
 			"one-entry form). Those models are also all the panel's picker offers: a project that\n" +
 			"declares none keeps the agent's own list, and the picker says so when none of the\n" +
-			"declared ids is one the agent advertises. Nothing is started before a reader asks\n" +
-			"for it, and nothing a browser sends can name a command.",
+			"declared ids is one the agent advertises. The Agent chat bridge stays idle until\n" +
+			"a reader activates it, and no browser request can name a command. Agent chat\n" +
+			"also displays durable Coordinator updates and approval requests. Start the\n" +
+			"background service from the project with sdt agent coordinator broker start.\n" +
+			"It processes queued events and declared coordinator.schedules independently\n" +
+			"of this viewer.",
 		Example: `  # the agent chat: declare the agent in the project, then open the panel (⌘J)
   printf 'agent:\n  command: ["opencode", "acp"]\n  model: "opencode/big-pickle"\n' >> .sdt.yaml
   sdtviewer serve --port 8443
@@ -174,6 +182,7 @@ func serve(host string, port int, open bool, rootFlag, sdtBin string, listen fun
 	// loopback bind host and only when a CLI resolves (decision 0027).
 	s.enableWrites(host, sdtBin)
 	s.enableAgent(host)
+	defer s.coordinatorHandoff.close()
 	if werr := s.startWatching(); werr != nil {
 		slog.Warn("sdtviewer: live updates disabled", "err", werr)
 	} else {
@@ -207,6 +216,7 @@ func watchForShutdown(s *server) {
 		if err := s.agent.Close(); err != nil {
 			slog.Warn("sdtviewer: closing the agent", "err", err)
 		}
+		s.coordinatorHandoff.close()
 		// The wire log's single appended file, if the declaration asked for one,
 		// closes after the bridge: the run's close mark is already in it, and the
 		// file itself is the viewer's, not the run's.

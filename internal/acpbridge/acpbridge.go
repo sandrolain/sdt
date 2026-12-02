@@ -95,6 +95,13 @@ type Options struct {
 	// put the conversation back on the agent's own default. Empty means no
 	// declaration, which is the agent's own choice of model.
 	Models []string
+	// MCPServers are trusted, host-configured tools supplied when an ACP
+	// session opens or resumes. Providers never choose their command or args.
+	MCPServers []acp.McpServer
+	// SessionMCPServers supplies host-scoped tools for this attachment of a
+	// logical session. The session pointer and its context remain stable through
+	// a provider restart, even if the provider assigns a different session ID.
+	SessionMCPServers func(*Session) []acp.McpServer
 	// PermissionHandler replaces the viewer's in-memory permission queue when a
 	// caller owns a durable decision workflow. A nil handler keeps viewer behavior.
 	PermissionHandler func(context.Context, Permission) (string, error)
@@ -116,6 +123,8 @@ type Bridge struct {
 	// the picker changes a session, not the project. modelInUse is the one the agent
 	// accepted last, guarded by mu because a posture frame reads it.
 	models            []string
+	mcpServers        []acp.McpServer
+	sessionMCPServers func(*Session) []acp.McpServer
 	modelInUse        string
 	permissionHandler func(context.Context, Permission) (string, error)
 	fileAuthorizer    func(context.Context, string, string, string) error
@@ -175,6 +184,8 @@ func New(opts Options) *Bridge {
 		root:              opts.Root,
 		version:           opts.Version,
 		models:            opts.Models,
+		mcpServers:        append([]acp.McpServer{}, opts.MCPServers...),
+		sessionMCPServers: opts.SessionMCPServers,
 		permissionHandler: opts.PermissionHandler,
 		fileAuthorizer:    opts.FileAuthorizer,
 		log:               log,
@@ -324,23 +335,22 @@ func (b *Bridge) openConversation(ctx context.Context, conn *acp.ClientSideConne
 func (b *Bridge) newSession(ctx context.Context, conn *acp.ClientSideConnection) (*Session, string, error) {
 	openCtx, cancel := context.WithTimeout(ctx, handshakeTimeout)
 	defer cancel()
-	id, options, err := openSession(openCtx, conn, b.root)
-	if err != nil {
-		return nil, "", err
-	}
 	// The conversation's life is the bridge's, not the caller's: the thread outlives the
 	// request that opened it, so a browser that closes its panel does not call off a turn
 	// it asked for. End is what stops it.
 	life, halt := context.WithCancel(b.life)
 	session := &Session{
-		id:      id,
-		conn:    conn,
-		state:   newThreadState(id, b.log),
 		perms:   b.perms,
 		elicits: b.elicits,
 		ctx:     life,
 		halt:    halt,
 	}
+	id, options, err := openSession(openCtx, conn, b.root, b.toolsForSession(session))
+	if err != nil {
+		halt()
+		return nil, "", err
+	}
+	session.id, session.conn, session.state = id, conn, newThreadState(id, b.log)
 	// What the agent offers for this session arrives with the answer that opened it, and
 	// nowhere else: folded here, so a browser that joins a session the bridge just opened
 	// finds the model list in the first state it receives.
@@ -356,6 +366,20 @@ func (b *Bridge) newSession(ctx context.Context, conn *acp.ClientSideConnection)
 	// it: an agent that takes the open and then answers nothing to the set is an agent the
 	// caller is not left waiting on.
 	return session, b.applyDeclaredModel(openCtx, session), nil
+}
+
+func (b *Bridge) toolsForSession(session *Session) []acp.McpServer {
+	if b.sessionMCPServers == nil {
+		return b.mcpServers
+	}
+	dynamic := b.sessionMCPServers(session)
+	b.mu.Lock()
+	trace := b.rt
+	b.mu.Unlock()
+	if trace != nil {
+		trace.protectToolEnvironment(dynamic)
+	}
+	return append(append([]acp.McpServer{}, b.mcpServers...), dynamic...)
 }
 
 // modelConfigID is the option an agent names its model with — the protocol's own category
