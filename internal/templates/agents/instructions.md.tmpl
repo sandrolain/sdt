@@ -60,19 +60,19 @@ This project is managed with SDT: this block, and the write-once
     *Don't:* leave the corpus to a host tool, or hand-edit its state.
 ### Document ownership
 
-- **`AGENTS.md`** — the hard rules and this block; the write-once `project` block
-  holds project conventions.
-- **`context/instructions/<type>.md`** — the per-type contract for one kind or
-  activity.
+- **`AGENTS.md`** — hard rules; its write-once `project` block holds conventions.
+- **`context/instructions/<type>.md`** — per-type contract.
 
-Change a rule where it is owned; link from the others, never duplicate.
+Change rules at their owner; link elsewhere. Corpus documents must use English
+for titles, summaries, headings and body prose, regardless of request or project
+language. Translate facts; preserve source captures and direct quotes
+verbatim.
 
 ### SESSION START (always)
 
-Read `context/essentials.md` first — generated, capped at ~1,000 words. Per-type
-instruction files are **on-demand**: read one when you act. **When the entry
-point outgrows a session**, read the essential entries inline, the rest as
-pointers; name the tier you omitted.
+Read `context/essentials.md` first (~1,000-word cap). Read per-type instructions
+on action. **When the entry point outgrows a session**, read the essential entries
+inline, the rest as pointers; name the tier you omitted.
 
 **Always read**: `context/essentials.md`; anything else is a lookup (`sdt context
 list|search`).
