@@ -165,6 +165,9 @@ func (s *server) agentModelInUse() string {
 // a start just opened; empty means "whatever the bridge holds".
 func (s *server) agentState(session string) agentStateResponse {
 	status, note := s.agent.Status()
+	s.agentMu.Lock()
+	historyNote := s.agentHistoryNote
+	s.agentMu.Unlock()
 	state := agentStateResponse{
 		Activated: s.agent.Activated(),
 		Status:    string(status),
@@ -177,6 +180,8 @@ func (s *server) agentState(session string) agentStateResponse {
 		state.Error = s.agentReason
 	case note != "":
 		state.Error = note
+	case historyNote != "":
+		state.Error = historyNote
 	case s.agentLogReason != "":
 		state.Error = s.agentLogReason
 	case s.agentTrace != nil && s.agentTrace.issueSentence() != "":
@@ -236,12 +241,57 @@ func (s *server) handleAgentActivate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	session, err := s.agent.EnsureStarted(r.Context(), command, s.root)
+	identity, err := agentProviderIdentity(command)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, errAgentHandshake)
+		return
+	}
+	var (
+		restoreID   string
+		generation  uint64
+		historyNote string
+	)
+	if s.agentBinding != nil {
+		binding, compatible, bindingErr := s.agentBinding.restoreCandidate(identity)
+		if bindingErr != nil && !errors.Is(bindingErr, errAgentBindingProvider) {
+			historyNote = "The saved ACP conversation could not be read and will start without its prior context."
+		} else if binding.Version != 0 {
+			generation = binding.Generation
+			if compatible {
+				restoreID = binding.ProviderSession
+			} else {
+				historyNote = "The configured agent changed, so the prior ACP provider session will not be restored."
+			}
+		}
+	}
+	if s.coordinatorHandoff != nil {
+		s.coordinatorHandoff.prepareChat(delegation.CoordinatorChatMain)
+	}
+	session, restored, restoreNote, err := s.agent.EnsureStartedWithSession(r.Context(), command, s.root, restoreID)
 	if err != nil {
 		slog.Warn("sdtviewer: agent start refused", "err", err)
 		writeErr(w, http.StatusBadGateway, activationMessage(err))
 		return
 	}
+	if restoreID != "" {
+		if restored {
+			historyNote = "The saved ACP conversation was restored."
+		} else if restoreNote != "" {
+			historyNote = "The prior ACP conversation is visible, but the provider could not restore its context."
+		}
+	}
+	if s.agentBinding != nil {
+		if _, persistErr := s.agentBinding.publish(generation, session, identity, time.Now()); persistErr != nil {
+			if errors.Is(persistErr, errAgentBindingStale) {
+				historyNote = "A newer viewer already replaced the saved ACP conversation; this session will not overwrite it."
+			} else {
+				historyNote = "The ACP conversation started, but its restore binding could not be saved."
+			}
+		}
+	}
+	s.agentMu.Lock()
+	s.agentHistoryNote = historyNote
+	s.agentMu.Unlock()
 	slog.Info("sdtviewer: agent bridge started", "session", session, "command", strings.Join(command, " "))
 	writeJSON(w, http.StatusOK, s.agentState(session))
 }
@@ -299,6 +349,9 @@ func (s *server) handleAgentNewChat(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadGateway, errAgentHandshake)
 		return
 	}
+	s.agentMu.Lock()
+	s.agentHistoryNote = ""
+	s.agentMu.Unlock()
 	slog.Info("sdtviewer: a new conversation was opened", "session", session)
 	writeJSON(w, http.StatusOK, s.agentState(session))
 }
@@ -654,6 +707,7 @@ func (s *server) enableAgent(host string) {
 	s.agentCommand, s.agentModels = declared.agentCommand(), declared.agentModels()
 	s.coordinatorRoles = declared.delegationRoles()
 	s.coordinatorStore = delegation.NewStore(s.root)
+	s.agentBinding = newAgentBindingStore(s.root)
 	s.coordinatorHandoff = newCoordinatorHandoffHub(s)
 	// The model is the bridge's from birth, not applied afterwards: the declaration
 	// is what every session this bridge opens runs on, including the first.

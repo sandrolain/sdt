@@ -8,6 +8,7 @@ import {
 
 export function CoordinatorConversation() {
   const [messages, setMessages] = useState<CoordinatorMessage[]>([]);
+  const [brokerStatus, setBrokerStatus] = useState<"running" | "stopped" | "unknown">("unknown");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -16,6 +17,7 @@ export function CoordinatorConversation() {
     try {
       const state = await fetchCoordinatorState();
       setMessages((state.messages ?? []).filter((message) => message.role === "assistant"));
+      setBrokerStatus(state.broker?.status ?? "unknown");
       setError("");
     } catch (reason) {
       setError((reason as Error).message);
@@ -32,7 +34,7 @@ export function CoordinatorConversation() {
     return () => window.clearInterval(timer);
   }, []);
 
-  if (!loading && messages.length === 0 && error === "") return null;
+  if (!loading && messages.length === 0 && error === "" && brokerStatus === "running") return null;
 
   const decide = async (message: CoordinatorMessage, decision: "approve" | "reject") => {
     if (
@@ -53,6 +55,7 @@ export function CoordinatorConversation() {
         decision,
       );
       setMessages((state.messages ?? []).filter((entry) => entry.role === "assistant"));
+      setBrokerStatus(state.broker?.status ?? "unknown");
     } catch (reason) {
       setError((reason as Error).message);
       void refresh();
@@ -63,6 +66,13 @@ export function CoordinatorConversation() {
 
   return (
     <section className="coordinator-chat" aria-label="Coordinator updates">
+      {!loading && brokerStatus !== "running" && (
+        <p className="agent-panel__note" role="status">
+          {brokerStatus === "stopped"
+            ? "Coordinator service is stopped. Queued handoffs will wait until you run `sdt agent coordinator broker start`."
+            : "Coordinator service status is unknown. Check it with `sdt agent coordinator broker status`."}
+        </p>
+      )}
       <ol className="coordinator-chat__messages" aria-label="Project updates" aria-live="polite">
         {loading ? (
           <li className="agent-panel__note">Loading project updates…</li>

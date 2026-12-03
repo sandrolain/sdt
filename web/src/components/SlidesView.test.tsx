@@ -142,9 +142,10 @@ describe("SlidesView", () => {
       const frame = document.querySelector<HTMLElement>(".slides-frame");
       const slide = document.querySelector<HTMLElement>(".slides-frame__slide");
       if (!frame || !slide) throw new Error("frame not rendered");
+      await waitFor(() => expect(callbacks).toHaveLength(1));
       Object.defineProperty(frame, "clientWidth", { value: 640, configurable: true });
       for (const callback of callbacks) callback();
-      expect(slide.style.transform).toBe("scale(0.5)");
+      await waitFor(() => expect(slide.style.transform).toBe("scale(0.5)"));
     } finally {
       vi.unstubAllGlobals();
     }

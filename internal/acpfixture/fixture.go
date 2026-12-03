@@ -52,6 +52,10 @@ const (
 	ScriptRejectModel Script = "reject-model"
 	// ScriptRoleCollision reuses one user message id for assistant thought and text chunks.
 	ScriptRoleCollision Script = "role-collision"
+	// ScriptLoadable supports session/load and names each new session distinctly.
+	ScriptLoadable Script = "loadable"
+	// ScriptLoadRefuse advertises session/load but refuses the saved provider session.
+	ScriptLoadRefuse Script = "load-refuse"
 )
 
 // LongAnswer is the text ScriptAnswer streams. It is deliberately longer than the panel's

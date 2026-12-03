@@ -85,8 +85,8 @@ func (s *server) enqueueTaskTransitions(store *delegation.Store) error {
 				continue
 			}
 			payload := map[string]string{"event": taskEvent.Type, "summary": taskEvent.Summary}
-			if taskEvent.ID == task.Revision {
-				payload["status"] = string(task.Status)
+			if taskEvent.Status != "" {
+				payload["status"] = string(taskEvent.Status)
 			}
 			encoded, err := json.Marshal(payload)
 			if err != nil {

@@ -581,6 +581,147 @@ func TestViewerRunsSharedScenariosOverDeclaredStdioProcess(t *testing.T) {
 	}
 }
 
+func TestAgentActivationRestoresMainAndNewChatDoesNotReplaceBinding(t *testing.T) {
+	t.Setenv("SDT_VIEWER_ACP_FIXTURE_SCRIPT", string(acpfixture.ScriptLoadable))
+	root := t.TempDir()
+	s, err := newServer(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFixture(t, root, ".sdt.yaml", viewerFixtureCommand()+"delegation:\n  agents:\n    - roles: [backend]\n")
+	s.enableAgent("127.0.0.1")
+	ts := httptest.NewServer(s.mux())
+	t.Cleanup(ts.Close)
+	first := post(t, ts, agentActivatePath, "", ts.URL)
+	if first.StatusCode != http.StatusOK {
+		t.Fatalf("initial activation answered %d", first.StatusCode)
+	}
+	firstState, err := decodeAgentState(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if firstState.Session != "fixture-session-1" {
+		t.Fatalf("initial provider session = %q", firstState.Session)
+	}
+	if err := s.agent.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	restarted, err := newServer(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restarted.enableAgent("127.0.0.1")
+	ts2 := httptest.NewServer(restarted.mux())
+	t.Cleanup(func() {
+		ts2.Close()
+		_ = restarted.agent.Close()
+	})
+	response := post(t, ts2, agentActivatePath, "", ts2.URL)
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("restored activation answered %d", response.StatusCode)
+	}
+	state, err := decodeAgentState(response)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Session != firstState.Session || !strings.Contains(state.Error, "restored") {
+		t.Fatalf("restored state = %+v, want the same provider session and restore notice", state)
+	}
+	session, ok := restarted.agent.Session(state.Session)
+	if !ok || restarted.coordinatorChatForSession(session) != "main" {
+		t.Fatalf("restored session chat = %q, found %t", restarted.coordinatorChatForSession(session), ok)
+	}
+	restarted.coordinatorHandoff.mu.Lock()
+	handoff := restarted.coordinatorHandoff.bindings[session]
+	restarted.coordinatorHandoff.mu.Unlock()
+	if handoff == nil || handoff.endpoint == nil || handoff.endpoint.chatID != "main" {
+		t.Fatalf("restored tool registration did not keep the main chat: %+v", handoff)
+	}
+	bindingBeforeNewChat, err := restarted.agentBinding.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	newChat := post(t, ts2, agentNewChatPath, "", ts2.URL)
+	if newChat.StatusCode != http.StatusOK {
+		t.Fatalf("new chat answered %d", newChat.StatusCode)
+	}
+	newState, err := decodeAgentState(newChat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newSession, ok := restarted.agent.Session(newState.Session)
+	if !ok || restarted.coordinatorChatForSession(newSession) == "main" {
+		t.Fatalf("new chat reused the main logical binding: session=%q chat=%q found=%t", newState.Session, restarted.coordinatorChatForSession(newSession), ok)
+	}
+	binding, err := restarted.agentBinding.read()
+	if err != nil || binding != bindingBeforeNewChat {
+		t.Fatalf("new chat replaced main binding: %+v, %v", binding, err)
+	}
+}
+
+func TestAgentActivationReportsUnsupportedAndRefusedRestore(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		script acpfixture.Script
+	}{
+		{name: "unsupported", script: acpfixture.ScriptAnswer},
+		{name: "refused", script: acpfixture.ScriptLoadRefuse},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("SDT_VIEWER_ACP_FIXTURE_SCRIPT", string(acpfixture.ScriptLoadable))
+			root := t.TempDir()
+			s, err := newServer(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFixture(t, root, ".sdt.yaml", viewerFixtureCommand())
+			s.enableAgent("127.0.0.1")
+			firstServer := httptest.NewServer(s.mux())
+			first := post(t, firstServer, agentActivatePath, "", firstServer.URL)
+			if first.StatusCode != http.StatusOK {
+				t.Fatalf("initial activation answered %d", first.StatusCode)
+			}
+			firstState, err := decodeAgentState(first)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.agent.Close(); err != nil {
+				t.Fatal(err)
+			}
+			firstServer.Close()
+
+			t.Setenv("SDT_VIEWER_ACP_FIXTURE_SCRIPT", string(tc.script))
+			restarted, err := newServer(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			restarted.enableAgent("127.0.0.1")
+			ts := httptest.NewServer(restarted.mux())
+			t.Cleanup(func() {
+				ts.Close()
+				_ = restarted.agent.Close()
+			})
+			response := post(t, ts, agentActivatePath, "", ts.URL)
+			if response.StatusCode != http.StatusOK {
+				t.Fatalf("fallback activation answered %d", response.StatusCode)
+			}
+			state, err := decodeAgentState(response)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if state.Session == firstState.Session || !strings.Contains(state.Error, "could not be put back") {
+				t.Fatalf("fallback state = %+v, want a fresh session and missing-history notice", state)
+			}
+			binding, err := restarted.agentBinding.read()
+			if err != nil || binding.ProviderSession != state.Session || binding.Generation != 2 {
+				t.Fatalf("fallback binding = %+v, %v", binding, err)
+			}
+		})
+	}
+}
+
 func runViewerPermissionScenario(t *testing.T, ts *httptest.Server, stream *streamReader, prompt acpbridge.PromptEnvelope, sessionID string) {
 	t.Helper()
 	type promptResult struct {
@@ -1350,6 +1491,13 @@ func getState(t *testing.T, ts *httptest.Server) agentStateResponse {
 		t.Fatalf("state body: %v", err)
 	}
 	return state
+}
+
+func decodeAgentState(response *http.Response) (agentStateResponse, error) {
+	defer response.Body.Close()
+	var state agentStateResponse
+	err := json.NewDecoder(response.Body).Decode(&state)
+	return state, err
 }
 
 // stateRequest reads the state endpoint with the headers a browser may send.

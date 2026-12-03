@@ -42,6 +42,30 @@ func TestCoordinatorReporterRequiresQualifiedOptIn(t *testing.T) {
 	}
 }
 
+func TestCoordinatorReporterVersionCompatibility(t *testing.T) {
+	cases := []struct {
+		name    string
+		output  string
+		support bool
+	}{
+		{"minimum supported patch", "GitHub Copilot CLI 1.0.118\n", true},
+		{"newer patch", "GitHub Copilot CLI 1.0.119.\n", true},
+		{"later patch", "GitHub Copilot CLI 1.0.999\n", true},
+		{"older patch", "GitHub Copilot CLI 1.0.117\n", false},
+		{"newer minor", "GitHub Copilot CLI 1.1.0\n", false},
+		{"newer major", "GitHub Copilot CLI 2.0.0\n", false},
+		{"prerelease", "GitHub Copilot CLI 1.0.119-rc1\n", false},
+		{"unrecognized output", "Copilot version 1.0.119\n", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := coordinatorReporterVersionSupported([]byte(tc.output)); got != tc.support {
+				t.Fatalf("supported(%q) = %t, want %t", tc.output, got, tc.support)
+			}
+		})
+	}
+}
+
 func TestCoordinatorReporterModelIsIndependentOfInteractiveModel(t *testing.T) {
 	// The report process selects MAI itself; the user's chat may keep its own model.
 	if coordinatorReportModel != "mai-code-2-flash" {
@@ -65,6 +89,31 @@ func TestCoordinatorReportFactNeverIncludesTaskOutput(t *testing.T) {
 	event.Payload = json.RawMessage(`{"event":"created","status":"result_ready"}`)
 	if _, ok := coordinatorReportFact(delivery, []delegation.CoordinatorEvent{event}); ok {
 		t.Fatal("a later task status retroactively made a routine event significant")
+	}
+}
+
+func TestCoordinatorOutcomeClassificationIsSharedAndUsesCapturedStatus(t *testing.T) {
+	cases := []struct {
+		event, status string
+		want          delegation.CoordinatorOutcome
+	}{
+		{"principal_failed", "failed", delegation.CoordinatorOutcomeFailed},
+		{"result_applied", "completed", delegation.CoordinatorOutcomeCompleted},
+		{"attempt_failed", "intervention_required", delegation.CoordinatorOutcomeIntervention},
+		{"attempt_failed", "queued", delegation.CoordinatorOutcomeNone},
+		{"attempt_failed", "failed", delegation.CoordinatorOutcomeFailed},
+		{"progress", "running", delegation.CoordinatorOutcomeNone},
+		{"", "cancelled", delegation.CoordinatorOutcomeNone},
+	}
+	for _, tc := range cases {
+		t.Run(tc.event+"/"+tc.status, func(t *testing.T) {
+			if got := delegation.ClassifyCoordinatorOutcome(tc.event, tc.status); got != tc.want {
+				t.Fatalf("classification = %q, want %q", got, tc.want)
+			}
+		})
+	}
+	if fact, ok := coordinatorTaskReportFact("task-1", delegation.ClassifyCoordinatorOutcome("principal_failed", "failed")); !ok || fact != `Coordinator task "task-1" reported a failure.` {
+		t.Fatalf("principal failure report = %q, %t", fact, ok)
 	}
 }
 

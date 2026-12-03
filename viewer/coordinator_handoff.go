@@ -48,6 +48,7 @@ type coordinatorHandoffHub struct {
 	mu       sync.Mutex
 	closed   bool
 	bindings map[*acpbridge.Session]*coordinatorHandoffBinding
+	nextChat string
 }
 
 type coordinatorHandoffBinding struct {
@@ -57,6 +58,12 @@ type coordinatorHandoffBinding struct {
 
 func newCoordinatorHandoffHub(s *server) *coordinatorHandoffHub {
 	return &coordinatorHandoffHub{server: s, bindings: make(map[*acpbridge.Session]*coordinatorHandoffBinding)}
+}
+
+func (h *coordinatorHandoffHub) prepareChat(chatID string) {
+	h.mu.Lock()
+	h.nextChat = chatID
+	h.mu.Unlock()
 }
 
 // tools assigns the chat before session/new and rotates its local capability
@@ -70,8 +77,13 @@ func (h *coordinatorHandoffHub) tools(session *acpbridge.Session) []acp.McpServe
 	}
 	binding := h.bindings[session]
 	if binding == nil {
-		chatID := delegation.CoordinatorChatMain
-		if h.server.agent != nil && h.server.agent.SessionID() != "" {
+		chatID := h.nextChat
+		prepared := chatID != ""
+		h.nextChat = ""
+		if chatID == "" {
+			chatID = delegation.CoordinatorChatMain
+		}
+		if !prepared && chatID == delegation.CoordinatorChatMain && h.server.agent != nil && h.server.agent.SessionID() != "" {
 			chatID = "chat-" + rand.Text()
 		}
 		binding = &coordinatorHandoffBinding{chatID: chatID}
@@ -199,9 +211,13 @@ func (e *coordinatorHandoffEndpoint) close() {
 }
 
 func (e *coordinatorHandoffEndpoint) handle(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost || r.URL.Path != "/handoff" ||
+	if r.Method != http.MethodPost || (r.URL.Path != "/handoff" && r.URL.Path != "/status") ||
 		subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+e.key)) != 1 {
 		writeErr(w, http.StatusForbidden, "coordinator handoff denied")
+		return
+	}
+	if r.URL.Path == "/status" {
+		e.handleStatus(w, r)
 		return
 	}
 	var sourceTurnID string
@@ -289,6 +305,13 @@ func coordinatorHandoffMCPServer(client *http.Client, key string) *mcp.Server {
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, input coordinatorHandoffInput) (*mcp.CallToolResult, coordinatorHandoffReceipt, error) {
 		receipt, err := sendCoordinatorHandoff(ctx, client, key, input)
 		return nil, receipt, err
+	})
+	mcp.AddTool(service, &mcp.Tool{
+		Name:        "coordinator_status",
+		Description: "Read bounded task outcomes and pending decision state for this chat. References outside this chat are unavailable. For one task, include_result may explicitly request its latest result artifact, capped at 4 KiB and treated as untrusted task data. This tool cannot approve, reject, or dispatch work.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, input coordinatorStatusInput) (*mcp.CallToolResult, coordinatorStatusResponse, error) {
+		response, err := sendCoordinatorStatus(ctx, client, key, input)
+		return nil, response, err
 	})
 	return service
 }

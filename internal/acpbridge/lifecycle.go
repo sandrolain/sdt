@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -57,6 +58,13 @@ var ErrNoCommand = errors.New("acpbridge: no agent command is configured")
 // the handshake is the part that can hang — while Stop and Close are what end an
 // agent. A request that ends therefore cannot take the conversation with it.
 func (b *Bridge) EnsureStarted(ctx context.Context, command []string, dir string) (string, error) {
+	session, _, _, err := b.EnsureStartedWithSession(ctx, command, dir, "")
+	return session, err
+}
+
+// EnsureStartedWithSession is EnsureStarted with an optional persisted ACP
+// session to restore when opening a new provider process.
+func (b *Bridge) EnsureStartedWithSession(ctx context.Context, command []string, dir, sessionID string) (string, bool, string, error) {
 	// The start lock, not the state lock, is what makes this idempotent: holding the
 	// state lock across a handshake would freeze every reader for as long as an
 	// agent takes to answer, and holding neither would let two callers spawn two
@@ -65,10 +73,10 @@ func (b *Bridge) EnsureStarted(ctx context.Context, command []string, dir string
 	defer b.startMu.Unlock()
 
 	if session, live := b.liveSession(); live {
-		return session, nil
+		return session, sessionID == "" || session == sessionID, "", nil
 	}
 	if len(command) == 0 {
-		return "", ErrNoCommand
+		return "", false, "", ErrNoCommand
 	}
 	// A start somebody asked for is a new decision: the bound exists to stop a loop
 	// around a command that cannot run, not to hold a reader's own start against the
@@ -81,11 +89,21 @@ func (b *Bridge) EnsureStarted(ctx context.Context, command []string, dir string
 	b.setStatus(StatusStarting, "")
 
 	agentCtx, cancel := context.WithCancel(b.life)
-	proc, session, note, err := b.startWith(agentCtx, command, dir, nil)
+	var previous *restartState
+	if sessionID != "" {
+		sessionCtx, halt := context.WithCancel(b.life)
+		prior := &Session{id: sessionID, state: newThreadState(sessionID, b.log), perms: b.perms, elicits: b.elicits, ctx: sessionCtx, halt: halt}
+		prior.detach = func() { b.forget(prior) }
+		previous = &restartState{sessions: []*Session{prior}, initial: sessionID}
+	}
+	proc, session, note, err := b.startWith(agentCtx, command, dir, previous)
 	if err != nil {
 		cancel()
+		if previous != nil {
+			previous.sessions[0].halt()
+		}
 		b.setStatus(StatusStopped, err.Error())
-		return "", err
+		return "", false, "", err
 	}
 
 	b.mu.Lock()
@@ -94,7 +112,8 @@ func (b *Bridge) EnsureStarted(ctx context.Context, command []string, dir string
 	b.mu.Unlock()
 
 	go b.watch(proc, agentCtx, command, dir)
-	return session, nil
+	restored := sessionID != "" && session == sessionID && !strings.HasPrefix(note, lostContextNote)
+	return session, restored, note, nil
 }
 
 // Stop ends the agent on purpose. The exit is marked as intended before anything is

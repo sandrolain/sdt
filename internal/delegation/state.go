@@ -199,10 +199,11 @@ type PermissionBatchDecision struct {
 }
 
 type StateEvent struct {
-	ID      uint64    `json:"id"`
-	At      time.Time `json:"at"`
-	Type    string    `json:"type"`
-	Summary string    `json:"summary"`
+	ID      uint64     `json:"id"`
+	At      time.Time  `json:"at"`
+	Type    string     `json:"type"`
+	Summary string     `json:"summary"`
+	Status  TaskStatus `json:"status,omitempty"`
 }
 
 type PrincipalDecision struct {
@@ -628,7 +629,7 @@ func (s *Store) Update(id, eventType, summary string, mutate func(*Task) error) 
 		}
 		task.Revision++
 		task.UpdatedAt = time.Now().UTC()
-		task.Events = append(task.Events, StateEvent{ID: task.Revision, At: task.UpdatedAt, Type: eventType, Summary: summary})
+		task.Events = append(task.Events, StateEvent{ID: task.Revision, At: task.UpdatedAt, Type: eventType, Summary: summary, Status: task.Status})
 		return s.write(task)
 	})
 }

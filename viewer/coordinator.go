@@ -19,17 +19,18 @@ import (
 )
 
 const (
-	coordinatorStatePath    = "/api/coordinator/state"
-	coordinatorMessagePath  = "/api/coordinator/message"
-	coordinatorDecisionPath = "/api/coordinator/decision"
-	coordinatorID           = "projectbot"
-	coordinatorLease        = 3 * time.Minute
-	coordinatorApprove      = "approve"
-	coordinatorReject       = "reject"
-	coordinatorClarify      = "clarify"
-	coordinatorApprovalKind = "approval_required"
-	coordinatorTextField    = "text"
-	coordinatorNoScope      = "none"
+	coordinatorStatePath     = "/api/coordinator/state"
+	coordinatorMessagePath   = "/api/coordinator/message"
+	coordinatorDecisionPath  = "/api/coordinator/decision"
+	coordinatorID            = "projectbot"
+	coordinatorLease         = 3 * time.Minute
+	coordinatorApprove       = "approve"
+	coordinatorReject        = "reject"
+	coordinatorClarify       = "clarify"
+	coordinatorApprovalKind  = "approval_required"
+	coordinatorTextField     = "text"
+	coordinatorNoScope       = "none"
+	coordinatorAssistantRole = "assistant"
 )
 
 type coordinatorMessageRequest struct {
@@ -46,7 +47,8 @@ type coordinatorDecisionRequest struct {
 }
 
 type coordinatorConversationView struct {
-	Messages []coordinatorMessageView `json:"messages"`
+	Messages []coordinatorMessageView           `json:"messages"`
+	Broker   delegation.CoordinatorBrokerHealth `json:"broker"`
 }
 
 type coordinatorMessageView struct {
@@ -77,7 +79,7 @@ func (s *server) handleCoordinatorState(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, http.StatusInternalServerError, "the coordinator conversation could not be read")
 		return
 	}
-	writeJSON(w, http.StatusOK, coordinatorConversationForChat(state, s.coordinatorAgentChatID()))
+	writeJSON(w, http.StatusOK, coordinatorConversationForChat(state, s.coordinatorAgentChatID(), store.ReadCoordinatorBrokerHealth()))
 }
 
 func (s *server) handleCoordinatorMessage(w http.ResponseWriter, r *http.Request) {
@@ -117,7 +119,7 @@ func (s *server) handleCoordinatorMessage(w http.ResponseWriter, r *http.Request
 		writeErr(w, http.StatusInternalServerError, "the coordinator conversation could not be read")
 		return
 	}
-	writeJSON(w, http.StatusOK, coordinatorConversationForChat(state, chatID))
+	writeJSON(w, http.StatusOK, coordinatorConversationForChat(state, chatID, store.ReadCoordinatorBrokerHealth()))
 }
 
 func (s *server) handleCoordinatorDecision(w http.ResponseWriter, r *http.Request) {
@@ -167,7 +169,7 @@ func (s *server) handleCoordinatorDecision(w http.ResponseWriter, r *http.Reques
 		writeErr(w, http.StatusInternalServerError, "the coordinator conversation could not be read")
 		return
 	}
-	writeJSON(w, http.StatusOK, coordinatorConversationForChat(state, chatID))
+	writeJSON(w, http.StatusOK, coordinatorConversationForChat(state, chatID, store.ReadCoordinatorBrokerHealth()))
 }
 
 func readCoordinatorDecisionRequest(w http.ResponseWriter, r *http.Request) (coordinatorDecisionRequest, bool) {
@@ -500,11 +502,98 @@ func coordinatorChatMatches(destination, chatID string) bool {
 	return chatID != "" && destination == chatID
 }
 
-func coordinatorConversationForChat(state delegation.CoordinatorState, chatID string) coordinatorConversationView {
+func coordinatorConversationForChat(state delegation.CoordinatorState, chatID string, brokerHealth ...delegation.CoordinatorBrokerHealth) coordinatorConversationView {
+	view := coordinatorConversationView{Broker: coordinatorConversationBroker(brokerHealth)}
+	events := coordinatorEventsByID(state.Events)
+	messages := append(coordinatorHandoffMessages(state, events, chatID, view.Broker), coordinatorUserMessages(state, chatID)...)
+	messages = append(messages, coordinatorDeliveryMessages(state, events, chatID)...)
+	sort.Slice(messages, func(i, j int) bool {
+		if messages[i].CreatedAt.Equal(messages[j].CreatedAt) {
+			return messages[i].ID < messages[j].ID
+		}
+		return messages[i].CreatedAt.Before(messages[j].CreatedAt)
+	})
+	view.Messages = messages
+	return view
+}
+
+func coordinatorConversationBroker(brokerHealth []delegation.CoordinatorBrokerHealth) delegation.CoordinatorBrokerHealth {
+	if len(brokerHealth) > 0 {
+		return brokerHealth[0]
+	}
+	return delegation.CoordinatorBrokerHealth{Status: delegation.CoordinatorBrokerUnknown}
+}
+
+func coordinatorEventsByID(events []delegation.CoordinatorEvent) map[string]delegation.CoordinatorEvent {
+	byID := make(map[string]delegation.CoordinatorEvent, len(events))
+	for _, event := range events {
+		byID[event.ID] = event
+	}
+	return byID
+}
+
+func coordinatorHandoffMessages(state delegation.CoordinatorState, events map[string]delegation.CoordinatorEvent, chatID string, broker delegation.CoordinatorBrokerHealth) []coordinatorMessageView {
+	delivered := make(map[string]bool)
+	for _, delivery := range state.Deliveries {
+		if delivery.EventID != "" && coordinatorChatMatches(delivery.DestinationChatID, chatID) {
+			delivered[delivery.EventID] = true
+		}
+	}
+	actions := coordinatorHandoffActions(state, events, chatID)
 	var messages []coordinatorMessageView
-	events := make(map[string]delegation.CoordinatorEvent, len(state.Events))
 	for _, event := range state.Events {
-		events[event.ID] = event
+		if event.Origin != delegation.CoordinatorHandoffOrigin || !coordinatorChatMatches(event.DestinationChatID, chatID) || delivered[event.ID] {
+			continue
+		}
+		messages = append(messages, coordinatorHandoffMessage(event, actions[event.ID], broker))
+	}
+	return messages
+}
+
+func coordinatorHandoffActions(state delegation.CoordinatorState, events map[string]delegation.CoordinatorEvent, chatID string) map[string][]delegation.CoordinatorAction {
+	actions := make(map[string][]delegation.CoordinatorAction)
+	ids := make([]string, 0, len(state.Actions))
+	for id := range state.Actions {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		action := state.Actions[id]
+		source, ok := events[action.EventID]
+		if ok && coordinatorChatMatches(source.DestinationChatID, chatID) {
+			actions[action.EventID] = append(actions[action.EventID], action)
+		}
+	}
+	return actions
+}
+
+func coordinatorHandoffMessage(event delegation.CoordinatorEvent, actions []delegation.CoordinatorAction, broker delegation.CoordinatorBrokerHealth) coordinatorMessageView {
+	taskIDs := make([]string, 0, len(actions))
+	for _, action := range actions {
+		if action.TaskID != "" {
+			taskIDs = append(taskIDs, action.TaskID)
+		}
+	}
+	status := "queued"
+	var text string
+	if len(taskIDs) > 0 {
+		status, text = "dispatched", "The Coordinator recorded native task receipts: "+strings.Join(taskIDs, ", ")+"."
+	} else {
+		switch broker.Status {
+		case delegation.CoordinatorBrokerRunning:
+			text = "The handoff is queued; the Coordinator service is running."
+		case delegation.CoordinatorBrokerStopped:
+			text = "The handoff is queued; the Coordinator service is stopped. Start it with `sdt agent coordinator broker start`."
+		default:
+			text = "The handoff is queued; Coordinator service state is unknown."
+		}
+	}
+	return coordinatorMessageView{ID: "handoff-" + event.ID, Role: coordinatorAssistantRole, Kind: "coordinator_handoff", Status: status, Text: text, CreatedAt: event.CreatedAt}
+}
+
+func coordinatorUserMessages(state delegation.CoordinatorState, chatID string) []coordinatorMessageView {
+	var messages []coordinatorMessageView
+	for _, event := range state.Events {
 		if event.Kind != delegation.CoordinatorEventUserMessage || event.Origin == delegation.CoordinatorHandoffOrigin || !coordinatorChatMatches(event.DestinationChatID, chatID) {
 			continue
 		}
@@ -528,36 +617,36 @@ func coordinatorConversationForChat(state delegation.CoordinatorState, chatID st
 		}
 		messages = append(messages, coordinatorMessageView{ID: event.ID, Role: "user", Text: text, Kind: event.Kind, Status: status, Error: event.LastError, CreatedAt: event.CreatedAt, WorkID: event.WorkID, Revision: event.Revision})
 	}
+	return messages
+}
+
+func coordinatorDeliveryMessages(state delegation.CoordinatorState, events map[string]delegation.CoordinatorEvent, chatID string) []coordinatorMessageView {
+	var messages []coordinatorMessageView
 	for _, delivery := range state.Deliveries {
 		if !coordinatorChatMatches(delivery.DestinationChatID, chatID) {
 			continue
 		}
 		event := events[delivery.EventID]
-		kind := delivery.Kind
-		if event.Kind == delegation.CoordinatorEventTaskTransition && kind == "report" {
-			kind = "task_report"
-		}
-		messages = append(messages, coordinatorMessageView{
-			ID: delivery.ID, Role: "assistant", Text: delivery.Content, Kind: kind,
-			CreatedAt: delivery.CreatedAt, ReplyID: delivery.ID, WorkID: event.WorkID,
-			Revision: event.Revision, TargetWorkID: delivery.TargetWorkID, TargetRole: delivery.TargetRole,
-			TargetBrief:      delivery.TargetBrief,
-			RequiresDecision: delivery.Kind == coordinatorApprovalKind && delivery.ResolvedAt.IsZero() && event.WorkID != "" && event.Revision > 0 && delivery.TargetWorkID != "" && delivery.TargetRole != "",
-			SkippedCount:     event.SkippedCount,
-		})
+		messages = append(messages, coordinatorDeliveryMessage(delivery, event))
 		if notification, ok := state.Notifications[delivery.ID]; ok && notification.Status == delegation.CoordinatorWakeSent &&
 			notification.Report != "" && notification.DestinationChatID == delivery.DestinationChatID {
-			messages = append(messages, coordinatorMessageView{
-				ID: "notification-" + delivery.ID, Role: "assistant", Kind: "coordinator_notification",
-				Text: notification.Report, CreatedAt: notification.UpdatedAt, WorkID: event.WorkID,
-			})
+			messages = append(messages, coordinatorMessageView{ID: "notification-" + delivery.ID, Role: coordinatorAssistantRole, Kind: "coordinator_notification", Text: notification.Report, CreatedAt: notification.UpdatedAt, WorkID: event.WorkID})
 		}
 	}
-	sort.Slice(messages, func(i, j int) bool {
-		if messages[i].CreatedAt.Equal(messages[j].CreatedAt) {
-			return messages[i].ID < messages[j].ID
-		}
-		return messages[i].CreatedAt.Before(messages[j].CreatedAt)
-	})
-	return coordinatorConversationView{Messages: messages}
+	return messages
+}
+
+func coordinatorDeliveryMessage(delivery delegation.CoordinatorDelivery, event delegation.CoordinatorEvent) coordinatorMessageView {
+	kind := delivery.Kind
+	if event.Kind == delegation.CoordinatorEventTaskTransition && kind == "report" {
+		kind = "task_report"
+	}
+	return coordinatorMessageView{
+		ID: delivery.ID, Role: coordinatorAssistantRole, Text: delivery.Content, Kind: kind,
+		CreatedAt: delivery.CreatedAt, ReplyID: delivery.ID, WorkID: event.WorkID,
+		Revision: event.Revision, TargetWorkID: delivery.TargetWorkID, TargetRole: delivery.TargetRole,
+		TargetBrief:      delivery.TargetBrief,
+		RequiresDecision: delivery.Kind == coordinatorApprovalKind && delivery.ResolvedAt.IsZero() && event.WorkID != "" && event.Revision > 0 && delivery.TargetWorkID != "" && delivery.TargetRole != "",
+		SkippedCount:     event.SkippedCount,
+	}
 }

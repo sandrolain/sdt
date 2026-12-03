@@ -477,6 +477,45 @@ func ensureCoordinatorDeliveryNotification(state *CoordinatorState, delivery Coo
 	return nil
 }
 
+type CoordinatorOutcome string
+
+const (
+	CoordinatorOutcomeNone         CoordinatorOutcome = ""
+	CoordinatorOutcomeReady        CoordinatorOutcome = "result_ready"
+	CoordinatorOutcomeCompleted    CoordinatorOutcome = "completed"
+	CoordinatorOutcomeFailed       CoordinatorOutcome = "failed"
+	CoordinatorOutcomeIntervention CoordinatorOutcome = "intervention_required"
+	CoordinatorOutcomeCancelled    CoordinatorOutcome = "cancelled"
+)
+
+// ClassifyCoordinatorOutcome normalizes a host-authored task transition and its
+// captured status so enqueue and reporting use the same event contract.
+func ClassifyCoordinatorOutcome(event, status string) CoordinatorOutcome {
+	switch event {
+	case "result_ready":
+		return CoordinatorOutcomeReady
+	case "completed", "result_applied":
+		return CoordinatorOutcomeCompleted
+	case "failed", "principal_failed", "task_failed":
+		return CoordinatorOutcomeFailed
+	case "cancelled", "task_cancelled":
+		return CoordinatorOutcomeCancelled
+	case "intervention_required", "attempt_intervention", "permission_requested", "permission_pending":
+		return CoordinatorOutcomeIntervention
+	case "attempt_failed":
+		switch TaskStatus(status) {
+		case TaskInterventionRequired:
+			return CoordinatorOutcomeIntervention
+		case TaskFailed:
+			return CoordinatorOutcomeFailed
+		default:
+			return CoordinatorOutcomeNone
+		}
+	default:
+		return CoordinatorOutcomeNone
+	}
+}
+
 func coordinatorDeliveryWakeEligible(kind string, source CoordinatorEvent) bool {
 	if kind == coordinatorActionApprovalRequired {
 		return true
@@ -497,16 +536,7 @@ func coordinatorDeliveryWakeEligible(kind string, source CoordinatorEvent) bool 
 	if json.Unmarshal(source.Payload, &update) != nil {
 		return false
 	}
-	return coordinatorSignificantTransition(update.Event) || coordinatorSignificantTransition(update.Status)
-}
-
-func coordinatorSignificantTransition(value string) bool {
-	switch value {
-	case "result_ready", string(TaskInterventionRequired), "completed", "failed", CoordinatorEventCancelled, "permission_pending":
-		return true
-	default:
-		return false
-	}
+	return ClassifyCoordinatorOutcome(update.Event, update.Status) != CoordinatorOutcomeNone
 }
 
 func (s *Store) ClaimCoordinatorNotification(deliveryID, owner, sessionID string, now time.Time, lease time.Duration) (CoordinatorNotification, error) {

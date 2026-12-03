@@ -2,6 +2,7 @@ package acpfixture
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 )
 
@@ -50,6 +51,7 @@ type Response struct {
 type Scenario struct {
 	Script    Script
 	sessionID string
+	sessions  int
 }
 
 // NewScenario creates a deterministic peer script with one stable session.
@@ -60,14 +62,39 @@ func NewScenario(script Script) *Scenario { return &Scenario{Script: script} }
 func (s *Scenario) Handle(method string, params json.RawMessage) Response {
 	switch method {
 	case "initialize":
-		return Response{Result: map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]any{}, "authMethods": []any{}}}
+		capabilities := map[string]any{}
+		if s.Script == ScriptLoadable || s.Script == ScriptLoadRefuse {
+			capabilities["loadSession"] = true
+		}
+		return Response{Result: map[string]any{"protocolVersion": 1, "agentCapabilities": capabilities, "authMethods": []any{}}}
 	case "session/new":
-		s.sessionID = "fixture-session"
+		if s.Script == ScriptLoadable || s.Script == ScriptLoadRefuse {
+			s.sessions++
+			prefix := "fixture-session"
+			if s.Script == ScriptLoadRefuse {
+				prefix = "fixture-fresh"
+			}
+			s.sessionID = fmt.Sprintf("%s-%d", prefix, s.sessions)
+		} else {
+			s.sessionID = "fixture-session"
+		}
 		result := map[string]any{sessionIDField: s.sessionID}
 		if s.Script == ScriptModels || s.Script == ScriptRejectModel {
 			result["configOptions"] = []any{modelOption("fixture/default", "fixture/default", "fixture/alternate")}
 		}
 		return Response{Result: result}
+	case "session/load":
+		if s.Script == ScriptLoadRefuse {
+			return Response{Error: &RPCError{Code: -32602, Message: "fixture does not retain this session"}}
+		}
+		var request struct {
+			SessionID string `json:"sessionId"`
+		}
+		if err := json.Unmarshal(params, &request); err != nil || request.SessionID == "" {
+			return Response{Error: &RPCError{Code: -32602, Message: "invalid fixture session"}}
+		}
+		s.sessionID = request.SessionID
+		return Response{Result: map[string]any{}}
 	case "session/set_config_option":
 		if s.Script == ScriptRejectModel {
 			return Response{Error: &RPCError{Code: -32602, Message: "fixture model rejected"}}

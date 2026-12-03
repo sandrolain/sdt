@@ -22,6 +22,11 @@ export interface CoordinatorMessage {
 
 export interface CoordinatorConversation {
   messages: CoordinatorMessage[];
+  broker: {
+    status: "running" | "stopped" | "unknown";
+    mode?: "manual" | "supervised";
+    started_at?: string;
+  };
 }
 
 export async function fetchCoordinatorState(): Promise<CoordinatorConversation> {

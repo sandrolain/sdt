@@ -60,6 +60,66 @@ task build-viewer      # needs Bun; produces bin/sdtviewer
 bin/sdtviewer serve --open
 ```
 
+## Keep the project Coordinator running on macOS
+
+The Coordinator service consumes durable project events and due schedules even
+while `sdtviewer` is closed. Configure `agent.command` and at least one role under
+`delegation.agents` in the project's `.sdt.yaml`, then install a per-user
+LaunchAgent. The supervised command stays in the foreground; launchd restarts it
+after an unexpected exit, with a 30-second throttle.
+
+Create `~/Library/LaunchAgents/com.sdt.coordinator.project.plist`, replacing the
+example paths with absolute paths for the installed `sdt` binary and project:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.sdt.coordinator.project</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/absolute/path/to/sdt</string>
+    <string>agent</string><string>coordinator</string><string>broker</string><string>supervised</string>
+  </array>
+  <key>WorkingDirectory</key><string>/absolute/path/to/project</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>StandardOutPath</key><string>/absolute/path/to/project/.sdt/coordinator-launchd.log</string>
+  <key>StandardErrorPath</key><string>/absolute/path/to/project/.sdt/coordinator-launchd-error.log</string>
+</dict>
+</plist>
+```
+
+Load and inspect it for the current macOS user:
+
+```bash
+mkdir -p "$HOME/Library/LaunchAgents" /absolute/path/to/project/.sdt
+launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.sdt.coordinator.project.plist"
+launchctl print "gui/$(id -u)/com.sdt.coordinator.project"
+cd /absolute/path/to/project
+sdt agent coordinator broker status
+```
+
+The viewer reports broker health and whether each handoff is waiting or has a
+native task receipt. `sdt agent coordinator broker start` does not create a
+second consumer while the supervised service is live. Stop it by unloading the
+LaunchAgent; a manual `broker stop` is refused while launchd owns the service:
+
+```bash
+launchctl bootout "gui/$(id -u)/com.sdt.coordinator.project"
+cd /absolute/path/to/project
+sdt agent coordinator broker status
+```
+
+To remove the setup, unload it first and then remove the plist. These commands
+affect only this user's project service; they do not stop the interactive viewer.
+
 ## What sdt is not
 
 - **Not a hosted service** — everything runs locally from your repository; no account, no daemon, no cloud sync.

@@ -17,6 +17,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	gover "github.com/hashicorp/go-version"
 	"github.com/sandrolain/sdt/internal/acpbridge"
 	"github.com/sandrolain/sdt/internal/delegation"
 )
@@ -31,12 +32,13 @@ const (
 )
 
 var (
-	reportTaskID         = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,80}$`)
-	reportVersion        = regexp.MustCompile(`(?m)^GitHub Copilot CLI 1\.0\.118\.?[ \t]*\r?$`)
-	errReportTool        = errors.New("coordinator reporting does not allow tools")
-	errReportReply       = errors.New("restricted reporter did not return a bounded plain-text reply")
-	errReportPrompt      = errors.New("restricted ACP prompt failed")
-	errReportProcessExit = errors.New("restricted ACP process did not close cleanly")
+	reportTaskID             = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,80}$`)
+	reportVersionLine        = regexp.MustCompile(`(?m)^GitHub Copilot CLI ([0-9]+\.[0-9]+\.[0-9]+)\.?[ \t]*\r?$`)
+	reportVersionConstraints = gover.MustConstraints(gover.NewConstraint(">= 1.0.118, < 1.1.0"))
+	errReportTool            = errors.New("coordinator reporting does not allow tools")
+	errReportReply           = errors.New("restricted reporter did not return a bounded plain-text reply")
+	errReportPrompt          = errors.New("restricted ACP prompt failed")
+	errReportProcessExit     = errors.New("restricted ACP process did not close cleanly")
 )
 
 type coordinatorReporter func(context.Context, string) (answer string, submitted bool, err error)
@@ -78,7 +80,16 @@ func (s *server) qualifiedCoordinatorReporter(ctx context.Context) ([]string, bo
 	check := exec.CommandContext(checkCtx, command[0], "--version") //#nosec G204 -- command already resolved from the explicit, trusted Copilot argv.
 	check.WaitDelay = time.Second
 	output, err := check.Output()
-	return command, err == nil && reportVersion.Match(output)
+	return command, err == nil && coordinatorReporterVersionSupported(output)
+}
+
+func coordinatorReporterVersionSupported(output []byte) bool {
+	matches := reportVersionLine.FindSubmatch(output)
+	if len(matches) != 2 {
+		return false
+	}
+	version, err := gover.NewSemver(string(matches[1]))
+	return err == nil && reportVersionConstraints.Check(version)
 }
 
 func coordinatorReporterCommand(profile string, command []string, self string) ([]string, bool) {
@@ -224,28 +235,29 @@ func coordinatorReportFact(delivery delegation.CoordinatorDelivery, events []del
 			return "", false
 		}
 		var transition struct {
-			Event string `json:"event"`
+			Event  string `json:"event"`
+			Status string `json:"status"`
 		}
 		if json.Unmarshal(event.Payload, &transition) != nil {
 			return "", false
 		}
-		return coordinatorTaskReportFact(event.WorkID, transition.Event)
+		return coordinatorTaskReportFact(event.WorkID, delegation.ClassifyCoordinatorOutcome(transition.Event, transition.Status))
 	}
 	return "", false
 }
 
-func coordinatorTaskReportFact(taskID, transition string) (string, bool) {
+func coordinatorTaskReportFact(taskID string, outcome delegation.CoordinatorOutcome) (string, bool) {
 	var status string
-	switch transition {
-	case "result_ready":
+	switch outcome {
+	case delegation.CoordinatorOutcomeReady:
 		status = "has a result ready for review"
-	case "completed", "result_applied":
+	case delegation.CoordinatorOutcomeCompleted:
 		status = "has completed"
-	case "failed", "attempt_failed", "task_failed":
+	case delegation.CoordinatorOutcomeFailed:
 		status = "reported a failure"
-	case "intervention_required", "attempt_intervention", "permission_pending", "permission_requested":
+	case delegation.CoordinatorOutcomeIntervention:
 		status = "needs your attention"
-	case "cancelled":
+	case delegation.CoordinatorOutcomeCancelled:
 		status = "was cancelled"
 	default:
 		return "", false

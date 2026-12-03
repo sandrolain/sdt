@@ -13,6 +13,46 @@ import (
 type CoordinatorBrokerState struct {
 	Worker    *ProcessIdentity `json:"worker,omitempty"`
 	StartedAt time.Time        `json:"started_at,omitempty"`
+	Mode      string           `json:"mode,omitempty"`
+}
+
+const (
+	CoordinatorBrokerRunning    = "running"
+	CoordinatorBrokerStopped    = "stopped"
+	CoordinatorBrokerUnknown    = "unknown"
+	CoordinatorBrokerManual     = "manual"
+	CoordinatorBrokerSupervised = "supervised"
+)
+
+type CoordinatorBrokerHealth struct {
+	Status    string    `json:"status"`
+	Mode      string    `json:"mode,omitempty"`
+	StartedAt time.Time `json:"started_at,omitempty"`
+}
+
+// ReadCoordinatorBrokerHealth is a read-only tri-state view: an absent owner is
+// stopped, a verified process is running, and any inspection failure is unknown.
+func (s *Store) ReadCoordinatorBrokerHealth() CoordinatorBrokerHealth {
+	state, err := s.ReadCoordinatorBrokerState()
+	if err != nil {
+		return CoordinatorBrokerHealth{Status: CoordinatorBrokerUnknown}
+	}
+	health := CoordinatorBrokerHealth{Status: CoordinatorBrokerStopped, Mode: state.Mode, StartedAt: state.StartedAt}
+	if state.Worker == nil {
+		return health
+	}
+	if health.Mode == "" {
+		health.Mode = CoordinatorBrokerManual
+	}
+	running, err := InspectWorker(*state.Worker)
+	if err != nil {
+		health.Status = CoordinatorBrokerUnknown
+		return health
+	}
+	if running {
+		health.Status = CoordinatorBrokerRunning
+	}
+	return health
 }
 
 func (s *Store) ReadCoordinatorBrokerState() (CoordinatorBrokerState, error) {

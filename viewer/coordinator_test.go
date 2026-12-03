@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -34,6 +35,75 @@ func TestCoordinatorConversationFiltersCardsAndReportsByChat(t *testing.T) {
 	if len(other.Messages) != 2 || other.Messages[0].ID != "other" || other.Messages[1].ID != "notification-other" ||
 		other.Messages[1].Role != "assistant" || other.Messages[1].Text != "Private follow-up" {
 		t.Fatalf("other chat saw wrong cards or follow-up: %+v", other.Messages)
+	}
+}
+
+func TestCoordinatorStateExposesReadOnlyBrokerAndHandoffReceipt(t *testing.T) {
+	s := newCoordinatorViewerCore(t)
+	store := s.coordinatorStore
+	if err := store.SetCoordinatorConversation(delegation.CoordinatorConversation{ID: coordinatorID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.EnqueueCoordinatorEvent(delegation.CoordinatorEvent{
+		ID: "handoff-event", Kind: delegation.CoordinatorEventUserMessage, ConversationID: coordinatorID,
+		Origin: delegation.CoordinatorHandoffOrigin, SourceChatID: delegation.CoordinatorChatMain,
+		DestinationChatID: delegation.CoordinatorChatMain, Payload: json.RawMessage(`{"intent":"review"}`),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	read := func() coordinatorConversationView {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodGet, coordinatorStatePath, nil)
+		request.Host = "127.0.0.1:8080"
+		request.Header.Set("Origin", "http://127.0.0.1:8080")
+		response := httptest.NewRecorder()
+		s.handleCoordinatorState(response, request)
+		if response.Code != http.StatusOK {
+			t.Fatalf("state status = %d: %s", response.Code, response.Body.String())
+		}
+		var view coordinatorConversationView
+		if err := json.NewDecoder(response.Body).Decode(&view); err != nil {
+			t.Fatal(err)
+		}
+		return view
+	}
+	before, err := store.ReadCoordinatorState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	queued := read()
+	if queued.Broker.Status != delegation.CoordinatorBrokerStopped || len(queued.Messages) != 1 ||
+		queued.Messages[0].Kind != "coordinator_handoff" || queued.Messages[0].Status != "queued" || !strings.Contains(queued.Messages[0].Text, "service is stopped") {
+		t.Fatalf("stopped broker or queued handoff was not visible: %+v", queued)
+	}
+	after, err := store.ReadCoordinatorState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(before, after) {
+		t.Fatal("Coordinator status read mutated project state")
+	}
+
+	if _, err := store.RecordCoordinatorAction(delegation.CoordinatorAction{
+		ID: "action-1", EventID: "handoff-event", TaskID: "task-1", WorkID: "work-1", Role: "backend",
+		Brief: "Review the approved task", Plan: "context/plan/current.md", Phase: "c1",
+		DestinationChatID: delegation.CoordinatorChatMain,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	dispatched := read()
+	if len(dispatched.Messages) != 1 || dispatched.Messages[0].Status != "dispatched" || !strings.Contains(dispatched.Messages[0].Text, "task-1") {
+		t.Fatalf("native receipt was not shown as dispatched: %+v", dispatched.Messages)
+	}
+	if _, err := store.RecordCoordinatorDelivery(delegation.CoordinatorDelivery{
+		ID: "handoff-delivery", ConversationID: coordinatorID, EventID: "handoff-event",
+		DestinationChatID: delegation.CoordinatorChatMain, Kind: "coordinator_dispatched", Content: "Started task task-1.",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	delivered := read()
+	if len(delivered.Messages) != 1 || delivered.Messages[0].ID != "handoff-delivery" || delivered.Messages[0].Text != "Started task task-1." {
+		t.Fatalf("durable delivery was duplicated by the synthetic handoff message: %+v", delivered.Messages)
 	}
 }
 
@@ -290,5 +360,46 @@ func TestCoordinatorWorkerQueuesTaskTransitionsIdempotently(t *testing.T) {
 	view := coordinatorConversation(state)
 	if len(view.Messages) != 3 || view.Messages[0].Role != "assistant" || view.Messages[0].Kind != "task_report" {
 		t.Fatalf("task event stream leaked into the user transcript or lost its report label: %+v", view.Messages)
+	}
+}
+
+func TestCoordinatorWorkerUsesStatusCapturedForEachTransition(t *testing.T) {
+	s, _ := newCoordinatorViewer(t)
+	tasks := delegation.NewStore(s.root)
+	if err := tasks.Create(delegation.Task{ID: "transition-task", Status: delegation.TaskQueued, Deadline: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tasks.Update("transition-task", "attempt_failed", "worker attempt failed", func(task *delegation.Task) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.enqueueTaskTransitions(s.coordinatorStore); err != nil {
+		t.Fatal(err)
+	}
+	if err := tasks.Update("transition-task", "principal_failed", "task failed", func(task *delegation.Task) error {
+		task.Status = delegation.TaskFailed
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.enqueueTaskTransitions(s.coordinatorStore); err != nil {
+		t.Fatal(err)
+	}
+	state, err := s.coordinatorStore.ReadCoordinatorState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []map[string]string
+	for _, event := range state.Events {
+		if event.WorkID != "transition-task" {
+			continue
+		}
+		var payload map[string]string
+		if err := json.Unmarshal(event.Payload, &payload); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, payload)
+	}
+	if len(got) != 2 || got[0]["event"] != "attempt_failed" || got[0]["status"] != string(delegation.TaskQueued) || got[1]["status"] != string(delegation.TaskFailed) {
+		t.Fatalf("transition payloads = %#v", got)
 	}
 }

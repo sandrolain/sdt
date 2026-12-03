@@ -99,6 +99,7 @@ type server struct {
 	coordinatorRoles   []string
 	coordinatorStore   *delegation.Store
 	coordinatorHandoff *coordinatorHandoffHub
+	agentBinding       *agentBindingStore
 	coordinatorTurnMu  sync.Mutex
 	coordinatorTurn    delegation.CoordinatorTurn
 	// agentTrace is the viewer's wire-log sink, nil when the project declared no
@@ -116,6 +117,9 @@ type server struct {
 	agentMu      sync.Mutex
 	agentStreams map[*agentStream]struct{}
 	agentCurrent string
+	// agentHistoryNote reports whether the last activation restored the saved
+	// main transcript or had to continue on a fresh provider session.
+	agentHistoryNote string
 }
 
 // treeEntry is one corpus file in the /api/tree listing.

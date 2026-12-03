@@ -32,27 +32,30 @@ const (
 )
 
 var (
-	agentCoordinatorCmd             = &cobra.Command{Use: "coordinator", Short: "Manage the project background coordinator"}
-	agentCoordinatorBrokerCmd       = &cobra.Command{Use: "broker", Short: "Manage the project-local coordinator service"}
-	agentCoordinatorBrokerStartCmd  = &cobra.Command{Use: ctxBudgetGroupStart, Args: cobra.NoArgs, RunE: runAgentCoordinatorBrokerStart}
-	agentCoordinatorBrokerStopCmd   = &cobra.Command{Use: "stop", Args: cobra.NoArgs, RunE: runAgentCoordinatorBrokerStop}
-	agentCoordinatorBrokerStatusCmd = &cobra.Command{Use: "status", Args: cobra.NoArgs, RunE: runAgentCoordinatorBrokerStatus}
-	agentCoordinatorBrokerRunCmd    = &cobra.Command{Use: "run", Hidden: true, Args: cobra.ArbitraryArgs, RunE: runAgentCoordinatorBroker}
+	agentCoordinatorCmd                 = &cobra.Command{Use: "coordinator", Short: "Manage the project background coordinator"}
+	agentCoordinatorBrokerCmd           = &cobra.Command{Use: "broker", Short: "Manage the project-local coordinator service"}
+	agentCoordinatorBrokerStartCmd      = &cobra.Command{Use: ctxBudgetGroupStart, Args: cobra.NoArgs, RunE: runAgentCoordinatorBrokerStart}
+	agentCoordinatorBrokerStopCmd       = &cobra.Command{Use: "stop", Args: cobra.NoArgs, RunE: runAgentCoordinatorBrokerStop}
+	agentCoordinatorBrokerStatusCmd     = &cobra.Command{Use: "status", Args: cobra.NoArgs, RunE: runAgentCoordinatorBrokerStatus}
+	agentCoordinatorBrokerRunCmd        = &cobra.Command{Use: "run", Hidden: true, Args: cobra.ArbitraryArgs, RunE: runAgentCoordinatorBroker}
+	agentCoordinatorBrokerSupervisedCmd = &cobra.Command{Use: "supervised", Short: "Run the coordinator under an OS supervisor", Args: cobra.NoArgs, RunE: runAgentCoordinatorBrokerSupervised}
 )
 
 var coordinatorScheduleIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,80}$`)
 
 func init() {
 	agentCoordinatorBrokerRunCmd.Flags().String("project-root", "", "Project root")
-	agentCoordinatorBrokerCmd.AddCommand(agentCoordinatorBrokerStartCmd, agentCoordinatorBrokerStopCmd, agentCoordinatorBrokerStatusCmd, agentCoordinatorBrokerRunCmd)
+	agentCoordinatorBrokerCmd.AddCommand(agentCoordinatorBrokerStartCmd, agentCoordinatorBrokerStopCmd, agentCoordinatorBrokerStatusCmd, agentCoordinatorBrokerRunCmd, agentCoordinatorBrokerSupervisedCmd)
 	agentCoordinatorCmd.AddCommand(agentCoordinatorBrokerCmd)
 	agentCmd.AddCommand(agentCoordinatorCmd)
 }
 
 type coordinatorBrokerStatus struct {
+	Status    string                      `json:"status"`
 	Running   bool                        `json:"running"`
 	Worker    *delegation.ProcessIdentity `json:"worker,omitempty"`
 	StartedAt time.Time                   `json:"started_at,omitempty"`
+	Mode      string                      `json:"mode,omitempty"`
 }
 
 func coordinatorProject() (*ProjectConfig, string, *delegation.Store, error) {
@@ -87,10 +90,30 @@ func runAgentCoordinatorBrokerStart(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	return outputAction(cmd, fmt.Sprintf("Coordinator service running (pid %d)\n", state.Worker.PID), coordinatorBrokerStatus{Running: true, Worker: state.Worker, StartedAt: state.StartedAt})
+	mode := state.Mode
+	if mode == "" {
+		mode = delegation.CoordinatorBrokerManual
+	}
+	status := coordinatorBrokerStatus{Status: delegation.CoordinatorBrokerRunning, Running: true, Worker: state.Worker, StartedAt: state.StartedAt, Mode: mode}
+	if mode == delegation.CoordinatorBrokerSupervised {
+		return outputAction(cmd, "Coordinator service is running under its OS supervisor.\n", status)
+	}
+	return outputAction(cmd, fmt.Sprintf("Coordinator service running (pid %d)\n", state.Worker.PID), status)
 }
 
 func ensureCoordinatorBroker(root string, store *delegation.Store) (delegation.CoordinatorBrokerState, error) {
+	return ensureCoordinatorBrokerWithStart(root, store, delegation.CoordinatorBrokerManual, startCoordinatorBrokerWorker)
+}
+
+func startCoordinatorBrokerWorker(root, logPath string) (delegation.ProcessIdentity, error) {
+	executable, err := os.Executable()
+	if err != nil {
+		return delegation.ProcessIdentity{}, err
+	}
+	return delegation.StartWorker(executable, root, logPath, "agent", "coordinator", "broker", "run", "--project-root", root)
+}
+
+func ensureCoordinatorBrokerWithStart(root string, store *delegation.Store, mode string, start func(string, string) (delegation.ProcessIdentity, error)) (delegation.CoordinatorBrokerState, error) {
 	var state delegation.CoordinatorBrokerState
 	err := store.WithLock("coordinator-broker-start", func() error {
 		var err error
@@ -110,15 +133,11 @@ func ensureCoordinatorBroker(root string, store *delegation.Store) (delegation.C
 		if err := os.MkdirAll(store.Root(), 0o700); err != nil {
 			return err
 		}
-		executable, err := os.Executable()
-		if err != nil {
-			return err
-		}
-		identity, err := delegation.StartWorker(executable, root, filepath.Join(store.Root(), "coordinator-broker.log"), "agent", "coordinator", "broker", "run", "--project-root", root)
+		identity, err := start(root, filepath.Join(store.Root(), "coordinator-broker.log"))
 		if err != nil {
 			return fmt.Errorf("start coordinator service: %w", err)
 		}
-		state = delegation.CoordinatorBrokerState{Worker: &identity, StartedAt: time.Now().UTC()}
+		state = delegation.CoordinatorBrokerState{Worker: &identity, StartedAt: time.Now().UTC(), Mode: mode}
 		if err := store.WriteCoordinatorBrokerState(state); err != nil {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			_ = delegation.StopWorkerGroup(ctx, identity) //nolint:errcheck
@@ -144,6 +163,9 @@ func runAgentCoordinatorBrokerStop(cmd *cobra.Command, _ []string) error {
 		if state.Worker == nil {
 			return nil
 		}
+		if state.Mode == delegation.CoordinatorBrokerSupervised {
+			return fmt.Errorf("coordinator service is supervised; stop the project LaunchAgent to stop it")
+		}
 		alive, err := delegation.InspectWorker(*state.Worker)
 		if err != nil {
 			return fmt.Errorf("coordinator service state is uncertain: %w", err)
@@ -167,9 +189,9 @@ func runAgentCoordinatorBrokerStop(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	if !stopped {
-		return outputAction(cmd, "Coordinator service is not running.\n", coordinatorBrokerStatus{})
+		return outputAction(cmd, "Coordinator service is not running.\n", coordinatorBrokerStatus{Status: delegation.CoordinatorBrokerStopped})
 	}
-	return outputAction(cmd, "Coordinator service stopped.\n", coordinatorBrokerStatus{})
+	return outputAction(cmd, "Coordinator service stopped.\n", coordinatorBrokerStatus{Status: delegation.CoordinatorBrokerStopped})
 }
 
 func runAgentCoordinatorBrokerStatus(cmd *cobra.Command, _ []string) error {
@@ -181,20 +203,139 @@ func runAgentCoordinatorBrokerStatus(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	view := coordinatorBrokerStatus{Worker: state.Worker, StartedAt: state.StartedAt}
-	if state.Worker != nil {
-		view.Running, err = delegation.InspectWorker(*state.Worker)
-		if err != nil {
-			return fmt.Errorf("coordinator service state is uncertain: %w", err)
-		}
-	}
+	health := store.ReadCoordinatorBrokerHealth()
+	view := coordinatorBrokerStatus{Status: health.Status, Running: health.Status == delegation.CoordinatorBrokerRunning, Worker: state.Worker, StartedAt: state.StartedAt, Mode: health.Mode}
 	if getFormat(cmd) == formatText {
-		if view.Running {
-			return outputAction(cmd, fmt.Sprintf("Coordinator service running (pid %d)\n", state.Worker.PID), view)
+		switch view.Status {
+		case delegation.CoordinatorBrokerRunning:
+			if state.Worker == nil {
+				return outputAction(cmd, "Coordinator service is running.\n", view)
+			}
+			return outputAction(cmd, fmt.Sprintf("Coordinator service running (pid %d, %s)\n", state.Worker.PID, view.Mode), view)
+		case delegation.CoordinatorBrokerUnknown:
+			return outputAction(cmd, "Coordinator service state is unknown; no work was started.\n", view)
+		default:
+			return outputAction(cmd, "Coordinator service is stopped. Run `sdt agent coordinator broker start` to resume work.\n", view)
 		}
-		return outputAction(cmd, "Coordinator service is stopped. Run `sdt agent coordinator broker start` to resume work.\n", view)
 	}
 	return outputTask(cmd, view)
+}
+
+func runAgentCoordinatorBrokerSupervised(cmd *cobra.Command, _ []string) error {
+	cfg, root, store, err := coordinatorProject()
+	if err != nil {
+		return err
+	}
+	if err := validateCoordinatorBrokerConfig(cfg); err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return store.WithLock("coordinator-broker-supervisor", func() error {
+		return superviseCoordinatorBroker(ctx, root, store)
+	})
+}
+
+func validateCoordinatorBrokerConfig(cfg *ProjectConfig) error {
+	if len(cfg.Agent.Command) == 0 || strings.TrimSpace(cfg.Agent.Command[0]) == "" {
+		return fmt.Errorf("coordinator service requires agent.command in .sdt.yaml")
+	}
+	if err := validateDelegationConfig(cfg.Delegation); err != nil {
+		return err
+	}
+	if len(coordinatorConfiguredRoles(cfg.Delegation)) == 0 {
+		return fmt.Errorf("coordinator service requires delegation.agents roles")
+	}
+	if _, err := exec.LookPath(cfg.Agent.Command[0]); err != nil {
+		return fmt.Errorf("configured agent executable is unavailable: %w", err)
+	}
+	return nil
+}
+
+func superviseCoordinatorBroker(ctx context.Context, root string, store *delegation.Store) error {
+	return superviseCoordinatorBrokerWithStart(ctx, root, store, startCoordinatorBrokerWorker)
+}
+
+func superviseCoordinatorBrokerWithStart(ctx context.Context, root string, store *delegation.Store, start func(string, string) (delegation.ProcessIdentity, error)) error {
+	for {
+		keepRunning, err := coordinatorSupervisorStep(ctx, root, store, start)
+		if err != nil {
+			return err
+		}
+		if !keepRunning {
+			return nil
+		}
+	}
+}
+
+func coordinatorSupervisorStep(ctx context.Context, root string, store *delegation.Store, start func(string, string) (delegation.ProcessIdentity, error)) (bool, error) {
+	state, err := ensureCoordinatorBrokerWithStart(root, store, delegation.CoordinatorBrokerSupervised, start)
+	if err != nil {
+		return false, err
+	}
+	if state.Worker == nil {
+		return false, fmt.Errorf("supervised coordinator did not record a worker")
+	}
+	if state.Mode == "" {
+		state.Mode = delegation.CoordinatorBrokerManual
+	}
+	if state.Mode == delegation.CoordinatorBrokerManual {
+		// An existing manually started service remains the only consumer. The
+		// supervisor waits and adopts the project when that owner stops.
+		return waitCoordinatorSupervisor(ctx, time.Second) == nil, nil
+	}
+	if state.Mode != delegation.CoordinatorBrokerSupervised {
+		return false, fmt.Errorf("coordinator service ownership mode is unknown")
+	}
+	alive, err := delegation.InspectWorker(*state.Worker)
+	if err != nil {
+		return false, fmt.Errorf("supervised coordinator state is unknown: %w", err)
+	}
+	if !alive {
+		return false, fmt.Errorf("supervised coordinator exited; the OS supervisor should restart it")
+	}
+	if err := waitCoordinatorSupervisor(ctx, time.Second); err == nil {
+		return true, nil
+	} else if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+		return false, err
+	}
+	return false, stopSupervisedCoordinator(store, *state.Worker)
+}
+
+func stopSupervisedCoordinator(store *delegation.Store, worker delegation.ProcessIdentity) error {
+	stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	stopErr := delegation.StopWorkerGroup(stopCtx, worker)
+	cancel()
+	if stopErr != nil {
+		return stopErr
+	}
+	return clearCoordinatorBrokerOwner(store, worker.StartToken)
+}
+
+func waitCoordinatorSupervisor(ctx context.Context, interval time.Duration) error {
+	timer := time.NewTimer(interval)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+func clearCoordinatorBrokerOwner(store *delegation.Store, token string) error {
+	return store.WithLock("coordinator-broker-start", func() error {
+		state, err := store.ReadCoordinatorBrokerState()
+		if err != nil {
+			return err
+		}
+		if state.Worker == nil || state.Worker.StartToken != token {
+			return nil
+		}
+		state.Worker = nil
+		state.Mode = ""
+		return store.WriteCoordinatorBrokerState(state)
+	})
 }
 
 func runAgentCoordinatorBroker(cmd *cobra.Command, args []string) error {
