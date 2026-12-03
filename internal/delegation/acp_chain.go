@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/sandrolain/sdt/internal/acpbridge"
+	"github.com/sandrolain/sdt/internal/agentcontract"
 )
 
 var ErrWaitingAvailability = errors.New("delegation task is queued until an eligible agent is available")
@@ -69,14 +70,23 @@ func RunACPTask(ctx context.Context, opts ACPTaskOptions) error { //nolint:gocyc
 	if _, err := opts.Store.ReconcileCapacity(time.Now()); err != nil {
 		return err
 	}
+	if task.Review != nil && (strings.TrimSpace(task.Review.Target) == "" || strings.TrimSpace(task.Review.WorkspacePath) == "" || strings.TrimSpace(task.Review.Revision) == "" || strings.TrimSpace(task.Review.AuthorModel) == "" || task.Review.AuthorModelSource != "caller-declared") {
+		return opts.intervene("Independent review evidence is incomplete or has unknown provenance")
+	}
 	eligible := make([]ACPAgentCandidate, 0, len(opts.Candidates))
 	for _, candidate := range opts.Candidates {
 		if !containsString(candidate.Roles, task.Role) || !containsAll(candidate.Capabilities, task.RequiredCapabilities) {
 			continue
 		}
+		if task.Review != nil && !eligibleReviewCandidate(candidate, task.Review.AuthorModel) {
+			continue
+		}
 		eligible = append(eligible, candidate)
 	}
 	if len(eligible) == 0 {
+		if task.Review != nil {
+			return opts.intervene("No configured project-reviewer has a known model distinct from the caller-declared author model")
+		}
 		return opts.intervene("No configured agent matches the task role and required capabilities")
 	}
 	brief := opts.Brief
@@ -156,14 +166,35 @@ func RunACPTask(ctx context.Context, opts ACPTaskOptions) error { //nolint:gocyc
 				ownedNotifier, opts.Notifier = notifier, notifier
 			}
 			attemptedAny = true
+			var reviewTarget string
+			var reviewIdentity *agentcontract.ReviewIdentity
+			var onModelAccepted func(string) error
+			if task.Review != nil {
+				reviewTarget = task.Review.WorkspacePath
+				reviewIdentity = &agentcontract.ReviewIdentity{AuthorModel: task.Review.AuthorModel, Revision: task.Review.Revision}
+				onModelAccepted = func(model string) error {
+					if strings.TrimSpace(model) == "" || model != candidate.Model || strings.EqualFold(model, task.Review.AuthorModel) {
+						return fmt.Errorf("accepted reviewer model %q does not match the known distinct configured model", model)
+					}
+					reviewIdentity.ReviewerModel = model
+					return opts.Store.Update(opts.TaskID, "reviewer_model_confirmed", "ACP confirmed a reviewer model distinct from the caller-declared author model", func(task *Task) error {
+						if task.Review == nil || task.Review.Revision != reviewIdentity.Revision || task.Review.AuthorModel != reviewIdentity.AuthorModel {
+							return fmt.Errorf("independent review evidence changed before model confirmation")
+						}
+						task.Review.ReviewerModel = model
+						return nil
+					})
+				}
+			}
 			invocation := TaskInvocation{
 				Store: opts.Store, Notifier: opts.Notifier, TaskID: opts.TaskID, AttemptID: attemptID,
 				ContractID: candidate.ContractID, MutationScope: append([]string(nil), candidate.MutationScope...), ProbeRoot: candidate.ProbeRoot,
 				Role: task.Role, Agent: candidate.Name, Model: candidate.Model,
 				RequiredCapabilities: append([]string(nil), task.RequiredCapabilities...),
 				ToolPermissions:      append([]string(nil), task.RequiredCapabilities...),
-				AvailabilityGroup:    candidate.AvailabilityGroup,
-				Cooldown:             candidate.Cooldown, Command: candidate.Command, Workspace: opts.Workspace,
+				ReviewTarget:         reviewTarget, ReviewIdentity: reviewIdentity, OnModelAccepted: onModelAccepted,
+				AvailabilityGroup: candidate.AvailabilityGroup,
+				Cooldown:          candidate.Cooldown, Command: candidate.Command, Workspace: opts.Workspace,
 				Brief: brief, Policy: opts.Policy, Trace: opts.Trace,
 			}
 			adapter, err := resolveTaskAdapter(candidate.Adapter, opts.Adapters, opts.bridgeStart)
@@ -291,6 +322,11 @@ func currentAttemptFor(task Task, agent string) bool {
 	}
 	last := task.Attempts[len(task.Attempts)-1]
 	return last.Status == string(TaskRunning) && (last.Agent == "" || last.Agent == agent)
+}
+
+func eligibleReviewCandidate(candidate ACPAgentCandidate, authorModel string) bool {
+	model := strings.TrimSpace(candidate.Model)
+	return candidate.ContractID == projectReviewerContractID && model != "" && model == candidate.Model && !strings.EqualFold(model, strings.TrimSpace(authorModel))
 }
 
 func nextAttemptID(task Task, current bool) string {

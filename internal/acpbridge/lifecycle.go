@@ -145,6 +145,14 @@ func (b *Bridge) Status() (Status, string) {
 	return b.status, b.statusErr
 }
 
+// AcceptedModel reports the model the current session accepted. It is empty
+// until the agent accepts a declared model; it never falls back to a request.
+func (b *Bridge) AcceptedModel() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.modelInUse
+}
+
 // watch observes the one thing that can end a working agent and decides what it
 // means: a stop somebody asked for ends here, and anything else is a death worth
 // another attempt — within the bound, and never at the cost of starting a second

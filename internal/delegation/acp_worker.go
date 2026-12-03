@@ -44,6 +44,7 @@ type ACPWorkerOptions struct {
 	Brief             string
 	Policy            PermissionPolicy
 	FileAuthorizer    func(context.Context, string, string, string) error
+	OnModelAccepted   func(string) error
 	Trace             bool
 	bridgeStart       func(context.Context, *acpbridge.Bridge, []string, string) (string, error)
 }
@@ -92,6 +93,15 @@ func RunACPAttempt(ctx context.Context, opts ACPWorkerOptions) error { //nolint:
 	}
 	if _, note := bridge.Status(); note != "" {
 		return opts.failAttempt("ACP model or session configuration was rejected", errors.New(note))
+	}
+	if opts.OnModelAccepted != nil {
+		acceptedModel := bridge.AcceptedModel()
+		if acceptedModel == "" {
+			return opts.failAttempt("ACP did not confirm a model for independent review", errors.New("accepted model identity is unavailable"))
+		}
+		if err := opts.OnModelAccepted(acceptedModel); err != nil {
+			return opts.failAttempt("ACP accepted model did not match independent review evidence", err)
+		}
 	}
 	session, err := bridge.CurrentSession(ctx)
 	if err != nil {

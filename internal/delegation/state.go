@@ -83,6 +83,19 @@ type Task struct {
 	VerificationConfig       []VerificationCheckConfig `json:"verification_config,omitempty"`
 	Worker                   *ProcessIdentity          `json:"worker,omitempty"`
 	Correction               string                    `json:"correction,omitempty"`
+	Review                   *ReviewEvidence           `json:"review,omitempty"`
+}
+
+// ReviewEvidence is the caller-declared author identity and immutable review
+// target snapshot for an opt-in delegated review. ReviewerModel is recorded
+// only after the protocol adapter confirms the selected model.
+type ReviewEvidence struct {
+	Target            string `json:"target"`
+	WorkspacePath     string `json:"workspace_path"`
+	Revision          string `json:"revision"`
+	AuthorModel       string `json:"author_model"`
+	AuthorModelSource string `json:"author_model_source"`
+	ReviewerModel     string `json:"reviewer_model,omitempty"`
 }
 
 // VerificationRun records the one broker-owned check run for a result digest.

@@ -3,6 +3,8 @@
 package cmd
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +15,11 @@ import (
 )
 
 func TestAgentTaskCommandContractAndBoundedStatus(t *testing.T) {
+	for _, name := range []string{"review-target", "author-model"} {
+		if agentTaskStartCmd.Flags().Lookup(name) == nil {
+			t.Errorf("task start is missing --%s", name)
+		}
+	}
 	for _, path := range [][]string{
 		{"agent", "task", "start"}, {"agent", "task", "status"}, {"agent", "task", "result"}, {"agent", "task", "wait"},
 		{"agent", "task", "cancel"}, {"agent", "task", "resume"},
@@ -102,6 +109,91 @@ func TestMaterializeDelegationReferencesCopiesStableContentAndRejectsEscape(t *t
 	}
 	if _, err := materializeDelegationReferences(root, workspace, []string{"escape.md"}); err == nil {
 		t.Fatal("symlink reference escaping the project was accepted")
+	}
+}
+
+func TestPrepareTaskReviewInputsRequiresPairAndSafeProjectFile(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "docs"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "docs", "review.md"), []byte("review target"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "outside.md")
+	if err := os.WriteFile(outside, []byte("outside"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "escape.md")); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name, target, model, wantErr string
+	}{
+		{name: "target without author", target: "docs/review.md", wantErr: "must be supplied together"},
+		{name: "author without target", model: "vendor/model-a", wantErr: "must be supplied together"},
+		{name: "absolute target", target: filepath.Join(root, "docs", "review.md"), model: "vendor/model-a", wantErr: "project-relative"},
+		{name: "traversal", target: "../outside.md", model: "vendor/model-a", wantErr: "stay inside"},
+		{name: "missing target", target: "missing.md", model: "vendor/model-a", wantErr: "not a readable project file"},
+		{name: "symlink escape", target: "escape.md", model: "vendor/model-a", wantErr: "not a readable project file"},
+		{name: "model line break", target: "docs/review.md", model: "vendor/model-a\nother", wantErr: "single non-empty"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, _, _, err := prepareTaskReviewInputs(root, nil, test.target, test.model)
+			if err == nil || !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("prepareTaskReviewInputs() error = %v, want containing %q", err, test.wantErr)
+			}
+		})
+	}
+	target, author, references, err := prepareTaskReviewInputs(root, []string{"docs/./review.md"}, "docs/review.md", " vendor/model-a ")
+	if err != nil || target != "docs/review.md" || author != "vendor/model-a" || len(references) != 1 || references[0] != "docs/./review.md" {
+		t.Fatalf("normalized review inputs = %q, %q, %v, %v", target, author, references, err)
+	}
+	target, author, references, err = prepareTaskReviewInputs(root, nil, "docs/review.md", "vendor/model-a")
+	if err != nil || target != "docs/review.md" || author != "vendor/model-a" || len(references) != 1 || references[0] != target {
+		t.Fatalf("review target was not included as a stable reference: %q, %q, %v, %v", target, author, references, err)
+	}
+}
+
+func TestPersistTaskReviewEvidenceBindsCallerDeclarationToSnapshot(t *testing.T) {
+	root, workspace := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "docs"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	content := []byte("immutable review target")
+	if err := os.WriteFile(filepath.Join(root, "docs", "review.md"), content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store := delegation.NewStore(root)
+	if err := store.Create(delegation.Task{ID: "review-evidence", Role: "reviewer"}); err != nil {
+		t.Fatal(err)
+	}
+	evidence, err := prepareTaskReviewEvidence(store, "review-evidence", root, workspace, []string{"docs/review.md"}, "docs/review.md", "vendor/model-author")
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256(content)
+	wantRevision := "sha256:" + hex.EncodeToString(digest[:])
+	if evidence.Target != "docs/review.md" || evidence.WorkspacePath != "context/delegation-references/docs/review.md" || evidence.Revision != wantRevision || evidence.AuthorModel != "vendor/model-author" || evidence.AuthorModelSource != "caller-declared" {
+		t.Fatalf("review evidence is not bound to the copied target: %+v", evidence)
+	}
+	stored, err := store.Read("review-evidence")
+	if err != nil || stored.Review == nil || stored.Review.Revision != wantRevision || stored.Review.AuthorModelSource != "caller-declared" {
+		t.Fatalf("durable review evidence = %+v, %v", stored.Review, err)
+	}
+}
+
+func TestTaskStartBriefScopeLabelsDeclaredAuthorAndKeepsLegacyScope(t *testing.T) {
+	legacyScope, legacyAcceptance := taskStartBriefScope("reviewer", []string{"file-read"}, nil)
+	if legacyScope != "Role: reviewer\nRequired capabilities: file-read" || len(legacyAcceptance) != 1 {
+		t.Fatalf("legacy task brief changed without review metadata: %q, %v", legacyScope, legacyAcceptance)
+	}
+	scope, acceptance := taskStartBriefScope("reviewer", []string{"file-read"}, &delegation.ReviewEvidence{
+		WorkspacePath: "context/delegation-references/docs/review.md", Revision: "sha256:digest", AuthorModel: "vendor/model-author",
+	})
+	if !strings.Contains(scope, "Author model (caller-declared): vendor/model-author") || !strings.Contains(scope, "sha256:digest") || len(acceptance) != 3 {
+		t.Fatalf("review brief omitted declared provenance or exact target revision: %q, %v", scope, acceptance)
 	}
 }
 

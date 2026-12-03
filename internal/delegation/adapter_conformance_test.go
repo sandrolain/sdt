@@ -24,7 +24,7 @@ func TestTaskInvocationConformancePolicyAllowsAndRefusesActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	digest := sha256.Sum256([]byte("reviewed input"))
-	revision := hex.EncodeToString(digest[:])
+	revision := "sha256:" + hex.EncodeToString(digest[:])
 	t.Run("review identity and revision", func(t *testing.T) {
 		request := TaskInvocation{
 			ContractID: "project-reviewer", Workspace: workspace, ReviewTarget: "review/input.md",

@@ -57,7 +57,7 @@ func TestACPCapabilityReportDoesNotOverclaimEnforcement(t *testing.T) {
 			t.Errorf("invalid capability report entry: %v", err)
 		}
 	}
-	for _, id := range []string{"resolved-model-identity", "nested-agent-control"} {
+	for _, id := range []string{"nested-agent-control"} {
 		found := false
 		for _, item := range got {
 			if item.Capability == id && item.Status == CapabilityUnverified {
@@ -68,7 +68,7 @@ func TestACPCapabilityReportDoesNotOverclaimEnforcement(t *testing.T) {
 			t.Errorf("%s must remain unverified", id)
 		}
 	}
-	for _, id := range []string{"read-only-enforcement", "path-scoped-enforcement", "tester-probe-isolation", "review-revision-binding"} {
+	for _, id := range []string{"read-only-enforcement", "path-scoped-enforcement", "tester-probe-isolation", "resolved-model-identity", "review-revision-binding"} {
 		found := false
 		for _, item := range got {
 			if item.Capability == id && item.Status == CapabilityPartial && item.Evidence != "" {

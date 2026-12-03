@@ -113,8 +113,8 @@ func ACPBaseline() []CapabilityEvidence {
 		{Adapter: adapterACP, Capability: "read-only-enforcement", Status: CapabilityPartial, Evidence: "When a caller supplies a contract, the adapter refuses reviewer writes to the reviewed target through ACP file callbacks; tools launched by the agent are outside this callback."},
 		{Adapter: adapterACP, Capability: "path-scoped-enforcement", Status: CapabilityPartial, Evidence: "Configured mutation scopes are checked against resolved ACP file-callback paths; tools launched by the agent are not OS-sandboxed by this boundary."},
 		{Adapter: adapterACP, Capability: "tester-probe-isolation", Status: CapabilityPartial, Evidence: "A configured tester contract restricts ACP file writes to its probe root; tools launched by the agent are not confined to that root."},
-		{Adapter: adapterACP, Capability: "resolved-model-identity", Status: CapabilityUnverified},
-		{Adapter: adapterACP, Capability: "review-revision-binding", Status: CapabilityPartial, Evidence: "ACP file reads hash the full current content and compare the review target with the caller-supplied revision; the CLI task-start flow does not resolve author and reviewer identities."},
+		{Adapter: adapterACP, Capability: "resolved-model-identity", Status: CapabilityPartial, Evidence: "For opt-in delegated review, ACP confirms the configured reviewer model before prompting and the task records that accepted model; the author model remains caller-declared and is not externally authenticated."},
+		{Adapter: adapterACP, Capability: "review-revision-binding", Status: CapabilityPartial, Evidence: "Task start snapshots a project-relative target and computes its SHA-256; ACP file reads hash the current full content and compare it with that exact revision. Reviewer writes to the target remain refused, and report writes stay inside the configured mutation scope."},
 		{Adapter: adapterACP, Capability: "nested-agent-control", Status: CapabilityUnverified},
 	}
 }

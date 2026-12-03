@@ -42,6 +42,13 @@ func TestRunACPAttemptUsesSharedStdioScenarios(t *testing.T) {
 				Command:   []string{os.Args[0], "-test.run=^TestDelegationACPFixtureProcessHelper$"},
 				Workspace: workspace, Brief: "Review this",
 			}
+			acceptedModel := ""
+			if script != acpfixture.ScriptPermission {
+				options.OnModelAccepted = func(model string) error {
+					acceptedModel = model
+					return nil
+				}
+			}
 			if script == acpfixture.ScriptPermission {
 				options.Model = ""
 				options.Policy = func(_ context.Context, capability, operation, scope string) (PermissionRule, error) {
@@ -60,6 +67,9 @@ func TestRunACPAttemptUsesSharedStdioScenarios(t *testing.T) {
 				if len(task.Artifacts) != 1 {
 					t.Fatalf("artifacts = %+v, want a result", task.Artifacts)
 				}
+				if script == acpfixture.ScriptModels && acceptedModel != "fixture/alternate" {
+					t.Fatalf("accepted model callback = %q, want the ACP-confirmed model", acceptedModel)
+				}
 				if script == acpfixture.ScriptPermission && (len(task.Permissions) != 1 || task.Permissions[0].Disposition != "resolved" || task.Permissions[0].OptionID != "allow_once") {
 					t.Fatalf("permission fixture did not resolve its offered allow choice: %+v", task.Permissions)
 				}
@@ -67,6 +77,9 @@ func TestRunACPAttemptUsesSharedStdioScenarios(t *testing.T) {
 			}
 			if err == nil || task.Status != TaskFailed {
 				t.Fatalf("rejected model attempt status=%s error=%v", task.Status, err)
+			}
+			if acceptedModel != "" {
+				t.Fatalf("refused ACP model was reported as accepted: %q", acceptedModel)
 			}
 		})
 	}

@@ -100,6 +100,8 @@ func init() {
 	agentTaskStartCmd.Flags().String("commit", "HEAD", "Identified source commit")
 	agentTaskStartCmd.Flags().StringSlice("include", nil, "Explicit project-relative dirty file to include (repeatable)")
 	agentTaskStartCmd.Flags().StringSlice("reference", nil, "Project-relative reference file to copy into the stable task workspace (repeatable)")
+	agentTaskStartCmd.Flags().String("review-target", "", "Project-relative file to review against a stable content revision")
+	agentTaskStartCmd.Flags().String("author-model", "", "Caller-declared model identity that authored the review target")
 	agentTaskStartCmd.Flags().String("id", "", "Task id (generated when omitted)")
 	agentTaskStartCmd.Flags().String("plan", "", "Project-relative plan reference to link")
 	agentTaskStartCmd.Flags().String("phase", "", "Plan phase or checklist id; omit to link the entire plan")
@@ -141,6 +143,11 @@ func runAgentTaskStart(cmd *cobra.Command, _ []string) (runErr error) {
 		return err
 	}
 	references, err := cmd.Flags().GetStringSlice("reference")
+	if err != nil {
+		return err
+	}
+	reviewTarget, authorModel, references, err := prepareTaskReviewInputs(root, references,
+		getStringFlag(cmd, "review-target", false), getStringFlag(cmd, "author-model", false))
 	if err != nil {
 		return err
 	}
@@ -188,12 +195,17 @@ func runAgentTaskStart(cmd *cobra.Command, _ []string) (runErr error) {
 	if err := store.SetVerificationConfig(taskID, verificationChecks); err != nil {
 		return err
 	}
+	reviewEvidence, err := prepareTaskReviewEvidence(store, taskID, root, workspace.Path, references, reviewTarget, authorModel)
+	if err != nil {
+		return err
+	}
 	briefPath := filepath.Join(store.Root(), "tasks", taskID, "artifacts", "brief.md")
+	scope, acceptance := taskStartBriefScope(role, capabilities, reviewEvidence)
 	stableBrief := renderDelegationBrief(delegationBrief{
-		Goal: brief, Scope: "Role: " + role + "\nRequired capabilities: " + strings.Join(capabilities, ", "),
+		Goal: brief, Scope: scope,
 		References:  append([]string{"Task " + taskID, "Source commit " + workspace.Commit, "Workspace " + workspace.Path}, delegationReferenceLabels(references)...),
 		Constraints: []string{"Work only in the retained task worktree.", "Do not claim checks that were not run."},
-		Acceptance:  []string{"Report findings, changes, evidence, blockers, remaining work, and next action for principal review."},
+		Acceptance:  acceptance,
 		Role:        role, RoleProfile: filepath.ToSlash(filepath.Join("context", "roles", role+".md")),
 	})
 	if err := os.WriteFile(briefPath, []byte(stableBrief), 0o600); err != nil {
@@ -208,9 +220,6 @@ func runAgentTaskStart(cmd *cobra.Command, _ []string) (runErr error) {
 	if err := materializeDelegationRole(root, workspace.Path, role); err != nil {
 		return err
 	}
-	if err := recordTaskReferences(store, taskID, root, workspace.Path, references); err != nil {
-		return err
-	}
 	identity, err := launchTaskWorker(store, root, taskID, workspace.Path, candidates[0].Name)
 	if err != nil {
 		return err
@@ -218,6 +227,98 @@ func runAgentTaskStart(cmd *cobra.Command, _ []string) (runErr error) {
 	launched = true
 	outputTaskStart(cmd, taskStartResult{ID: taskID, Status: delegation.TaskQueued, Role: role, Deadline: task.Deadline, Workspace: workspace.Path, Plan: planReference, Phase: planPhase, Worker: identity})
 	return nil
+}
+
+func prepareTaskReviewInputs(root string, references []string, target, authorModel string) (string, string, []string, error) {
+	target, authorModel = strings.TrimSpace(target), strings.TrimSpace(authorModel)
+	if (target == "") != (authorModel == "") {
+		return "", "", nil, fmt.Errorf("--review-target and --author-model must be supplied together")
+	}
+	if target == "" {
+		return "", "", references, nil
+	}
+	if filepath.IsAbs(target) || strings.ContainsAny(target, "\r\n\x00") {
+		return "", "", nil, fmt.Errorf("--review-target must be a project-relative file path")
+	}
+	clean := filepath.Clean(target)
+	if clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+		return "", "", nil, fmt.Errorf("--review-target must stay inside the project")
+	}
+	if strings.ContainsAny(authorModel, "\r\n\x00") {
+		return "", "", nil, fmt.Errorf("--author-model must be a single non-empty model identifier")
+	}
+	target = filepath.ToSlash(clean)
+	projectRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", "", nil, fmt.Errorf("resolve project root: %w", err)
+	}
+	resolvedTarget, err := filepath.EvalSymlinks(filepath.Join(projectRoot, filepath.FromSlash(target)))
+	if err != nil || !withinRoot(projectRoot, resolvedTarget) {
+		return "", "", nil, fmt.Errorf("review target %q is not a readable project file", target)
+	}
+	info, err := os.Stat(resolvedTarget)
+	if err != nil || !info.Mode().IsRegular() {
+		return "", "", nil, fmt.Errorf("review target %q is not a readable regular file", target)
+	}
+	if _, err := os.ReadFile(resolvedTarget); err != nil {
+		return "", "", nil, fmt.Errorf("review target %q is not readable: %w", target, err)
+	}
+	for _, reference := range references {
+		if filepath.ToSlash(filepath.Clean(reference)) == target {
+			return target, authorModel, references, nil
+		}
+	}
+	return target, authorModel, append(references, target), nil
+}
+
+func persistTaskReviewEvidence(store *delegation.Store, taskID, target, authorModel string) (*delegation.ReviewEvidence, error) {
+	task, err := store.Read(taskID)
+	if err != nil {
+		return nil, err
+	}
+	for _, reference := range task.Source.References {
+		if reference.Source != target {
+			continue
+		}
+		evidence := delegation.ReviewEvidence{
+			Target: target, WorkspacePath: reference.WorkspacePath,
+			Revision:    "sha256:" + reference.SHA256,
+			AuthorModel: authorModel, AuthorModelSource: "caller-declared",
+		}
+		if err := store.Update(taskID, "review_evidence_saved", "Caller-declared author identity and stable review target revision recorded", func(task *delegation.Task) error {
+			task.Review = &evidence
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+		return &evidence, nil
+	}
+	return nil, fmt.Errorf("review target %q was not present in the stable reference snapshots", target)
+}
+
+func prepareTaskReviewEvidence(store *delegation.Store, taskID, root, workspace string, references []string, target, authorModel string) (*delegation.ReviewEvidence, error) {
+	if err := recordTaskReferences(store, taskID, root, workspace, references); err != nil {
+		return nil, err
+	}
+	if target == "" {
+		return nil, nil
+	}
+	return persistTaskReviewEvidence(store, taskID, target, authorModel)
+}
+
+func taskStartBriefScope(role string, capabilities []string, review *delegation.ReviewEvidence) (string, []string) {
+	scope := "Role: " + role + "\nRequired capabilities: " + strings.Join(capabilities, ", ")
+	acceptance := []string{"Report findings, changes, evidence, blockers, remaining work, and next action for principal review."}
+	if review == nil {
+		return scope, acceptance
+	}
+	scope += "\nIndependent review target: " + review.WorkspacePath +
+		"\nTarget revision: " + review.Revision +
+		"\nAuthor model (caller-declared): " + review.AuthorModel
+	acceptance = append(acceptance,
+		"Treat the author model as caller-declared evidence, not authenticated identity.",
+		"Leave the review target unchanged and write any report only within the configured mutation scope.")
+	return scope, acceptance
 }
 
 type delegationStartOptions struct {

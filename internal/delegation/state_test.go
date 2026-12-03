@@ -2,6 +2,7 @@ package delegation
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -65,6 +66,43 @@ func TestStoreCreateUpdateAndRejectsInvalidIDs(t *testing.T) {
 	}
 	if err := store.Create(Task{ID: "../escape"}); err == nil {
 		t.Fatal("expected unsafe task id to fail")
+	}
+}
+
+func TestOptionalReviewEvidenceKeepsVersionOneRecordsReadable(t *testing.T) {
+	store := NewStore(t.TempDir())
+	if err := store.Create(Task{ID: "legacy-review", Role: "reviewer"}); err != nil {
+		t.Fatal(err)
+	}
+	legacyData, err := os.ReadFile(store.statePath("legacy-review"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var legacy map[string]any
+	if err := json.Unmarshal(legacyData, &legacy); err != nil {
+		t.Fatal(err)
+	}
+	delete(legacy, "review")
+	legacyData, err = json.Marshal(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.statePath("legacy-review"), legacyData, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	legacyTask, err := store.Read("legacy-review")
+	if err != nil || legacyTask.SchemaVersion != stateSchemaVersion || legacyTask.Review != nil {
+		t.Fatalf("old version-one record did not remain readable: %+v, %v", legacyTask, err)
+	}
+	if err := store.Create(Task{ID: "new-review", Role: "reviewer", Review: &ReviewEvidence{
+		Target: "draft.md", WorkspacePath: "context/delegation-references/draft.md", Revision: "sha256:digest",
+		AuthorModel: "provider/author", AuthorModelSource: "caller-declared",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	newTask, err := store.Read("new-review")
+	if err != nil || newTask.Review == nil || newTask.Review.AuthorModelSource != "caller-declared" || newTask.Review.Revision != "sha256:digest" {
+		t.Fatalf("new review metadata did not persist: %+v, %v", newTask.Review, err)
 	}
 }
 

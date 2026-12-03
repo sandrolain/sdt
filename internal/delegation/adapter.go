@@ -5,10 +5,13 @@ package delegation
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/sandrolain/sdt/internal/acpbridge"
 	"github.com/sandrolain/sdt/internal/agentcontract"
 )
+
+const projectReviewerContractID = "project-reviewer"
 
 // TaskInvocation is the protocol-neutral input passed from the task lifecycle
 // to an adapter. Optional review and mutation metadata are empty unless a caller
@@ -29,6 +32,7 @@ type TaskInvocation struct {
 	ProbeRoot              string
 	ReviewTarget           string
 	ReviewIdentity         *agentcontract.ReviewIdentity
+	OnModelAccepted        func(string) error
 	LearnerStateAuthorized bool
 	AvailabilityGroup      string
 	Cooldown               string
@@ -56,7 +60,14 @@ func (request TaskInvocation) fileAuthorizer() func(context.Context, string, str
 		return nil
 	}
 	return func(_ context.Context, operation, path, revision string) error {
-		if (operation == string(agentcontract.OperationCreate) || operation == string(agentcontract.OperationUpdate)) && request.ContractID == "project-reviewer" && request.ReviewIdentity != nil {
+		if operation == string(agentcontract.OperationRead) && request.ContractID == projectReviewerContractID && request.ReviewIdentity != nil {
+			// ACP reports the client's SHA-256 as bare hex; the portable review
+			// contract stores the algorithm-qualified revision.
+			if revision != "" && !strings.HasPrefix(revision, "sha256:") {
+				revision = "sha256:" + revision
+			}
+		}
+		if (operation == string(agentcontract.OperationCreate) || operation == string(agentcontract.OperationUpdate)) && request.ContractID == projectReviewerContractID && request.ReviewIdentity != nil {
 			revision = request.ReviewIdentity.Revision
 		}
 		return request.AuthorizeAction(agentcontract.Action{Operation: agentcontract.Operation(operation), Path: path, Revision: revision})
@@ -85,6 +96,7 @@ func (a ACPTaskAdapter) Run(ctx context.Context, request TaskInvocation) error {
 		Agent: request.Agent, Model: request.Model, AvailabilityGroup: request.AvailabilityGroup,
 		Cooldown: request.Cooldown, Command: request.Command, Workspace: request.Workspace,
 		Brief: request.Brief, Policy: request.Policy, FileAuthorizer: request.fileAuthorizer(), Trace: request.Trace,
-		bridgeStart: a.BridgeStart,
+		OnModelAccepted: request.OnModelAccepted,
+		bridgeStart:     a.BridgeStart,
 	})
 }

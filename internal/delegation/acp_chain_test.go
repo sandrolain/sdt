@@ -4,6 +4,8 @@ package delegation
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -76,6 +78,66 @@ func TestRunACPTaskFailsOverInConfiguredOrderAndRetainsHandoff(t *testing.T) {
 	}
 	if task.Artifacts[0].Name != "handoff-attempt-1" {
 		t.Fatalf("handoff was not retained before replacement result: %+v", task.Artifacts)
+	}
+}
+
+func TestRunACPTaskPersistsOnlyACPConfirmedReviewModel(t *testing.T) {
+	store, workspace := newQueuedTask(t, []string{"file-read"})
+	target := []byte("review target")
+	if err := os.WriteFile(filepath.Join(workspace, "review.md"), target, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256(target)
+	revision := "sha256:" + hex.EncodeToString(digest[:])
+	if err := store.Update("chain-task", "review_evidence_saved", "review target fixed", func(task *Task) error {
+		task.Review = &ReviewEvidence{Target: "review.md", WorkspacePath: "review.md", Revision: revision, AuthorModel: "provider/author", AuthorModelSource: "caller-declared"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	models := acptest.OffersModels("provider/reviewer", "provider/reviewer")
+	streams := acptest.Streams("review complete")
+	readReply := make(chan map[string]any, 1)
+	agent := acptest.NewAgent(t, func(agent *acptest.Agent, method string, params json.RawMessage) any {
+		if method == "session/prompt" {
+			answer := agent.Request(t, "fs/read_text_file", map[string]any{
+				"sessionId": agent.LastSessionID(),
+				"path":      filepath.Join(workspace, "review.md"),
+			})
+			go func() { readReply <- <-answer }()
+			return streams(agent, method, params)
+		}
+		return models(agent, method, params)
+	})
+	err := RunACPTask(context.Background(), ACPTaskOptions{
+		Store: store, TaskID: "chain-task", Workspace: workspace, Brief: "Review the snapshot", MaxAttempts: 1,
+		Candidates: []ACPAgentCandidate{{
+			Name: "reviewer", ContractID: "project-reviewer", MutationScope: []string{"reports"},
+			Command: []string{"configured-agent"}, Model: "provider/reviewer", Roles: []string{"reviewer"},
+			Capabilities: []string{"file-read"}, Concurrency: 1,
+		}},
+		bridgeStart: func(ctx context.Context, bridge *acpbridge.Bridge, _ []string, _ string) (string, error) {
+			return bridge.Activate(ctx, agent.Path())
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case reply := <-readReply:
+		if reply == nil || reply["error"] != nil {
+			t.Fatalf("ACP reviewer could not read its revision-bound target: %v", reply)
+		}
+		result, ok := reply["result"].(map[string]any)
+		if !ok || result["content"] != string(target) {
+			t.Fatalf("ACP target read response = %v, want %q", reply, target)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("ACP reviewer target read was not answered")
+	}
+	task, err := store.Read("chain-task")
+	if err != nil || task.Status != TaskResultReady || task.Review == nil || task.Review.ReviewerModel != "provider/reviewer" {
+		t.Fatalf("ACP-confirmed review state = %+v, %v", task, err)
 	}
 }
 
