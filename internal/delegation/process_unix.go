@@ -257,6 +257,13 @@ func InspectWorker(identity ProcessIdentity) (bool, error) {
 		return false, fmt.Errorf("read worker process %d arguments: %w", identity.PID, err)
 	}
 	if !hasWorkerArgument(args, "--sdt-delegation-worker="+identity.StartToken) {
+		// Linux exposes a short-lived zombie with an empty command line after
+		// shutdown. It is already dead; treating its empty argv as a reused PID
+		// makes clean supervisor shutdown look like an identity violation.
+		status, statusErr := info.StatusWithContext(ctx)
+		if statusErr == nil && containsProcessStatus(status, process.Zombie) {
+			return false, nil
+		}
 		return false, ErrStaleWorker
 	}
 	if identity.StartTimeMS > 0 {

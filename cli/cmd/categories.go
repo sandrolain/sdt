@@ -81,6 +81,7 @@ func init() {
 		parallelCmd: {id: categoryDevelopmentMaintenance},
 		passwordCmd: {id: categoryDevelopmentMaintenance},
 		portCmd:     {id: categoryDevelopmentMaintenance},
+		repoCmd:     {id: categoryDevelopmentMaintenance},
 		qrcodeCmd:   {id: categoryDevelopmentMaintenance},
 		sha1Cmd:     {id: categoryDevelopmentMaintenance},
 		sha256Cmd:   {id: categoryDevelopmentMaintenance},

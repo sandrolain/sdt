@@ -249,7 +249,7 @@ func repoArchivePath(root string, source repoSource) (string, error) {
 }
 
 func validateRepoDestination(root, dest string) error {
-	root, err := filepath.EvalSymlinks(root)
+	root, err := filepath.Abs(root)
 	if err != nil {
 		return err
 	}
@@ -260,6 +260,10 @@ func validateRepoDestination(root, dest string) error {
 	rel, err := filepath.Rel(root, dest)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
 		return fmt.Errorf("repository destination escapes the project")
+	}
+	root, err = filepath.EvalSymlinks(root)
+	if err != nil {
+		return err
 	}
 	current := root
 	for _, part := range strings.Split(rel, string(filepath.Separator)) {
