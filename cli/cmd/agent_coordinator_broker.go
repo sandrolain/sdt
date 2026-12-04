@@ -634,6 +634,9 @@ func coordinatorScheduleMatchesEvent(schedule ProjectCoordinatorSchedule, event 
 
 func processProjectCoordinator(ctx context.Context, root string, store *delegation.Store, cfg *ProjectConfig, roles []string, owner string) error {
 	scheduleErr := enqueueDueCoordinatorSchedules(time.Now().UTC(), cfg.Coordinator.Schedules, store)
+	if err := reconcileDueCoordinatorTimers(time.Now().UTC(), root, roles, store); err != nil {
+		scheduleErr = errors.Join(scheduleErr, err)
+	}
 	if err := enqueueProjectTaskTransitions(root, store); err != nil {
 		return errors.Join(scheduleErr, err)
 	}
@@ -668,6 +671,14 @@ func processProjectCoordinator(ctx context.Context, root string, store *delegati
 		}
 	}
 	return scheduleErr
+}
+
+func reconcileDueCoordinatorTimers(now time.Time, root string, roles []string, store *delegation.Store) error {
+	scope, err := coordinatorProjectScope(root, roles)
+	if err != nil {
+		return err
+	}
+	return store.ReconcileCoordinatorTimers(now, scope)
 }
 
 func processCLIProjectCoordinatorEvent(ctx context.Context, root string, store *delegation.Store, cfg *ProjectConfig, roles []string, owner string, event delegation.CoordinatorEvent) error {
