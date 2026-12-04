@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -91,6 +92,101 @@ func TestCoordinatorRuntimeUsesConversationalReply(t *testing.T) {
 	}
 }
 
+func TestCoordinatorChatApprovalBindsPlanSnapshotAndRevalidatesBeforeDispatch(t *testing.T) {
+	for _, stale := range []bool{false, true} {
+		name := "current"
+		if stale {
+			name = "stale"
+		}
+		t.Run(name, func(t *testing.T) {
+			store := NewStore(t.TempDir())
+			if err := store.SetCoordinatorConversation(CoordinatorConversation{ID: "conversation"}); err != nil {
+				t.Fatal(err)
+			}
+			source := CoordinatorEvent{ID: "chat-source", Kind: CoordinatorEventUserMessage, ConversationID: "conversation", DestinationChatID: "main", Payload: json.RawMessage(`{"text":"Run this check"}`)}
+			if err := store.EnqueueCoordinatorEvent(source); err != nil {
+				t.Fatal(err)
+			}
+			scope := CoordinatorScope{Plan: "plan.md", Phase: "Phase 1", Revision: "snapshot-one", Items: map[string]CoordinatorWorkItem{
+				"c1": {ID: "c1", Brief: "Run the accepted check", Plan: "plan.md", Phase: "Phase 1", Roles: []string{"backend"}},
+			}}
+			turns := 0
+			dispatches := 0
+			runtime := coordinatorTestRuntime(store, `{"action":"approval_required","reply":"Please approve this check.","work_id":"c1","role":"backend"}`, func(context.Context, string, CoordinatorWorkItem, string) error {
+				dispatches++
+				return nil
+			})
+			runtime.Turn = func(context.Context, string, string) (string, string, error) {
+				turns++
+				if turns == 1 {
+					return "session", `{"action":"approval_required","reply":"Please approve this check.","work_id":"c1","role":"backend"}`, nil
+				}
+				return "session", `{"action":"report","reply":"Decision received."}`, nil
+			}
+			if err := runtime.Process(context.Background(), source.ID, scope); err != nil {
+				t.Fatal(err)
+			}
+			state, err := store.ReadCoordinatorState()
+			if err != nil {
+				t.Fatal(err)
+			}
+			approval := state.Deliveries[coordinatorDeliveryID(source.ID)]
+			if approval.TargetRevision != scope.Revision || approval.TargetWorkID != "c1" {
+				t.Fatalf("approval was not bound to the host snapshot: %+v", approval)
+			}
+			payload, err := json.Marshal(map[string]any{
+				"text": "User decision: approve", "decision": "approve", "reply_to": approval.ID,
+				"approved_work_id": approval.TargetWorkID, "approved_role": approval.TargetRole,
+				"approved_brief": approval.TargetBrief, "approved_plan": approval.TargetPlan,
+				"approved_phase": approval.TargetPhase, "approved_roles": approval.TargetRoles,
+				"approved_capabilities": approval.TargetCapabilities, "approved_snapshot_revision": approval.TargetRevision,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			decision := CoordinatorEvent{ID: "chat-decision", Kind: CoordinatorEventUserMessage, ConversationID: "conversation", DestinationChatID: "main", Payload: payload}
+			if err := store.ResolveCoordinatorApproval(approval.ID, decision, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			runtime.RefreshScope = func() (CoordinatorScope, error) {
+				current := scope
+				if stale {
+					current.Revision = "snapshot-two"
+				}
+				return current, nil
+			}
+			if err := runtime.Process(context.Background(), decision.ID, scope); err != nil {
+				t.Fatal(err)
+			}
+			state, err = store.ReadCoordinatorState()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stale {
+				if dispatches != 0 || !strings.Contains(state.Deliveries[coordinatorDeliveryID(decision.ID)].Content, "snapshot changed") {
+					t.Fatalf("stale plan snapshot dispatched or was not reported: dispatches=%d deliveries=%+v", dispatches, state.Deliveries)
+				}
+			} else if dispatches != 1 {
+				t.Fatalf("current plan snapshot dispatch count = %d, want 1", dispatches)
+			}
+		})
+	}
+}
+
+func TestCoordinatorPromptCarriesReadOnlyHostTaskFactsWithoutAuthority(t *testing.T) {
+	scope := CoordinatorScope{
+		Plan: "none", Phase: "none", Items: map[string]CoordinatorWorkItem{},
+		TaskFacts: []CoordinatorTaskFact{{ID: "task-7", Brief: "Review the parser", Status: "running", Plan: "context/plan/current.md"}},
+	}
+	prompt, err := coordinatorPrompt(CoordinatorEvent{ID: "status-question", Kind: CoordinatorEventUserMessage, Payload: json.RawMessage(`{"text":"Which task is running?"}`)}, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(prompt, `"id":"task-7"`) || !strings.Contains(prompt, "read-only host task facts") {
+		t.Fatalf("host facts or their authority boundary are absent from prompt: %s", prompt)
+	}
+}
+
 func TestCoordinatorRuntimeDispatchesMultipleItemsWithStableReceipts(t *testing.T) {
 	store := NewStore(t.TempDir())
 	seedCoordinatorEvent(t, store, "event-batch", CoordinatorEventUserMessage)
@@ -122,6 +218,36 @@ func TestCoordinatorRuntimeDispatchesMultipleItemsWithStableReceipts(t *testing.
 	}
 	if got := state.Deliveries[coordinatorDeliveryID("event-batch")].Content; got != "I assigned both checks." {
 		t.Fatalf("delivery = %q", got)
+	}
+}
+
+func TestCoordinatorRuntimeReportsPartialBatchAndKeepsPerTaskLinks(t *testing.T) {
+	store := NewStore(t.TempDir())
+	seedCoordinatorEvent(t, store, "event-partial", CoordinatorEventUserMessage)
+	output := `{"action":"dispatch","reply":"I started the work I could.","items":[{"work_id":"one","role":"backend"},{"work_id":"two","role":"frontend"}]}`
+	runtime := coordinatorTestRuntime(store, output, func(_ context.Context, taskID string, item CoordinatorWorkItem, _ string) error {
+		if item.ID == "two" {
+			return errors.New("dispatcher unavailable")
+		}
+		if taskID == "" {
+			t.Fatal("successful dispatch did not receive a stable task ID")
+		}
+		return nil
+	})
+	scope := CoordinatorScope{Plan: "plan.md", Phase: "Phase 1", Items: map[string]CoordinatorWorkItem{
+		"one": {ID: "one", Brief: "First", Plan: "plan.md", Phase: "Phase 1", Roles: []string{"backend"}},
+		"two": {ID: "two", Brief: "Second", Plan: "plan.md", Phase: "Phase 1", Roles: []string{"frontend"}},
+	}}
+	if err := runtime.Process(context.Background(), "event-partial", scope); err != nil {
+		t.Fatal(err)
+	}
+	state, err := store.ReadCoordinatorState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	delivery := state.Deliveries[coordinatorDeliveryID("event-partial")]
+	if len(delivery.TaskIDs) != 1 || !strings.Contains(delivery.Content, "could not start two") {
+		t.Fatalf("partial outcome was not recorded with its successful task link: %+v", delivery)
 	}
 }
 

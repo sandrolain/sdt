@@ -21,6 +21,7 @@ import (
 const (
 	coordinatorStatePath     = "/api/coordinator/state"
 	coordinatorMessagePath   = "/api/coordinator/message"
+	coordinatorRetryPath     = "/api/coordinator/retry"
 	coordinatorDecisionPath  = "/api/coordinator/decision"
 	coordinatorID            = "projectbot"
 	coordinatorLease         = 3 * time.Minute
@@ -39,11 +40,12 @@ type coordinatorMessageRequest struct {
 }
 
 type coordinatorDecisionRequest struct {
-	RequestID  string `json:"request_id"`
-	ApprovalID string `json:"approval_id"`
-	Revision   uint64 `json:"revision"`
-	Decision   string `json:"decision"`
-	Text       string `json:"text,omitempty"`
+	RequestID        string `json:"request_id"`
+	ApprovalID       string `json:"approval_id"`
+	Revision         uint64 `json:"revision"`
+	SnapshotRevision string `json:"snapshot_revision,omitempty"`
+	Decision         string `json:"decision"`
+	Text             string `json:"text,omitempty"`
 }
 
 type coordinatorConversationView struct {
@@ -65,6 +67,8 @@ type coordinatorMessageView struct {
 	TargetWorkID     string    `json:"target_work_id,omitempty"`
 	TargetRole       string    `json:"target_role,omitempty"`
 	TargetBrief      string    `json:"target_brief,omitempty"`
+	SnapshotRevision string    `json:"snapshot_revision,omitempty"`
+	TaskIDs          []string  `json:"task_ids,omitempty"`
 	RequiresDecision bool      `json:"requires_decision,omitempty"`
 	SkippedCount     uint64    `json:"skipped_count,omitempty"`
 }
@@ -122,6 +126,53 @@ func (s *server) handleCoordinatorMessage(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, coordinatorConversationForChat(state, chatID, store.ReadCoordinatorBrokerHealth()))
 }
 
+func (s *server) handleCoordinatorRetry(w http.ResponseWriter, r *http.Request) {
+	if s.coordinatorUnavailable(w, r, http.MethodPost) {
+		return
+	}
+	var request struct {
+		EventID string `json:"event_id"`
+	}
+	if !decodeCoordinatorRequest(w, r, &request) {
+		return
+	}
+	request.EventID = strings.TrimSpace(request.EventID)
+	if request.EventID == "" || len(request.EventID) > 128 {
+		writeErr(w, http.StatusBadRequest, "event_id is required")
+		return
+	}
+	store := s.coordinatorStoreForRequest()
+	state, err := store.ReadCoordinatorState()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "the coordinator conversation could not be read")
+		return
+	}
+	eventID := request.EventID
+	var found bool
+	for _, event := range state.Events {
+		if event.ID == eventID && event.Kind == delegation.CoordinatorEventUserMessage &&
+			event.Origin != delegation.CoordinatorHandoffOrigin && coordinatorChatMatches(event.DestinationChatID, s.coordinatorAgentChatID()) &&
+			event.Status == delegation.CoordinatorEventFailed {
+			found = true
+			break
+		}
+	}
+	if !found {
+		writeErr(w, http.StatusConflict, "the failed coordinator message is no longer retryable")
+		return
+	}
+	if err := store.RetryCoordinatorEvent(eventID); err != nil {
+		writeErr(w, http.StatusConflict, "the failed coordinator message could not be retried")
+		return
+	}
+	state, err = store.ReadCoordinatorState()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "the coordinator conversation could not be read")
+		return
+	}
+	writeJSON(w, http.StatusOK, coordinatorConversationForChat(state, s.coordinatorAgentChatID(), store.ReadCoordinatorBrokerHealth()))
+}
+
 func (s *server) handleCoordinatorDecision(w http.ResponseWriter, r *http.Request) {
 	if s.coordinatorUnavailable(w, r, http.MethodPost) {
 		return
@@ -156,7 +207,7 @@ func (s *server) handleCoordinatorDecision(w http.ResponseWriter, r *http.Reques
 	decisionEvent := delegation.CoordinatorEvent{
 		ID: eventID, Kind: delegation.CoordinatorEventUserMessage, ConversationID: conversation.ID,
 		DestinationChatID: delivery.DestinationChatID,
-		WorkID:            source.WorkID, Revision: request.Revision, Payload: payload,
+		WorkID:            source.WorkID, Revision: source.Revision, Payload: payload,
 	}
 	tasks := delegation.NewStore(s.root)
 	err = resolveViewerCoordinatorApproval(tasks, store, source.WorkID, request.Revision, request.ApprovalID, decisionEvent)
@@ -181,8 +232,8 @@ func readCoordinatorDecisionRequest(w http.ResponseWriter, r *http.Request) (coo
 	request.ApprovalID = strings.TrimSpace(request.ApprovalID)
 	request.Decision = strings.TrimSpace(request.Decision)
 	request.Text = strings.TrimSpace(request.Text)
-	if request.RequestID == "" || len(request.RequestID) > 128 || request.ApprovalID == "" || request.Revision == 0 {
-		writeErr(w, http.StatusBadRequest, "request_id, approval_id, and revision are required")
+	if request.RequestID == "" || len(request.RequestID) > 128 || request.ApprovalID == "" || (request.Revision == 0 && request.SnapshotRevision == "") {
+		writeErr(w, http.StatusBadRequest, "request_id, approval_id, and an approval revision are required")
 		return coordinatorDecisionRequest{}, false
 	}
 	if request.Decision != coordinatorApprove && request.Decision != coordinatorReject && request.Decision != coordinatorClarify {
@@ -204,7 +255,13 @@ func coordinatorPendingApproval(state delegation.CoordinatorState, request coord
 	}
 	for i := range state.Events {
 		source := &state.Events[i]
-		if source.ID == delivery.EventID && source.WorkID != "" && source.Revision == request.Revision {
+		if source.ID != delivery.EventID {
+			continue
+		}
+		if source.WorkID != "" && source.Revision == request.Revision {
+			return delivery, source, true
+		}
+		if source.WorkID == "" && request.Revision == 0 && delivery.TargetRevision != "" && request.SnapshotRevision == delivery.TargetRevision {
 			return delivery, source, true
 		}
 	}
@@ -220,12 +277,16 @@ func coordinatorDecisionPayload(request coordinatorDecisionRequest, delivery del
 		"text": text, "decision": request.Decision, "reply_to": request.ApprovalID,
 		"approved_work_id": delivery.TargetWorkID, "approved_role": delivery.TargetRole,
 		"approved_brief": delivery.TargetBrief, "approved_plan": delivery.TargetPlan,
-		"approved_phase": delivery.TargetPhase,
-		"approved_roles": delivery.TargetRoles, "approved_capabilities": delivery.TargetCapabilities,
+		"approved_phase":             delivery.TargetPhase,
+		"approved_snapshot_revision": delivery.TargetRevision,
+		"approved_roles":             delivery.TargetRoles, "approved_capabilities": delivery.TargetCapabilities,
 	})
 }
 
 func resolveViewerCoordinatorApproval(tasks, coordinator *delegation.Store, workID string, revision uint64, approvalID string, event delegation.CoordinatorEvent) error {
+	if workID == "" {
+		return coordinator.ResolveCoordinatorApproval(approvalID, event, time.Now())
+	}
 	return tasks.WithLock("task-"+workID, func() error {
 		task, err := tasks.Read(workID)
 		if err != nil || task.Revision != revision {
@@ -310,7 +371,7 @@ func (s *server) processCoordinatorEventAs(ctx context.Context, store *delegatio
 	}
 	runtime := delegation.CoordinatorRuntime{
 		Store: store, Owner: owner, Lease: coordinatorLease, Turn: turn,
-		Dispatch: s.coordinatorTaskDispatcher(),
+		Dispatch: s.coordinatorTaskDispatcher(), RefreshScope: s.coordinatorScope,
 	}
 	scope, err := s.coordinatorScope()
 	if err != nil {
@@ -359,6 +420,19 @@ func sameCoordinatorStrings(a, b []string) bool {
 
 func (s *server) coordinatorScope() (delegation.CoordinatorScope, error) {
 	empty := delegation.CoordinatorScope{Plan: coordinatorNoScope, Phase: coordinatorNoScope, Items: map[string]delegation.CoordinatorWorkItem{}}
+	tasks, err := delegation.NewStore(s.root).List()
+	if err != nil {
+		return delegation.CoordinatorScope{}, err
+	}
+	sort.Slice(tasks, func(i, j int) bool { return tasks[i].UpdatedAt.After(tasks[j].UpdatedAt) })
+	if len(tasks) > 100 {
+		tasks = tasks[:100]
+	}
+	for _, task := range tasks {
+		empty.TaskFacts = append(empty.TaskFacts, delegation.CoordinatorTaskFact{
+			ID: task.ID, Brief: task.Brief, Status: string(task.Status), Plan: task.PlanReference,
+		})
+	}
 	if len(s.coordinatorRoles) == 0 {
 		return empty, nil
 	}
@@ -373,7 +447,11 @@ func (s *server) coordinatorScope() (delegation.CoordinatorScope, error) {
 	if err != nil {
 		return delegation.CoordinatorScope{}, err
 	}
-	return coordinatorScopeFromPlan(filepath.ToSlash(rel), active[0].content, s.coordinatorRoles), nil
+	scope := coordinatorScopeFromPlan(filepath.ToSlash(rel), active[0].content, s.coordinatorRoles)
+	revision := sha256.Sum256([]byte(active[0].content))
+	scope.Revision = hex.EncodeToString(revision[:])
+	scope.TaskFacts = empty.TaskFacts
+	return scope, nil
 }
 
 type coordinatorPlanFile struct {
@@ -611,13 +689,28 @@ func coordinatorUserMessages(state delegation.CoordinatorState, chatID string) [
 				text += " — " + payload.Text
 			}
 		}
-		status := event.Status
-		if event.LastError != "" {
+		status := coordinatorTurnStatus(event.Status)
+		if event.LastError != "" && status != "failed" {
 			status = "retrying"
 		}
 		messages = append(messages, coordinatorMessageView{ID: event.ID, Role: "user", Text: text, Kind: event.Kind, Status: status, Error: event.LastError, CreatedAt: event.CreatedAt, WorkID: event.WorkID, Revision: event.Revision})
 	}
 	return messages
+}
+
+func coordinatorTurnStatus(status string) string {
+	switch status {
+	case delegation.CoordinatorEventPending:
+		return "accepted"
+	case delegation.CoordinatorEventClaimed:
+		return "processing"
+	case delegation.CoordinatorEventAcknowledged:
+		return "completed"
+	case delegation.CoordinatorEventFailed:
+		return "failed"
+	default:
+		return status
+	}
 }
 
 func coordinatorDeliveryMessages(state delegation.CoordinatorState, events map[string]delegation.CoordinatorEvent, chatID string) []coordinatorMessageView {
@@ -646,7 +739,10 @@ func coordinatorDeliveryMessage(delivery delegation.CoordinatorDelivery, event d
 		CreatedAt: delivery.CreatedAt, ReplyID: delivery.ID, WorkID: event.WorkID,
 		Revision: event.Revision, TargetWorkID: delivery.TargetWorkID, TargetRole: delivery.TargetRole,
 		TargetBrief:      delivery.TargetBrief,
-		RequiresDecision: delivery.Kind == coordinatorApprovalKind && delivery.ResolvedAt.IsZero() && event.WorkID != "" && event.Revision > 0 && delivery.TargetWorkID != "" && delivery.TargetRole != "",
-		SkippedCount:     event.SkippedCount,
+		SnapshotRevision: delivery.TargetRevision,
+		TaskIDs:          append([]string(nil), delivery.TaskIDs...),
+		RequiresDecision: delivery.Kind == coordinatorApprovalKind && delivery.ResolvedAt.IsZero() &&
+			((event.WorkID != "" && event.Revision > 0) || delivery.TargetRevision != "") && delivery.TargetWorkID != "" && delivery.TargetRole != "",
+		SkippedCount: event.SkippedCount,
 	}
 }

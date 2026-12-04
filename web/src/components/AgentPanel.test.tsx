@@ -202,10 +202,22 @@ function commands(calls: { path: string; init?: RequestInit }[]): unknown[] {
  * naming it.
  */
 async function open() {
-  render(<AgentPanel open onOpenChange={vi.fn()} />);
+  renderDirect();
   await userEvent.click(await screen.findByRole("button", { name: "Start the agent" }));
   await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
   return FakeEventSource.instances[0];
+}
+
+function renderDirect(onOpenChange = vi.fn()) {
+  const result = render(<AgentPanel open onOpenChange={onOpenChange} />);
+  fireEvent.click(screen.getByRole("button", { name: "Direct ACP chat" }));
+  return result;
+}
+
+function renderProject(onOpenChange = vi.fn()) {
+  const result = render(<AgentPanel open onOpenChange={onOpenChange} />);
+  fireEvent.click(screen.getByRole("button", { name: "Project chat" }));
+  return result;
 }
 
 afterEach(() => {
@@ -232,14 +244,17 @@ describe("AgentPanel", () => {
     expect(screen.queryByRole("button", { name: "Start the agent" })).toBeNull();
   });
 
-  it("shows durable Coordinator reports inside the Agent chat", async () => {
+  it("keeps Direct ACP as the default until provider verification and offers Project chat", async () => {
     const calls = mockViewer();
     render(<AgentPanel open onOpenChange={vi.fn()} />);
 
+    expect(await screen.findByRole("button", { name: "Start the agent" })).toBeTruthy();
+    expect(calls.some((call) => call.path === COORDINATOR_STATE_PATH)).toBe(false);
+    expect(screen.queryByRole("tab")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Project chat" }));
     expect(await screen.findByText("Task task-1 completed.")).toBeTruthy();
     expect(calls.some((call) => call.path === COORDINATOR_STATE_PATH)).toBe(true);
-    expect(screen.queryByRole("tab")).toBeNull();
-    expect(screen.queryByRole("textbox", { name: "Message the project coordinator" })).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Message the project coordinator" })).toBeTruthy();
   });
 
   it("keeps the durable Coordinator card visible after its notification turn fails", async () => {
@@ -266,7 +281,7 @@ describe("AgentPanel", () => {
         );
       return new Response(JSON.stringify({}), { status: 200 });
     });
-    render(<AgentPanel open onOpenChange={vi.fn()} />);
+    renderProject();
 
     expect(await screen.findByText("The task needs your attention.")).toBeTruthy();
     expect(calls.some((call) => call.path === COORDINATOR_STATE_PATH)).toBe(true);
@@ -309,7 +324,7 @@ describe("AgentPanel", () => {
           return new Response(JSON.stringify({ messages: [] }));
         return new Response(JSON.stringify({}), { status: 200 });
       });
-      render(<AgentPanel open onOpenChange={vi.fn()} />);
+      renderProject();
       const decisionButton = await screen.findByRole("button", { name: `${action} task-2` });
       decisionButton.focus();
       await userEvent.keyboard("{Enter}");
@@ -349,7 +364,7 @@ describe("AgentPanel", () => {
 
   it("offers the start without printing the argv it will run", async () => {
     const calls = mockViewer();
-    render(<AgentPanel open onOpenChange={vi.fn()} />);
+    renderDirect();
 
     expect(await screen.findByRole("button", { name: "Start the agent" })).toBeTruthy();
     const agentState = calls.find((call) => call.path === AGENT_STATE_PATH);
@@ -364,7 +379,7 @@ describe("AgentPanel", () => {
 
   it("names the .sdt.yaml key when the project declares no agent, and offers no start", async () => {
     mockViewer({ command: [] });
-    render(<AgentPanel open onOpenChange={vi.fn()} />);
+    renderDirect();
 
     expect(await screen.findByText(/declares no agent/)).toBeTruthy();
     expect(screen.getByText("agent.command")).toBeTruthy();
@@ -373,7 +388,7 @@ describe("AgentPanel", () => {
 
   it("takes the posture from the stream: a restart is reported without a poll", async () => {
     const calls = mockViewer({ activated: true });
-    render(<AgentPanel open onOpenChange={vi.fn()} />);
+    renderDirect();
     await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
     const source = FakeEventSource.instances[0];
     const readsBefore = calls.filter((call) => call.path === AGENT_STATE_PATH).length;
@@ -398,7 +413,7 @@ describe("AgentPanel", () => {
 
   it("shows a refused turn as the agent's own sentence, on the message that was sent", async () => {
     mockViewer({ activated: true });
-    render(<AgentPanel open onOpenChange={vi.fn()} />);
+    renderDirect();
     await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
     const source = FakeEventSource.instances[0];
     source.emit("message", {
@@ -427,7 +442,7 @@ describe("AgentPanel", () => {
 
   it("shows a turn in flight as waiting, and the outcome takes the wait away", async () => {
     mockViewer({ activated: true });
-    render(<AgentPanel open onOpenChange={vi.fn()} />);
+    renderDirect();
     await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
     const source = FakeEventSource.instances[0];
     const message = {
@@ -457,7 +472,7 @@ describe("AgentPanel", () => {
 
   it("shows a restart in flight with the thread still on screen", async () => {
     const calls = mockViewer({ activated: true });
-    render(<AgentPanel open onOpenChange={vi.fn()} />);
+    renderDirect();
     await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
     const source = FakeEventSource.instances[0];
     source.emit("message", {
@@ -488,14 +503,14 @@ describe("AgentPanel", () => {
           ),
       ),
     );
-    render(<AgentPanel open onOpenChange={vi.fn()} />);
+    renderDirect();
     expect(await screen.findByText(/starting it again/)).toBeTruthy();
     expect(screen.getByText("still here")).toBeTruthy();
   });
 
   it("offers a start again when a start fails, and shows the viewer's own sentence", async () => {
     mockViewer({ error: "the declared agent could not be restarted" });
-    render(<AgentPanel open onOpenChange={vi.fn()} />);
+    renderDirect();
     expect(await screen.findByText("the declared agent could not be restarted")).toBeTruthy();
   });
 
@@ -902,7 +917,7 @@ describe("AgentPanel", () => {
 
   it("re-reads the bridge when a stream ends instead of pretending to be connected", async () => {
     const calls = mockViewer({ activated: true });
-    render(<AgentPanel open onOpenChange={vi.fn()} />);
+    renderDirect();
     await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
     const reads = calls.filter((call) => call.path === AGENT_STATE_PATH).length;
 
@@ -923,7 +938,7 @@ describe("AgentPanel", () => {
   describe("the conversation outlives the panel", () => {
     it("keeps the stream and the thread when the panel is closed and reopened", async () => {
       mockViewer({ activated: true });
-      const { rerender } = render(<AgentPanel open onOpenChange={vi.fn()} />);
+      const { rerender } = renderDirect();
       await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
       const source = FakeEventSource.instances[0];
       source.emit("message", {
@@ -948,7 +963,7 @@ describe("AgentPanel", () => {
 
     it("starts a new chat from one control: a fresh stream and an empty thread", async () => {
       const calls = mockViewer({ activated: true });
-      render(<AgentPanel open onOpenChange={vi.fn()} />);
+      renderDirect();
       await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
       const first = FakeEventSource.instances[0];
       first.emit("message", {
@@ -984,7 +999,7 @@ describe("AgentPanel", () => {
         activated: true,
         newChatError: "the agent did not open a conversation",
       });
-      render(<AgentPanel open onOpenChange={vi.fn()} />);
+      renderDirect();
       await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
       FakeEventSource.instances[0].emit("message", {
         data: JSON.stringify(
@@ -1014,7 +1029,7 @@ describe("AgentPanel", () => {
 
     it("offers no new chat until there is a conversation", async () => {
       mockViewer();
-      render(<AgentPanel open onOpenChange={vi.fn()} />);
+      renderDirect();
       expect(await screen.findByRole("button", { name: "Start the agent" })).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Start a new chat" })).toBeNull();
     });
@@ -1027,24 +1042,24 @@ describe("AgentPanel", () => {
    */
   describe("the panel's width", () => {
     const handle = () => screen.getByRole("separator", { name: "Resize the agent panel" });
-    const panel = () => screen.getByRole("dialog", { name: "Agent chat" });
+    const panel = () => screen.getByRole("dialog", { name: "Project chat" });
     const width = () => Number(handle().getAttribute("aria-valuenow"));
 
     it("opens at the remembered width, and at the default when nothing is remembered", () => {
       mockViewer();
-      const first = render(<AgentPanel open onOpenChange={vi.fn()} />);
+      const first = renderDirect();
       expect(width()).toBe(DEFAULT_PANEL_WIDTH);
       expect(panel().style.getPropertyValue("--agent-panel-w")).toBe(`${DEFAULT_PANEL_WIDTH}px`);
       first.unmount();
 
       localStorage.setItem(PANEL_WIDTH_KEY, "720");
-      render(<AgentPanel open onOpenChange={vi.fn()} />);
+      renderDirect();
       expect(width()).toBe(720);
     });
 
     it("drags the edge to a new width and remembers where the reader left it", () => {
       mockViewer();
-      render(<AgentPanel open onOpenChange={vi.fn()} />);
+      renderDirect();
 
       fireEvent.pointerDown(handle(), { pointerId: 1, clientX: 800 });
       expect(handle().hasAttribute("data-resizing")).toBe(true);
@@ -1060,7 +1075,7 @@ describe("AgentPanel", () => {
 
     it("steps the width from the keyboard and remembers the step", () => {
       mockViewer();
-      render(<AgentPanel open onOpenChange={vi.fn()} />);
+      renderDirect();
 
       fireEvent.keyDown(handle(), { key: "ArrowLeft" });
       expect(width()).toBe(DEFAULT_PANEL_WIDTH + 24);
@@ -1077,7 +1092,7 @@ describe("AgentPanel", () => {
 
     it("bounds the width at both ends, however far the pointer travels", () => {
       mockViewer();
-      render(<AgentPanel open onOpenChange={vi.fn()} />);
+      renderDirect();
 
       fireEvent.pointerDown(handle(), { pointerId: 1, clientX: 800 });
       fireEvent.pointerMove(handle(), { pointerId: 1, clientX: 5000 });
@@ -1092,7 +1107,7 @@ describe("AgentPanel", () => {
 
     it("leaves an unrelated key to the page", () => {
       mockViewer();
-      render(<AgentPanel open onOpenChange={vi.fn()} />);
+      renderDirect();
 
       fireEvent.keyDown(handle(), { key: "a" });
       expect(width()).toBe(DEFAULT_PANEL_WIDTH);
@@ -1110,7 +1125,7 @@ describe("AgentPanel", () => {
     it("closes on a press on the backdrop, on Escape and on its own button", async () => {
       mockViewer();
       const onOpenChange = vi.fn();
-      render(<AgentPanel open onOpenChange={onOpenChange} />);
+      renderDirect(onOpenChange);
       await screen.findByRole("button", { name: "Start the agent" });
 
       fireEvent.pointerDown(backdrop(), { pointerId: 1, clientX: 5, clientY: 5 });
@@ -1129,7 +1144,7 @@ describe("AgentPanel", () => {
 
     it("closes with the app's icon control, named for assistive tech", async () => {
       mockViewer();
-      render(<AgentPanel open onOpenChange={vi.fn()} />);
+      renderDirect();
       const close = await screen.findByRole("button", { name: "Close the agent panel" });
 
       // The glyph every other surface closes with, decorative because the button is named.
@@ -1142,7 +1157,7 @@ describe("AgentPanel", () => {
     it("leaves the agent, the session and the turn alone when it closes", async () => {
       const calls = mockViewer();
       const onOpenChange = vi.fn();
-      render(<AgentPanel open onOpenChange={onOpenChange} />);
+      renderDirect(onOpenChange);
       await userEvent.click(await screen.findByRole("button", { name: "Start the agent" }));
       await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
       const source = FakeEventSource.instances[0];
@@ -1191,13 +1206,13 @@ describe("AgentPanel", () => {
 
     it("keeps the first start control primary and the retry secondary", async () => {
       mockViewer();
-      render(<AgentPanel open onOpenChange={vi.fn()} />);
+      renderDirect();
       const start = await screen.findByRole("button", { name: "Start the agent" });
       expect(start.className).not.toContain("agent-panel__action--");
 
       cleanup();
       mockViewer({ error: "the agent exited" });
-      render(<AgentPanel open onOpenChange={vi.fn()} />);
+      renderDirect();
       const retry = await screen.findByRole("button", {
         name: /Start the agent again|Read the bridge state again/,
       });
@@ -1212,7 +1227,7 @@ describe("the pet's controls", () => {
   });
 
   it("shows the pet on by default and remembers the reader turning it off", async () => {
-    render(<AgentPanel open onOpenChange={vi.fn()} />);
+    renderDirect();
     const toggle = await screen.findByRole("button", { name: "Hide the pet" });
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
 
@@ -1224,7 +1239,7 @@ describe("the pet's controls", () => {
 
     // The choice outlives the panel: a reopened panel keeps the pet off.
     cleanup();
-    render(<AgentPanel open onOpenChange={vi.fn()} />);
+    renderDirect();
     expect(
       (await screen.findByRole("button", { name: "Show the pet" })).getAttribute("aria-pressed"),
     ).toBe("false");
@@ -1236,7 +1251,7 @@ describe("the pet's controls", () => {
     // with it: the word moves into the header.
     localStorage.setItem(PET_ENABLED_KEY, "off");
     mockViewer();
-    render(<AgentPanel open onOpenChange={vi.fn()} />);
+    renderDirect();
     expect(await screen.findByRole("button", { name: "Show the pet" })).toBeTruthy();
     expect(document.querySelector(".agent-panel__pet")).toBeNull();
     const word = document.querySelector(".agent-panel__state-word--header");
@@ -1273,7 +1288,7 @@ describe("the pet's controls", () => {
   });
 
   it("offers the style menu only while there is a pet to style", async () => {
-    render(<AgentPanel open onOpenChange={vi.fn()} />);
+    renderDirect();
     expect(await screen.findByRole("button", { name: "Pet style" })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Hide the pet" }));
     expect(screen.queryByRole("button", { name: "Pet style" })).toBeNull();
@@ -1283,7 +1298,7 @@ describe("the pet's controls", () => {
 
   it("remembers the variant the reader picks", async () => {
     document.documentElement.dataset.theme = "dark";
-    render(<AgentPanel open onOpenChange={vi.fn()} />);
+    renderDirect();
     await userEvent.click(await screen.findByRole("button", { name: "Pet style" }));
     await userEvent.click(await screen.findByRole("menuitemradio", { name: "Trama" }));
     expect(localStorage.getItem(PET_VARIANT_KEY)).toBe("trama");
@@ -1291,7 +1306,7 @@ describe("the pet's controls", () => {
 
   it("disables the additive variants on the light theme and says why", async () => {
     document.documentElement.dataset.theme = "light";
-    render(<AgentPanel open onOpenChange={vi.fn()} />);
+    renderDirect();
     await userEvent.click(await screen.findByRole("button", { name: "Pet style" }));
     expect(
       (await screen.findByRole("menuitemradio", { name: "Sciame" })).getAttribute("aria-disabled"),
@@ -1312,13 +1327,13 @@ describe("the pet's controls", () => {
   describe("the band's height", () => {
     const handle = () => screen.getByRole("separator", { name: "Resize the pet band" });
     const band = () => document.querySelector(".agent-panel__pet");
-    const panel = () => screen.getByRole("dialog", { name: "Agent chat" });
+    const panel = () => screen.getByRole("dialog", { name: "Project chat" });
     const height = () => Number(handle().getAttribute("aria-valuenow"));
     const painted = () => panel().style.getPropertyValue("--agent-pet-h");
 
     it("puts the band under the header, above the conversation", async () => {
       mockViewer();
-      render(<AgentPanel open onOpenChange={vi.fn()} />);
+      renderDirect();
       await waitFor(() => expect(band()).not.toBeNull());
       const header = document.querySelector(".agent-panel__header");
       const body = document.querySelector(".agent-panel__body");
@@ -1332,20 +1347,20 @@ describe("the pet's controls", () => {
 
     it("opens at the remembered height, and at the default when nothing is remembered", () => {
       mockViewer();
-      const first = render(<AgentPanel open onOpenChange={vi.fn()} />);
+      const first = renderDirect();
       expect(height()).toBe(DEFAULT_PET_HEIGHT);
       expect(painted()).toBe(`${DEFAULT_PET_HEIGHT}px`);
       first.unmount();
 
       localStorage.setItem(PET_HEIGHT_KEY, "240");
-      render(<AgentPanel open onOpenChange={vi.fn()} />);
+      renderDirect();
       expect(height()).toBe(240);
       expect(painted()).toBe("240px");
     });
 
     it("drags the lower edge to a new height and remembers where the reader left it", () => {
       mockViewer();
-      render(<AgentPanel open onOpenChange={vi.fn()} />);
+      renderDirect();
 
       fireEvent.pointerDown(handle(), { pointerId: 1, clientY: 200 });
       expect(handle().hasAttribute("data-resizing")).toBe(true);
@@ -1362,7 +1377,7 @@ describe("the pet's controls", () => {
 
     it("steps the height from the keyboard and remembers the step", () => {
       mockViewer();
-      render(<AgentPanel open onOpenChange={vi.fn()} />);
+      renderDirect();
 
       fireEvent.keyDown(handle(), { key: "ArrowDown" });
       expect(height()).toBe(DEFAULT_PET_HEIGHT + 24);
@@ -1379,7 +1394,7 @@ describe("the pet's controls", () => {
 
     it("bounds the height at both ends, however far the pointer travels", () => {
       mockViewer();
-      render(<AgentPanel open onOpenChange={vi.fn()} />);
+      renderDirect();
 
       fireEvent.pointerDown(handle(), { pointerId: 1, clientY: 300 });
       fireEvent.pointerMove(handle(), { pointerId: 1, clientY: 5000 });
@@ -1394,7 +1409,7 @@ describe("the pet's controls", () => {
 
     it("leaves an unrelated key to the page", () => {
       mockViewer();
-      render(<AgentPanel open onOpenChange={vi.fn()} />);
+      renderDirect();
       fireEvent.keyDown(handle(), { key: "Tab" });
       expect(height()).toBe(DEFAULT_PET_HEIGHT);
       expect(localStorage.getItem(PET_HEIGHT_KEY)).toBeNull();
@@ -1403,7 +1418,7 @@ describe("the pet's controls", () => {
     it("offers no band and no handle with the pet off", async () => {
       localStorage.setItem(PET_ENABLED_KEY, "off");
       mockViewer();
-      render(<AgentPanel open onOpenChange={vi.fn()} />);
+      renderDirect();
       expect(await screen.findByRole("button", { name: "Show the pet" })).toBeTruthy();
       expect(band()).toBeNull();
       expect(screen.queryByRole("separator", { name: "Resize the pet band" })).toBeNull();

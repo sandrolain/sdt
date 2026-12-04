@@ -129,6 +129,40 @@ func TestCoordinatorEventClaimGenerationFencesStaleWorker(t *testing.T) {
 	}
 }
 
+func TestCoordinatorTerminalFailureCanRetryWithSameDurableIdentity(t *testing.T) {
+	store := NewStore(t.TempDir())
+	if err := store.SetCoordinatorConversation(CoordinatorConversation{ID: "project-chat"}); err != nil {
+		t.Fatal(err)
+	}
+	event := CoordinatorEvent{ID: "user-event-retry", Kind: CoordinatorEventUserMessage, ConversationID: "project-chat", Payload: json.RawMessage(`{"text":"hello"}`)}
+	if err := store.EnqueueCoordinatorEvent(event); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	for attempt := 0; attempt < 3; attempt++ {
+		if _, err := store.ClaimCoordinatorEvent(event.ID, "coordinator", now.Add(time.Duration(attempt)*2*time.Minute), time.Minute); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.SetCoordinatorEventError(event.ID, "provider timeout"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state, err := store.ReadCoordinatorState()
+	if err != nil || state.Events[0].Status != CoordinatorEventFailed || state.Events[0].Attempts != 3 {
+		t.Fatalf("event did not reach a visible terminal failure: %+v, %v", state.Events, err)
+	}
+	if err := store.RetryCoordinatorEvent(event.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.EnqueueCoordinatorEvent(event); err != nil {
+		t.Fatal(err)
+	}
+	state, err = store.ReadCoordinatorState()
+	if err != nil || len(state.Events) != 1 || state.Events[0].ID != event.ID || state.Events[0].Status != CoordinatorEventPending || state.Events[0].Attempts != 0 {
+		t.Fatalf("retry did not preserve the request identity and reset its bounded attempt count: %+v, %v", state.Events, err)
+	}
+}
+
 func TestCoordinatorEventRetryIsIdempotentAndConflictIsAtomic(t *testing.T) {
 	store := NewStore(t.TempDir())
 	if err := store.SetCoordinatorConversation(CoordinatorConversation{ID: "project-chat"}); err != nil {

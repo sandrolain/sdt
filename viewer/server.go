@@ -251,6 +251,7 @@ func (s *server) mux() http.Handler {
 	mux.HandleFunc(agentNewChatPath, s.handleAgentNewChat)
 	mux.HandleFunc(coordinatorStatePath, s.handleCoordinatorState)
 	mux.HandleFunc(coordinatorMessagePath, s.handleCoordinatorMessage)
+	mux.HandleFunc(coordinatorRetryPath, s.handleCoordinatorRetry)
 	mux.HandleFunc(coordinatorDecisionPath, s.handleCoordinatorDecision)
 	mux.HandleFunc(contextCommandPath, s.handleContextCommand)
 	mux.HandleFunc(learnCoursePath, s.handleLearnCourse)

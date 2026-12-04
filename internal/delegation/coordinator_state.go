@@ -24,6 +24,7 @@ const (
 	CoordinatorEventPending        = "pending"
 	CoordinatorEventClaimed        = "claimed"
 	CoordinatorEventAcknowledged   = "acknowledged"
+	CoordinatorEventFailed         = "failed"
 	CoordinatorEventCancelled      = "cancelled"
 	CoordinatorHandoffOrigin       = "agent_handoff"
 	CoordinatorChatMain            = "main"
@@ -71,6 +72,7 @@ type CoordinatorEvent struct {
 	Status            string          `json:"status"`
 	ClaimOwner        string          `json:"claim_owner,omitempty"`
 	ClaimGeneration   uint64          `json:"claim_generation"`
+	Attempts          uint8           `json:"attempts,omitempty"`
 	ClaimExpiresAt    time.Time       `json:"claim_expires_at,omitempty"`
 	CreatedAt         time.Time       `json:"created_at"`
 	AcknowledgedAt    time.Time       `json:"acknowledged_at,omitempty"`
@@ -99,11 +101,13 @@ type CoordinatorDelivery struct {
 	EventID            string    `json:"event_id,omitempty"`
 	Kind               string    `json:"kind,omitempty"`
 	Content            string    `json:"content"`
+	TaskIDs            []string  `json:"task_ids,omitempty"`
 	TargetWorkID       string    `json:"target_work_id,omitempty"`
 	TargetRole         string    `json:"target_role,omitempty"`
 	TargetBrief        string    `json:"target_brief,omitempty"`
 	TargetPlan         string    `json:"target_plan,omitempty"`
 	TargetPhase        string    `json:"target_phase,omitempty"`
+	TargetRevision     string    `json:"target_revision,omitempty"`
 	TargetRoles        []string  `json:"target_roles,omitempty"`
 	TargetCapabilities []string  `json:"target_capabilities,omitempty"`
 	CreatedAt          time.Time `json:"created_at"`
@@ -308,6 +312,7 @@ func (s *Store) ClaimCoordinatorEvent(id, owner string, now time.Time, lease tim
 			event.Status = CoordinatorEventClaimed
 			event.ClaimOwner = owner
 			event.ClaimGeneration++
+			event.Attempts++
 			event.ClaimExpiresAt = now.Add(lease).UTC()
 			event.LastError = ""
 			claimed = *event
@@ -318,15 +323,43 @@ func (s *Store) ClaimCoordinatorEvent(id, owner string, now time.Time, lease tim
 	return claimed, err
 }
 
-// SetCoordinatorEventError leaves a failed claim replayable and exposes its last
-// failure to the durable conversation until a later claim clears it.
+// SetCoordinatorEventError exposes failures and makes an event terminal after
+// three attempts so later work can progress without hiding the failed turn.
 func (s *Store) SetCoordinatorEventError(id, message string) error {
 	return s.updateCoordinatorState(func(state *CoordinatorState) error {
 		for i := range state.Events {
 			if state.Events[i].ID == id && (state.Events[i].Status == CoordinatorEventPending || state.Events[i].Status == CoordinatorEventClaimed) {
-				state.Events[i].LastError = message
+				event := &state.Events[i]
+				event.LastError = message
+				if event.Attempts >= 3 {
+					event.Status = CoordinatorEventFailed
+					event.ClaimOwner = ""
+					event.ClaimExpiresAt = time.Time{}
+				}
 				return nil
 			}
+		}
+		return ErrCoordinatorEventNotFound
+	})
+}
+
+// RetryCoordinatorEvent requeues one terminal failure without changing its ID or payload.
+func (s *Store) RetryCoordinatorEvent(id string) error {
+	return s.updateCoordinatorState(func(state *CoordinatorState) error {
+		for i := range state.Events {
+			event := &state.Events[i]
+			if event.ID != id {
+				continue
+			}
+			if event.Status != CoordinatorEventFailed {
+				return fmt.Errorf("coordinator event %q is not a terminal failure", id)
+			}
+			event.Status = CoordinatorEventPending
+			event.Attempts = 0
+			event.LastError = ""
+			event.ClaimOwner = ""
+			event.ClaimExpiresAt = time.Time{}
+			return nil
 		}
 		return ErrCoordinatorEventNotFound
 	})
@@ -455,8 +488,10 @@ func coordinatorDeliverySource(state *CoordinatorState, delivery *CoordinatorDel
 
 func sameCoordinatorDelivery(left, right CoordinatorDelivery) bool {
 	return left.ConversationID == right.ConversationID && left.EventID == right.EventID && left.Kind == right.Kind && left.Content == right.Content &&
+		sameCoordinatorStrings(left.TaskIDs, right.TaskIDs) &&
 		left.DestinationChatID == right.DestinationChatID && left.TargetWorkID == right.TargetWorkID && left.TargetRole == right.TargetRole &&
 		left.TargetBrief == right.TargetBrief && left.TargetPlan == right.TargetPlan && left.TargetPhase == right.TargetPhase &&
+		left.TargetRevision == right.TargetRevision &&
 		sameCoordinatorStrings(left.TargetRoles, right.TargetRoles) && sameCoordinatorStrings(left.TargetCapabilities, right.TargetCapabilities)
 }
 
@@ -746,22 +781,23 @@ func coordinatorApprovalSourceMatches(state *CoordinatorState, delivery Coordina
 
 func coordinatorApprovalPayloadMatches(id string, delivery CoordinatorDelivery, event CoordinatorEvent) error {
 	var payload struct {
-		Decision     string   `json:"decision"`
-		ReplyTo      string   `json:"reply_to"`
-		WorkID       string   `json:"approved_work_id"`
-		Role         string   `json:"approved_role"`
-		Brief        string   `json:"approved_brief"`
-		Plan         string   `json:"approved_plan"`
-		Phase        string   `json:"approved_phase"`
-		Roles        []string `json:"approved_roles"`
-		Capabilities []string `json:"approved_capabilities"`
+		Decision         string   `json:"decision"`
+		ReplyTo          string   `json:"reply_to"`
+		WorkID           string   `json:"approved_work_id"`
+		Role             string   `json:"approved_role"`
+		Brief            string   `json:"approved_brief"`
+		Plan             string   `json:"approved_plan"`
+		Phase            string   `json:"approved_phase"`
+		SnapshotRevision string   `json:"approved_snapshot_revision"`
+		Roles            []string `json:"approved_roles"`
+		Capabilities     []string `json:"approved_capabilities"`
 	}
 	if err := json.Unmarshal(event.Payload, &payload); err != nil {
 		return fmt.Errorf("decode coordinator approval decision: %w", err)
 	}
 	if payload.ReplyTo != id || !validCoordinatorUserDecision(payload.Decision) ||
 		payload.WorkID != delivery.TargetWorkID || payload.Role != delivery.TargetRole || payload.Brief != delivery.TargetBrief ||
-		payload.Plan != delivery.TargetPlan || payload.Phase != delivery.TargetPhase ||
+		payload.Plan != delivery.TargetPlan || payload.Phase != delivery.TargetPhase || payload.SnapshotRevision != delivery.TargetRevision ||
 		!sameCoordinatorStrings(payload.Roles, delivery.TargetRoles) || !sameCoordinatorStrings(payload.Capabilities, delivery.TargetCapabilities) {
 		return fmt.Errorf("coordinator decision does not match the approved work snapshot")
 	}

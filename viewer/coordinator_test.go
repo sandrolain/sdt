@@ -151,7 +151,7 @@ func TestCoordinatorMessageQueuesDurablyForTheProjectService(t *testing.T) {
 	if err := json.NewDecoder(response.Body).Decode(&view); err != nil {
 		t.Fatal(err)
 	}
-	if len(view.Messages) != 1 || view.Messages[0].Role != "user" || view.Messages[0].Status != delegation.CoordinatorEventPending {
+	if len(view.Messages) != 1 || view.Messages[0].Role != "user" || view.Messages[0].Status != "accepted" {
 		t.Fatalf("unexpected persistent conversation: %+v", view.Messages)
 	}
 	state, err := s.coordinatorStore.ReadCoordinatorState()
@@ -175,6 +175,87 @@ func TestCoordinatorMessageQueuesDurablyForTheProjectService(t *testing.T) {
 	}
 	if len(reopened.Messages) != 1 || reopened.Messages[0].ID != view.Messages[0].ID {
 		t.Fatalf("conversation changed after re-read: %+v", reopened.Messages)
+	}
+}
+
+func TestCoordinatorRetryRequeuesTerminalMessageWithSameEventID(t *testing.T) {
+	s := newCoordinatorViewerCore(t)
+	message := httptest.NewRequest(http.MethodPost, coordinatorMessagePath, strings.NewReader(`{"request_id":"message-retry","text":"Summarize task status"}`))
+	message.Host = "127.0.0.1:8080"
+	message.Header.Set("Origin", "http://127.0.0.1:8080")
+	accepted := httptest.NewRecorder()
+	s.handleCoordinatorMessage(accepted, message)
+	var view coordinatorConversationView
+	if err := json.NewDecoder(accepted.Body).Decode(&view); err != nil {
+		t.Fatal(err)
+	}
+	eventID := view.Messages[0].ID
+	now := time.Now().UTC()
+	for attempt := 0; attempt < 3; attempt++ {
+		if _, err := s.coordinatorStore.ClaimCoordinatorEvent(eventID, "test", now.Add(time.Duration(attempt)*2*time.Minute), time.Minute); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.coordinatorStore.SetCoordinatorEventError(eventID, "provider timeout"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	retry := httptest.NewRequest(http.MethodPost, coordinatorRetryPath, strings.NewReader(`{"event_id":"`+eventID+`"}`))
+	retry.Host = "127.0.0.1:8080"
+	retry.Header.Set("Origin", "http://127.0.0.1:8080")
+	response := httptest.NewRecorder()
+	s.handleCoordinatorRetry(response, retry)
+	if response.Code != http.StatusOK {
+		t.Fatalf("retry status = %d: %s", response.Code, response.Body.String())
+	}
+	if err := json.NewDecoder(response.Body).Decode(&view); err != nil {
+		t.Fatal(err)
+	}
+	if len(view.Messages) != 1 || view.Messages[0].ID != eventID || view.Messages[0].Status != "accepted" {
+		t.Fatalf("retry changed message identity or failed to requeue it: %+v", view.Messages)
+	}
+}
+
+func TestCoordinatorChatApprovalDecisionUsesFrozenPlanSnapshot(t *testing.T) {
+	s := newCoordinatorViewerCore(t)
+	store := s.coordinatorStore
+	conversation, err := ensureCoordinatorConversation(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := delegation.CoordinatorEvent{ID: "chat-source", Kind: delegation.CoordinatorEventUserMessage, ConversationID: conversation.ID, DestinationChatID: "main", Payload: json.RawMessage(`{"text":"Run the accepted check"}`)}
+	if err := store.EnqueueCoordinatorEvent(source); err != nil {
+		t.Fatal(err)
+	}
+	approval := delegation.CoordinatorDelivery{
+		ID: "chat-approval", ConversationID: conversation.ID, EventID: source.ID, DestinationChatID: "main",
+		Kind: coordinatorApprovalKind, Content: "Approve this check?", TargetWorkID: "c1", TargetRole: "backend",
+		TargetBrief: "Run the accepted check", TargetPlan: "context/plan/current.md", TargetPhase: "Phase 1",
+		TargetRoles: []string{"backend"}, TargetRevision: "plan-snapshot-sha256",
+	}
+	if _, err := store.RecordCoordinatorDelivery(approval); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"request_id":"decision-1","approval_id":"chat-approval","revision":0,"snapshot_revision":"plan-snapshot-sha256","decision":"approve"}`
+	request := httptest.NewRequest(http.MethodPost, coordinatorDecisionPath, strings.NewReader(body))
+	request.Host = "127.0.0.1:8080"
+	request.Header.Set("Origin", "http://127.0.0.1:8080")
+	response := httptest.NewRecorder()
+	s.handleCoordinatorDecision(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("decision status = %d: %s", response.Code, response.Body.String())
+	}
+	state, err := store.ReadCoordinatorState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	decisionID := coordinatorChatEventID("decision", "main", "decision-1")
+	if state.Deliveries[approval.ID].DecisionEventID != decisionID || state.Deliveries[approval.ID].ResolvedAt.IsZero() {
+		t.Fatalf("chat approval decision was not durably bound: %+v", state.Deliveries[approval.ID])
+	}
+	for _, event := range state.Events {
+		if event.ID == decisionID && (event.WorkID != "" || event.Revision != 0) {
+			t.Fatalf("chat approval invented a source task revision: %+v", event)
+		}
 	}
 }
 
@@ -268,8 +349,25 @@ func TestCoordinatorScopeSelectsOnlyPendingItemsFromOneActivePlan(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if scope.Plan != "context/plan/accepted.md" || scope.Phase != "Phase 1 — Setup" || len(scope.Items) != 1 || scope.Items["c1"].Roles[0] != "backend" {
+	if scope.Plan != "context/plan/accepted.md" || scope.Phase != "Phase 1 — Setup" || scope.Revision == "" || len(scope.Items) != 1 || scope.Items["c1"].Roles[0] != "backend" {
 		t.Fatalf("unexpected authorized scope: %+v", scope)
+	}
+}
+
+func TestCoordinatorStatusFactsRemainAvailableWithoutAnActivePlan(t *testing.T) {
+	root := t.TempDir()
+	if err := delegation.NewStore(root).Create(delegation.Task{
+		ID: "status-task", Brief: "Review the parser", Status: delegation.TaskRunning, Deadline: time.Now().Add(time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s := &server{root: root}
+	scope, err := s.coordinatorScope()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if scope.Plan != coordinatorNoScope || len(scope.Items) != 0 || len(scope.TaskFacts) != 1 || scope.TaskFacts[0].ID != "status-task" || scope.TaskFacts[0].Status != string(delegation.TaskQueued) {
+		t.Fatalf("status snapshot was coupled to dispatch scope: %+v", scope)
 	}
 }
 

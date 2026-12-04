@@ -52,6 +52,7 @@ import { is2DVariant } from "../lib/pet/types";
 import {
   Suspense,
   lazy,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -141,6 +142,7 @@ export function AgentPanel({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const [chatView, setChatView] = useState<"project" | "direct">("direct");
   const [phase, setPhase] = useState<Phase>("loading");
   const [state, setState] = useState<AgentState | null>(null);
   const [message, setMessage] = useState("");
@@ -161,20 +163,31 @@ export function AgentPanel({
    * frame carries no `command` (it does not change while a stream is open), so the
    * panel keeps the one it already has.
    */
-  const applyStatus = (frame: AgentStatusFrame) => {
-    apply({
-      activated: frame.activated,
-      connected: frame.connected,
-      status: frame.status,
-      session: frame.sessionId,
-      model: frame.model,
-      error: frame.error,
-      command: state?.command,
-      // A posture frame carries no declaration: it is config, and it does not change while
-      // a stream is open.
-      models: state?.models,
-    });
-  };
+  const applyStatus = useCallback(
+    (frame: AgentStatusFrame) => {
+      const next = {
+        activated: frame.activated,
+        connected: frame.connected,
+        status: frame.status,
+        session: frame.sessionId,
+        model: frame.model,
+        error: frame.error,
+        command: state?.command,
+        // A posture frame carries no declaration: it is config, and it does not change while
+        // a stream is open.
+        models: state?.models,
+      };
+      setState(next);
+      setMessage(next.error ?? "");
+      setPhase(phaseFrom(next));
+    },
+    [state],
+  );
+  const applyStatusRef = useRef(applyStatus);
+
+  useEffect(() => {
+    applyStatusRef.current = applyStatus;
+  }, [applyStatus]);
 
   const fail = (reason: string) => {
     setMessage(reason);
@@ -219,7 +232,7 @@ export function AgentPanel({
         setEnvelope(next);
         setSession(next.sessionId);
       },
-      onStatus: applyStatus,
+      onStatus: (frame) => applyStatusRef.current(frame),
       onClose: () => {
         // The stream ends when the agent it was carrying is gone — a restart, a stop — and
         // the bridge, not this panel, knows which one it was: re-reading its posture is what
@@ -403,7 +416,7 @@ export function AgentPanel({
       <Modal>
         <Dialog
           className="agent-panel"
-          aria-label="Agent chat"
+          aria-label="Project chat"
           style={
             {
               "--agent-panel-w": `${width}px`,
@@ -415,10 +428,12 @@ export function AgentPanel({
             <>
               <PanelResizeHandle width={width} onDrag={dragPanel} onCommit={commitPanel} />
               <header className="agent-panel__header">
-                <h2 className="agent-panel__title">Agent</h2>
+                <h2 className="agent-panel__title">
+                  {chatView === "project" ? "Project chat" : "Direct ACP chat"}
+                </h2>
                 {/* The pet is a preference; the state is information. With the pet off the
                     word moves here, from the one machine that also drives the band. */}
-                {!petOn && (
+                {!petOn && chatView === "direct" && (
                   <AgentStateWord
                     phase={phase}
                     state={petState}
@@ -496,135 +511,167 @@ export function AgentPanel({
               <div
                 id="agent-panel-view-agent"
                 className={`agent-panel__body${
-                  phase === "active" && envelope ? " agent-panel__body--thread" : ""
+                  chatView === "direct" && phase === "active" && envelope
+                    ? " agent-panel__body--thread"
+                    : ""
                 }`}
               >
-                {phase === "loading" && <p className="agent-panel__note">Reading the bridge…</p>}
-
-                {phase === "error" && (
-                  <div className="agent-panel__activation">
-                    <p className="agent-panel__note agent-panel__note--error">{message}</p>
-                    {configured ? (
-                      <button
-                        type="button"
-                        className="agent-panel__action agent-panel__action--secondary"
-                        onClick={() => void start()}
-                      >
-                        Start the agent again
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="agent-panel__action agent-panel__action--secondary"
-                        onClick={() => void readState()}
-                      >
-                        Read the bridge state again
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {phase === "stopped" && (
-                  <div className="agent-panel__activation">
-                    {configured ? (
-                      <>
-                        <p className="agent-panel__note">
-                          {message === "" ? "The agent is not running." : message}
-                        </p>
-                        <button
-                          type="button"
-                          className="agent-panel__action"
-                          onClick={() => void start()}
-                        >
-                          Start the agent
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <p className="agent-panel__note">
-                          This project declares no agent. Set <code>agent.command</code> in{" "}
-                          <code>.sdt.yaml</code> and reopen this panel.
-                        </p>
-                        <button
-                          type="button"
-                          className="agent-panel__action agent-panel__action--secondary"
-                          onClick={() => void readState()}
-                        >
-                          Read the bridge state again
-                        </button>
-                      </>
-                    )}
-                  </div>
-                )}
-
-                {phase === "starting" && (
-                  <p className="agent-panel__note">Starting the agent the project declares…</p>
-                )}
-
-                {phase === "restarting" && (
-                  <p className="agent-panel__note">
-                    {message === ""
-                      ? "The agent exited; starting it again…"
-                      : `${message} — starting it again…`}
-                  </p>
-                )}
-
-                {phase === "active" && (
-                  // The thread renders from the first active frame: an empty one is the
-                  // converter's own state, so the composer is usable before the bridge has
-                  // sent anything and the reader is never met by a dead panel.
-                  <AgentThread
-                    thread={envelope?.thread ?? { sessionId: session, messages: [] }}
-                    onAnswer={(requestId, optionId) =>
-                      tell(permissionCommand(requestId, optionId, session))
-                    }
-                    onElicitation={(requestId, action, content) =>
-                      tell(elicitationCommand(requestId, action, content, session))
-                    }
-                    onSend={sendPrompt}
-                    onCancel={() => tell(cancelCommand(session))}
+                <div className="agent-panel__chat-tabs" role="group" aria-label="Chat type">
+                  <button
+                    type="button"
+                    aria-pressed={chatView === "project"}
+                    aria-controls="project-chat-panel"
+                    onClick={() => setChatView("project")}
                   >
-                    {/* The footer reads the same state the panel does, and it lives inside
-                        the runtime because the composer is a runtime primitive now. */}
-                    {message !== "" && (
-                      <p className="agent-panel__note agent-panel__note--error">{message}</p>
+                    Project chat
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={chatView === "direct"}
+                    aria-controls="direct-chat-panel"
+                    onClick={() => setChatView("direct")}
+                  >
+                    Direct ACP chat
+                  </button>
+                </div>
+                {chatView === "project" ? (
+                  <div id="project-chat-panel" role="tabpanel" aria-label="Project chat">
+                    <CoordinatorConversation />
+                  </div>
+                ) : (
+                  <div id="direct-chat-panel" role="tabpanel" aria-label="Direct ACP chat">
+                    {phase === "loading" && (
+                      <p className="agent-panel__note">Reading the bridge…</p>
                     )}
-                    {model && modelChoices.length > 0 && (
-                      <div className="agent-panel__model">
-                        <ComboBox
-                          ariaLabel="Model"
-                          label="Model"
-                          options={modelChoices}
-                          selectedKey={model.currentValue ?? null}
-                          onSelectionChange={(key) => {
-                            // The choice is sent and the control waits for the agent to confirm
-                            // it: nothing moves here until the thread says the agent took it, and
-                            // a refusal leaves the sentence above this control and the model
-                            // unchanged.
-                            if (typeof key !== "string" || key === model.currentValue) return;
-                            tell(configCommand(model.id, key, session));
-                          }}
-                        />
+
+                    {phase === "error" && (
+                      <div className="agent-panel__activation">
+                        <p className="agent-panel__note agent-panel__note--error">{message}</p>
+                        {configured ? (
+                          <button
+                            type="button"
+                            className="agent-panel__action agent-panel__action--secondary"
+                            onClick={() => void start()}
+                          >
+                            Start the agent again
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="agent-panel__action agent-panel__action--secondary"
+                            onClick={() => void readState()}
+                          >
+                            Read the bridge state again
+                          </button>
+                        )}
                       </div>
                     )}
-                    {/* The declaration named nothing this agent offers — a stale id, or a list
+
+                    {phase === "stopped" && (
+                      <div className="agent-panel__activation">
+                        {configured ? (
+                          <>
+                            <p className="agent-panel__note">
+                              {message === "" ? "The agent is not running." : message}
+                            </p>
+                            <button
+                              type="button"
+                              className="agent-panel__action"
+                              onClick={() => void start()}
+                            >
+                              Start the agent
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <p className="agent-panel__note">
+                              This project declares no agent. Set <code>agent.command</code> in{" "}
+                              <code>.sdt.yaml</code> and reopen this panel.
+                            </p>
+                            <button
+                              type="button"
+                              className="agent-panel__action agent-panel__action--secondary"
+                              onClick={() => void readState()}
+                            >
+                              Read the bridge state again
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    {phase === "starting" && (
+                      <p className="agent-panel__note">Starting the agent the project declares…</p>
+                    )}
+
+                    {phase === "restarting" && (
+                      <p className="agent-panel__note">
+                        {message === ""
+                          ? "The agent exited; starting it again…"
+                          : `${message} — starting it again…`}
+                      </p>
+                    )}
+
+                    {phase === "active" && (
+                      // The thread renders from the first active frame: an empty one is the
+                      // converter's own state, so the composer is usable before the bridge has
+                      // sent anything and the reader is never met by a dead panel.
+                      <AgentThread
+                        thread={envelope?.thread ?? { sessionId: session, messages: [] }}
+                        onAnswer={(requestId, optionId) =>
+                          tell(permissionCommand(requestId, optionId, session))
+                        }
+                        onElicitation={(requestId, action, content) =>
+                          tell(elicitationCommand(requestId, action, content, session))
+                        }
+                        onSend={sendPrompt}
+                        onCancel={() => tell(cancelCommand(session))}
+                      >
+                        {/* The footer reads the same state the panel does, and it lives inside
+                        the runtime because the composer is a runtime primitive now. */}
+                        {message !== "" && (
+                          <p className="agent-panel__note agent-panel__note--error">{message}</p>
+                        )}
+                        {model && modelChoices.length > 0 && (
+                          <div className="agent-panel__model">
+                            <ComboBox
+                              ariaLabel="Model"
+                              label="Model"
+                              options={modelChoices}
+                              selectedKey={model.currentValue ?? null}
+                              onSelectionChange={(key) => {
+                                // The choice is sent and the control waits for the agent to confirm
+                                // it: nothing moves here until the thread says the agent took it, and
+                                // a refusal leaves the sentence above this control and the model
+                                // unchanged.
+                                if (typeof key !== "string" || key === model.currentValue) return;
+                                tell(configCommand(model.id, key, session));
+                              }}
+                            />
+                          </div>
+                        )}
+                        {/* The declaration named nothing this agent offers — a stale id, or a list
                         written for another agent. No picker instead of an empty one, and the
                         model the session is on, so the reader is not left guessing either. */}
-                    {offered?.declared && !offered.matched && (
-                      <div className="agent-panel__model">
-                        <p className="agent-panel__note agent-panel__model-note">
-                          No model this agent offers is one this project declares
-                          {model?.currentValue ? ` — the session is on ${model.currentValue}` : ""}.
-                        </p>
-                      </div>
+                        {offered?.declared && !offered.matched && (
+                          <div className="agent-panel__model">
+                            <p className="agent-panel__note agent-panel__model-note">
+                              No model this agent offers is one this project declares
+                              {model?.currentValue
+                                ? ` — the session is on ${model.currentValue}`
+                                : ""}
+                              .
+                            </p>
+                          </div>
+                        )}
+                        <AgentComposer
+                          sentPrompts={sentPrompts}
+                          commands={envelope?.thread.commands ?? []}
+                        />
+                      </AgentThread>
                     )}
-                    <AgentComposer
-                      sentPrompts={sentPrompts}
-                      commands={envelope?.thread.commands ?? []}
-                    />
-                  </AgentThread>
+                  </div>
                 )}
-                <CoordinatorConversation />
               </div>
             </>
           )}

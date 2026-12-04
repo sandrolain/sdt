@@ -496,6 +496,36 @@
     flex: 1;
     min-height: 0;
   }
+  .agent-panel__chat-tabs {
+    display: flex;
+    gap: 0.4rem;
+    flex: none;
+  }
+  .agent-panel__chat-tabs button {
+    min-height: 2.5rem;
+    padding: 0.4rem 0.7rem;
+    color: var(--fg-dim);
+    background: var(--bg-rise);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    font: inherit;
+    cursor: pointer;
+  }
+  .agent-panel__chat-tabs button[aria-pressed="true"] {
+    color: var(--fg);
+    border-color: var(--accent);
+  }
+  .agent-panel__chat-tabs button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  #project-chat-panel,
+  #direct-chat-panel {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    flex-direction: column;
+  }
   .agent-panel__note {
     color: var(--fg-dim);
     font-size: 0.9rem;
@@ -587,15 +617,22 @@
   }
   .coordinator-chat__messages {
     display: flex;
-    flex: none;
+    flex: 1;
     min-height: 0;
-    max-height: min(32vh, 12rem);
+    max-height: none;
     flex-direction: column;
     gap: 0.6rem;
     overflow-y: auto;
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+  .coordinator-chat {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    flex-direction: column;
+    gap: 0.6rem;
   }
   .coordinator-chat__kind {
     display: block;
@@ -623,6 +660,15 @@
     width: 100%;
     min-height: 4rem;
     resize: vertical;
+  }
+  .coordinator-chat__composer-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+  }
+  .coordinator-chat__composer-actions .agent-panel__action {
+    min-height: 2.5rem;
   }
   .agent-panel__part {
     margin: 0;

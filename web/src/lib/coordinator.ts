@@ -1,13 +1,22 @@
 export const COORDINATOR_STATE_PATH = "/api/coordinator/state";
 export const COORDINATOR_MESSAGE_PATH = "/api/coordinator/message";
 export const COORDINATOR_DECISION_PATH = "/api/coordinator/decision";
+export const COORDINATOR_RETRY_PATH = "/api/coordinator/retry";
 
 export interface CoordinatorMessage {
   id: string;
   role: "user" | "assistant";
   text: string;
   kind?: string;
-  status?: "pending" | "claimed" | "acknowledged" | "retrying";
+  status?:
+    | "accepted"
+    | "processing"
+    | "completed"
+    | "failed"
+    | "retrying"
+    | "pending"
+    | "claimed"
+    | "acknowledged";
   error?: string;
   created_at: string;
   reply_id?: string;
@@ -16,6 +25,8 @@ export interface CoordinatorMessage {
   target_work_id?: string;
   target_role?: string;
   target_brief?: string;
+  snapshot_revision?: string;
+  task_ids?: string[];
   requires_decision?: boolean;
   skipped_count?: number;
 }
@@ -46,16 +57,32 @@ export async function sendCoordinatorMessage(
   return readCoordinatorResponse(response);
 }
 
+export async function retryCoordinatorEvent(eventId: string): Promise<CoordinatorConversation> {
+  const response = await fetch(COORDINATOR_RETRY_PATH, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ event_id: eventId }),
+  });
+  return readCoordinatorResponse(response);
+}
+
 export async function sendCoordinatorDecision(
   requestId: string,
   approvalId: string,
   revision: number,
   decision: "approve" | "reject",
+  snapshotRevision?: string,
 ): Promise<CoordinatorConversation> {
   const response = await fetch(COORDINATOR_DECISION_PATH, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ request_id: requestId, approval_id: approvalId, revision, decision }),
+    body: JSON.stringify({
+      request_id: requestId,
+      approval_id: approvalId,
+      revision,
+      snapshot_revision: snapshotRevision,
+      decision,
+    }),
   });
   return readCoordinatorResponse(response);
 }
