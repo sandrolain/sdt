@@ -52,7 +52,7 @@ func TestRecordBrokerObservationPersistsRevisionCursorAndDeduplicates(t *testing
 }
 
 func TestAgentTaskBrokerCommandsAreRegistered(t *testing.T) {
-	for _, path := range [][]string{{"agent", "task", "broker", "start"}, {"agent", "task", "broker", "stop"}, {"agent", "task", "broker", "status"}} {
+	for _, path := range [][]string{{"agent", "task", "broker", "start"}, {"agent", "task", "broker", "stop"}, {"agent", "task", "broker", "status"}, {"agent", "task", "events", "list"}} {
 		if _, _, err := rootCmd.Find(path); err != nil {
 			t.Fatalf("command %v not registered: %v", path, err)
 		}

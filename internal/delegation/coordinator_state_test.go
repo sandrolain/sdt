@@ -61,6 +61,24 @@ func TestCoordinatorStateSurvivesStoreRestart(t *testing.T) {
 	}
 }
 
+func TestCoordinatorStateWithoutTaskReservationsRemainsReadable(t *testing.T) {
+	store := NewStore(t.TempDir())
+	if err := os.MkdirAll(store.Root(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	legacy := []byte(`{"schema_version":1,"conversation":{"id":"conversation"},"events":[],"actions":{},"deliveries":{},"notifications":{}}`)
+	if err := os.WriteFile(filepath.Join(store.Root(), "coordinator.json"), legacy, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	state, err := store.ReadCoordinatorState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Conversation.ID != "conversation" || state.TaskReservations == nil || len(state.TaskReservations) != 0 {
+		t.Fatalf("legacy coordinator state = %+v", state)
+	}
+}
+
 func TestCoordinatorStateReadsLegacySchemaWithoutNewFields(t *testing.T) {
 	store := NewStore(t.TempDir())
 	legacy := `{"schema_version":1,"conversation":{"id":"project-chat"},"events":[{"id":"legacy-event","kind":"task_transition","conversation_id":"project-chat","status":"pending"}]}`
@@ -183,6 +201,42 @@ func TestCoordinatorEventRetryIsIdempotentAndConflictIsAtomic(t *testing.T) {
 	state, err := store.ReadCoordinatorState()
 	if err != nil || len(state.Events) != 1 || string(state.Events[0].Payload) != string(event.Payload) {
 		t.Fatalf("conflicting retry changed durable state: %+v, %v", state, err)
+	}
+}
+
+func TestInternalTaskEventRetryConflictAndDisposition(t *testing.T) {
+	store := NewStore(t.TempDir())
+	if err := store.SetCoordinatorConversation(CoordinatorConversation{ID: "conversation"}); err != nil {
+		t.Fatal(err)
+	}
+	scope := internalTestScope("assignment-1")
+	if err := store.EnqueueInternalTaskEvent("timer-occurrence-1", "timer", "assignment-1", "backend", scope); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.EnqueueInternalTaskEvent("timer-occurrence-1", "timer", "assignment-1", "backend", scope); err != nil {
+		t.Fatalf("identical retry failed: %v", err)
+	}
+	if err := store.EnqueueInternalTaskEvent("timer-occurrence-1", "other", "assignment-1", "backend", scope); err == nil {
+		t.Fatal("conflicting reuse of event ID was accepted")
+	}
+	changedScope := internalTestScope("assignment-1")
+	changedItem := changedScope.Items["assignment-1"]
+	changedItem.Brief = "Changed after event creation"
+	changedScope.Items["assignment-1"] = changedItem
+	if err := store.EnqueueInternalTaskEvent("timer-occurrence-1", "timer", "assignment-1", "backend", changedScope); err == nil {
+		t.Fatal("retry with a changed assignment snapshot was accepted")
+	}
+	if err := store.EnqueueInternalTaskEvent("timer-occurrence-2", "timer", "assignment-1", "reviewer", scope); err == nil {
+		t.Fatal("event with a role outside the assignment was accepted")
+	}
+	events, err := store.CoordinatorEvents()
+	if err != nil || len(events) != 1 || events[0].Status != CoordinatorEventPending || events[0].Producer != "timer" {
+		t.Fatalf("event ledger = %+v, %v", events, err)
+	}
+	restarted := &Store{root: store.Root()}
+	recovered, err := restarted.CoordinatorEvents()
+	if err != nil || len(recovered) != 1 || recovered[0].Status != CoordinatorEventPending || recovered[0].ID != "timer-occurrence-1" {
+		t.Fatalf("pending event did not survive store restart: %+v, %v", recovered, err)
 	}
 }
 

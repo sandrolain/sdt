@@ -11,6 +11,54 @@ import (
 	"time"
 )
 
+func internalTestScope(workID string) CoordinatorScope {
+	return CoordinatorScope{Plan: "plan.md", Phase: "Phase 1", Items: map[string]CoordinatorWorkItem{
+		workID: {ID: workID, Brief: "Run the assigned check", Plan: "plan.md", Phase: "Phase 1", Roles: []string{"backend"}},
+	}}
+}
+
+func internalTestScopeWithRoles(workID string, roles ...string) CoordinatorScope {
+	scope := internalTestScope(workID)
+	item := scope.Items[workID]
+	item.Roles = append([]string(nil), roles...)
+	scope.Items[workID] = item
+	return scope
+}
+
+func seedHistoricalInternalAction(t *testing.T, store *Store, eventID, role, taskID string, scope CoordinatorScope, receipt bool) {
+	t.Helper()
+	item := scope.Items["assignment"]
+	if err := store.EnqueueInternalTaskEvent(eventID, "timer", item.ID, role, scope); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.updateCoordinatorState(func(state *CoordinatorState) error {
+		if receipt {
+			for i := range state.Events {
+				if state.Events[i].ID == eventID {
+					state.Events[i].Status = CoordinatorEventAdmitted
+					state.Events[i].TaskID = taskID
+					state.Events[i].AcknowledgedAt = time.Now().UTC()
+				}
+			}
+		}
+		action := coordinatorAction(coordinatorActionID(eventID), eventID, taskID, item, role)
+		state.Actions[action.ID] = action
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func createInternalTaskFixture(t *testing.T, store *Store, item CoordinatorWorkItem, role, taskID string) {
+	t.Helper()
+	if err := store.Create(Task{
+		ID: taskID, Role: role, Brief: item.Brief, PlanReference: item.Plan, PlanPhase: item.Phase,
+		RequiredCapabilities: append([]string(nil), item.Capabilities...), Deadline: time.Now().Add(time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCoordinatorRuntimeDispatchUsesHostScopeAndReplaysStableTask(t *testing.T) {
 	store := NewStore(t.TempDir())
 	seedCoordinatorEvent(t, store, "event1", CoordinatorEventUserMessage)
@@ -218,6 +266,628 @@ func TestCoordinatorRuntimeDispatchesMultipleItemsWithStableReceipts(t *testing.
 	}
 	if got := state.Deliveries[coordinatorDeliveryID("event-batch")].Content; got != "I assigned both checks." {
 		t.Fatalf("delivery = %q", got)
+	}
+}
+
+func TestInternalEventDispatchDoesNotRunConversationAndPersistsAdmission(t *testing.T) {
+	store := NewStore(t.TempDir())
+	if err := store.SetCoordinatorConversation(CoordinatorConversation{ID: "conversation"}); err != nil {
+		t.Fatal(err)
+	}
+	scope := internalTestScope("assignment")
+	if err := store.EnqueueInternalTaskEvent("internal-dispatch", "timer", "assignment", "backend", scope); err != nil {
+		t.Fatal(err)
+	}
+	// Reopen the project store to model a broker restart before admission.
+	store = &Store{root: store.Root()}
+	dispatches := 0
+	runtime := CoordinatorRuntime{
+		Store: store, Owner: "test", Lease: time.Minute,
+		Dispatch: func(_ context.Context, taskID string, _ CoordinatorWorkItem, _ string) error {
+			dispatches++
+			fingerprint, err := coordinatorAssignmentFingerprint(scope, scope.Items["assignment"])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if taskID != coordinatorInternalTaskID(fingerprint, "backend") {
+				t.Fatalf("unstable task id %q", taskID)
+			}
+			return nil
+		},
+	}
+	if err := runtime.ProcessInternalEvent(context.Background(), "internal-dispatch", scope); err != nil {
+		t.Fatal(err)
+	}
+	events, err := store.CoordinatorEvents()
+	if err != nil || len(events) != 1 || events[0].Status != CoordinatorEventAdmitted || events[0].TaskID == "" {
+		t.Fatalf("internal event disposition = %+v, %v", events, err)
+	}
+	if dispatches != 1 {
+		t.Fatalf("dispatches = %d, want 1", dispatches)
+	}
+}
+
+func TestInternalEventRecoveryAfterDispatchBeforeReceiptUsesStableTaskID(t *testing.T) {
+	store := NewStore(t.TempDir())
+	if err := store.SetCoordinatorConversation(CoordinatorConversation{ID: "conversation"}); err != nil {
+		t.Fatal(err)
+	}
+	scope := internalTestScope("assignment")
+	if err := store.EnqueueInternalTaskEvent("internal-recovery", "timer", "assignment", "backend", scope); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	claimed, err := store.ClaimCoordinatorEvent("internal-recovery", "old-worker", now, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	runtime := CoordinatorRuntime{Store: store, Owner: "new-worker", Lease: time.Minute, Now: func() time.Time { return now.Add(2 * time.Minute) }}
+	runtime.Dispatch = func(_ context.Context, taskID string, _ CoordinatorWorkItem, _ string) error {
+		ids = append(ids, taskID)
+		return nil
+	}
+	fingerprint, err := coordinatorAssignmentFingerprint(scope, scope.Items["assignment"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	taskID := coordinatorInternalTaskID(fingerprint, "backend")
+	if _, err := runtime.dispatchActionWithTaskID(context.Background(), claimed, scope.Items["assignment"], "backend", coordinatorActionID(claimed.ID), taskID); err != nil {
+		t.Fatal(err)
+	}
+	if err := runtime.ProcessInternalEvent(context.Background(), claimed.ID, scope); err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 2 || ids[0] != ids[1] {
+		t.Fatalf("replayed task IDs = %v", ids)
+	}
+	events, err := store.CoordinatorEvents()
+	if err != nil || len(events) != 1 || events[0].Status != CoordinatorEventAdmitted || events[0].TaskID != ids[0] {
+		t.Fatalf("recovered event = %+v, %v", events, err)
+	}
+}
+
+func TestInternalEventRejectsAssignmentOutsideCurrentScope(t *testing.T) {
+	store := NewStore(t.TempDir())
+	if err := store.SetCoordinatorConversation(CoordinatorConversation{ID: "conversation"}); err != nil {
+		t.Fatal(err)
+	}
+	origin := internalTestScope("removed-assignment")
+	if err := store.EnqueueInternalTaskEvent("internal-stale", "timer", "removed-assignment", "backend", origin); err != nil {
+		t.Fatal(err)
+	}
+	runtime := CoordinatorRuntime{Store: store, Owner: "test", Lease: time.Minute, Dispatch: func(context.Context, string, CoordinatorWorkItem, string) error {
+		t.Fatal("unauthorized assignment was dispatched")
+		return nil
+	}}
+	err := runtime.ProcessInternalEvent(context.Background(), "internal-stale", CoordinatorScope{Plan: "plan.md", Phase: "Phase 1", Items: map[string]CoordinatorWorkItem{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, err := store.CoordinatorEvents()
+	if err != nil || len(events) != 1 || events[0].Status != CoordinatorEventRejected || !strings.Contains(events[0].LastError, "current approved scope") {
+		t.Fatalf("rejected event = %+v, %v", events, err)
+	}
+}
+
+func TestInternalEventRejectsReusedChecklistIDFromDifferentPlan(t *testing.T) {
+	store := NewStore(t.TempDir())
+	if err := store.SetCoordinatorConversation(CoordinatorConversation{ID: "conversation"}); err != nil {
+		t.Fatal(err)
+	}
+	origin := CoordinatorScope{Plan: "plan-original.md", Phase: "Phase 1", Items: map[string]CoordinatorWorkItem{
+		"c1": {ID: "c1", Brief: "Original assignment", Plan: "plan-original.md", Phase: "Phase 1", Roles: []string{"backend"}},
+	}}
+	if err := store.EnqueueInternalTaskEvent("internal-origin-plan", "timer", "c1", "backend", origin); err != nil {
+		t.Fatal(err)
+	}
+	dispatches := 0
+	runtime := CoordinatorRuntime{Store: store, Owner: "test", Lease: time.Minute, Dispatch: func(context.Context, string, CoordinatorWorkItem, string) error {
+		dispatches++
+		return nil
+	}}
+	// This plan reused c1 for unrelated work after the event was queued.
+	current := CoordinatorScope{Plan: "plan-new.md", Phase: "Phase 1", Items: map[string]CoordinatorWorkItem{
+		"c1": {ID: "c1", Brief: "Different assignment", Plan: "plan-new.md", Phase: "Phase 1", Roles: []string{"backend"}},
+	}}
+	if err := runtime.ProcessInternalEvent(context.Background(), "internal-origin-plan", current); err != nil {
+		t.Fatal(err)
+	}
+	events, err := store.CoordinatorEvents()
+	if err != nil || len(events) != 1 || events[0].Status != CoordinatorEventRejected {
+		t.Fatalf("reused checklist ID disposition = %+v, %v", events, err)
+	}
+	if dispatches != 0 {
+		t.Fatalf("dispatches = %d, want 0 for a changed assignment snapshot", dispatches)
+	}
+}
+
+func TestLegacyInternalEventWithoutOriginFingerprintIsRejected(t *testing.T) {
+	store := NewStore(t.TempDir())
+	if err := store.SetCoordinatorConversation(CoordinatorConversation{ID: "conversation"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.updateCoordinatorState(func(state *CoordinatorState) error {
+		state.Events = append(state.Events, CoordinatorEvent{
+			ID: "legacy-internal", Kind: CoordinatorEventInternalTask, Producer: "timer",
+			ConversationID: "conversation", WorkID: "assignment", TargetRole: "backend", Status: CoordinatorEventPending,
+		})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	dispatches := 0
+	runtime := CoordinatorRuntime{Store: store, Owner: "test", Lease: time.Minute, Dispatch: func(context.Context, string, CoordinatorWorkItem, string) error {
+		dispatches++
+		return nil
+	}}
+	if err := runtime.ProcessInternalEvent(context.Background(), "legacy-internal", internalTestScope("assignment")); err != nil {
+		t.Fatal(err)
+	}
+	events, err := store.CoordinatorEvents()
+	if err != nil || len(events) != 1 || events[0].Status != CoordinatorEventRejected || !strings.Contains(events[0].LastError, "no originating assignment fingerprint") {
+		t.Fatalf("legacy event disposition = %+v, %v", events, err)
+	}
+	if dispatches != 0 {
+		t.Fatalf("dispatches = %d, want 0 for an unpinned legacy event", dispatches)
+	}
+}
+
+func TestDistinctInternalEventsReuseOneTaskIDForPinnedAssignment(t *testing.T) {
+	store := NewStore(t.TempDir())
+	if err := store.SetCoordinatorConversation(CoordinatorConversation{ID: "conversation"}); err != nil {
+		t.Fatal(err)
+	}
+	scope := internalTestScope("assignment")
+	for _, id := range []string{"internal-occurrence-1", "internal-occurrence-2"} {
+		if err := store.EnqueueInternalTaskEvent(id, "timer", "assignment", "backend", scope); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var taskIDs []string
+	runtime := CoordinatorRuntime{Store: store, Owner: "test", Lease: time.Minute, Dispatch: func(_ context.Context, taskID string, _ CoordinatorWorkItem, _ string) error {
+		taskIDs = append(taskIDs, taskID)
+		return nil
+	}}
+	for _, id := range []string{"internal-occurrence-1", "internal-occurrence-2"} {
+		if err := runtime.ProcessInternalEvent(context.Background(), id, scope); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(taskIDs) != 2 || taskIDs[0] != taskIDs[1] {
+		t.Fatalf("task IDs = %v, want the same task ID for the same assignment and role", taskIDs)
+	}
+	events, err := store.CoordinatorEvents()
+	if err != nil || len(events) != 2 || events[0].TaskID != taskIDs[0] || events[1].TaskID != taskIDs[0] {
+		t.Fatalf("event receipts = %+v, %v", events, err)
+	}
+}
+
+func TestInternalEventsForSameAssignmentReserveFirstRoleInEitherArrivalOrder(t *testing.T) {
+	for _, order := range [][]string{{"backend", "reviewer"}, {"reviewer", "backend"}} {
+		t.Run(strings.Join(order, "-then-"), func(t *testing.T) {
+			store := NewStore(t.TempDir())
+			if err := store.SetCoordinatorConversation(CoordinatorConversation{ID: "conversation"}); err != nil {
+				t.Fatal(err)
+			}
+			scope := internalTestScope("assignment")
+			item := scope.Items["assignment"]
+			item.Roles = []string{"backend", "reviewer"}
+			scope.Items["assignment"] = item
+			for _, role := range []string{"backend", "reviewer"} {
+				if err := store.EnqueueInternalTaskEvent("event-"+role, "timer", "assignment", role, scope); err != nil {
+					t.Fatal(err)
+				}
+			}
+			dispatches := make(map[string]string)
+			runtime := CoordinatorRuntime{Store: store, Owner: "test", Lease: time.Minute, Dispatch: func(_ context.Context, taskID string, _ CoordinatorWorkItem, role string) error {
+				if previous, exists := dispatches[taskID]; exists && previous != role {
+					t.Errorf("task %s changed role from %s to %s", taskID, previous, role)
+				}
+				dispatches[taskID] = role
+				return nil
+			}}
+			for _, role := range order {
+				if err := runtime.ProcessInternalEvent(context.Background(), "event-"+role, scope); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if len(dispatches) != 1 {
+				t.Fatalf("dispatches = %v, want exactly one task", dispatches)
+			}
+			winner := order[0]
+			fingerprint, err := coordinatorAssignmentFingerprint(scope, scope.Items["assignment"])
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantID := coordinatorInternalTaskID(fingerprint, winner)
+			if dispatches[wantID] != winner {
+				t.Fatalf("incumbent task identity = %v, want %s for %s", dispatches, wantID, winner)
+			}
+			events, err := store.CoordinatorEvents()
+			if err != nil || len(events) != 2 {
+				t.Fatalf("events = %+v, %v", events, err)
+			}
+			statuses := make(map[string]CoordinatorEvent)
+			for _, event := range events {
+				statuses[event.TargetRole] = event
+			}
+			if statuses[winner].Status != CoordinatorEventAdmitted || statuses[winner].TaskID != wantID {
+				t.Fatalf("winning event = %+v", statuses[winner])
+			}
+			loser := order[1]
+			if statuses[loser].Status != CoordinatorEventRejected || !strings.Contains(statuses[loser].LastError, winner) || statuses[loser].TaskID != "" {
+				t.Fatalf("losing event conflict = %+v", statuses[loser])
+			}
+		})
+	}
+}
+
+func TestConcurrentInternalEventsForSameAssignmentReserveOneRole(t *testing.T) {
+	store := NewStore(t.TempDir())
+	if err := store.SetCoordinatorConversation(CoordinatorConversation{ID: "conversation"}); err != nil {
+		t.Fatal(err)
+	}
+	scope := internalTestScope("assignment")
+	item := scope.Items["assignment"]
+	item.Roles = []string{"backend", "reviewer"}
+	scope.Items["assignment"] = item
+	for _, role := range []string{"backend", "reviewer"} {
+		if err := store.EnqueueInternalTaskEvent("event-"+role, "timer", "assignment", role, scope); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var mu sync.Mutex
+	var dispatched []string
+	runtime := CoordinatorRuntime{Store: store, Owner: "test", Lease: time.Minute, Dispatch: func(_ context.Context, taskID string, _ CoordinatorWorkItem, role string) error {
+		mu.Lock()
+		dispatched = append(dispatched, role+":"+taskID)
+		mu.Unlock()
+		return nil
+	}}
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for _, role := range []string{"backend", "reviewer"} {
+		role := role
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			if err := runtime.ProcessInternalEvent(context.Background(), "event-"+role, scope); err != nil {
+				t.Errorf("process %s: %v", role, err)
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	if len(dispatched) != 1 {
+		t.Fatalf("dispatched = %v, want exactly one role", dispatched)
+	}
+	events, err := store.CoordinatorEvents()
+	if err != nil || len(events) != 2 {
+		t.Fatalf("events = %+v, %v", events, err)
+	}
+	var admitted, rejected int
+	for _, event := range events {
+		switch event.Status {
+		case CoordinatorEventAdmitted:
+			admitted++
+		case CoordinatorEventRejected:
+			rejected++
+		}
+	}
+	if admitted != 1 || rejected != 1 {
+		t.Fatalf("event dispositions = %+v, want one admitted and one rejected", events)
+	}
+}
+
+func TestInternalReservationReusesHistoricalRoleDerivedTaskAndBlocksOtherRole(t *testing.T) {
+	store := NewStore(t.TempDir())
+	if err := store.SetCoordinatorConversation(CoordinatorConversation{ID: "conversation"}); err != nil {
+		t.Fatal(err)
+	}
+	scope := internalTestScopeWithRoles("assignment", "backend", "reviewer")
+	item := scope.Items["assignment"]
+	fingerprint, err := coordinatorAssignmentFingerprint(scope, item)
+	if err != nil {
+		t.Fatal(err)
+	}
+	historicalTaskID := coordinatorInternalTaskID(fingerprint, "backend")
+	createInternalTaskFixture(t, store, item, "backend", historicalTaskID)
+	seedHistoricalInternalAction(t, store, "old-backend-event", "backend", historicalTaskID, scope, false)
+	if err := store.EnqueueInternalTaskEvent("new-reviewer-event", "timer", "assignment", "reviewer", scope); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.EnqueueInternalTaskEvent("new-backend-event", "timer", "assignment", "backend", scope); err != nil {
+		t.Fatal(err)
+	}
+	dispatches := 0
+	runtime := CoordinatorRuntime{Store: store, Owner: "test", Lease: time.Minute, Dispatch: func(_ context.Context, taskID string, dispatchItem CoordinatorWorkItem, role string) error {
+		dispatches++
+		if taskID != historicalTaskID || role != "backend" {
+			return fmt.Errorf("replay changed incumbent to %s/%s", role, taskID)
+		}
+		existing, err := store.Read(taskID)
+		if err != nil || existing.Role != role || existing.Brief != dispatchItem.Brief {
+			return fmt.Errorf("incumbent task changed: %+v, %v", existing, err)
+		}
+		return nil
+	}}
+	if err := runtime.ProcessInternalEvent(context.Background(), "new-reviewer-event", scope); err != nil {
+		t.Fatal(err)
+	}
+	store = &Store{root: store.Root()}
+	runtime.Store = store
+	if err := runtime.ProcessInternalEvent(context.Background(), "new-backend-event", scope); err != nil {
+		t.Fatal(err)
+	}
+	if dispatches != 1 {
+		t.Fatalf("dispatches = %d, want one replay of the incumbent task", dispatches)
+	}
+	state, err := store.ReadCoordinatorState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	reservation := state.TaskReservations[fingerprint]
+	if reservation.TaskID != historicalTaskID || reservation.Role != "backend" || reservation.ConflictReason != "" {
+		t.Fatalf("historical reservation = %+v", reservation)
+	}
+	events, err := store.CoordinatorEvents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := make(map[string]CoordinatorEvent)
+	for _, event := range events {
+		byID[event.ID] = event
+	}
+	if byID["new-reviewer-event"].Status != CoordinatorEventRejected || !strings.Contains(byID["new-reviewer-event"].LastError, "backend") {
+		t.Fatalf("other-role event = %+v", byID["new-reviewer-event"])
+	}
+	if byID["new-backend-event"].Status != CoordinatorEventAdmitted || byID["new-backend-event"].TaskID != historicalTaskID {
+		t.Fatalf("same-role retry = %+v", byID["new-backend-event"])
+	}
+}
+
+func TestInternalReservationSeedsUniqueHistoricalEventReceipt(t *testing.T) {
+	store := NewStore(t.TempDir())
+	if err := store.SetCoordinatorConversation(CoordinatorConversation{ID: "conversation"}); err != nil {
+		t.Fatal(err)
+	}
+	scope := internalTestScopeWithRoles("assignment", "backend", "reviewer")
+	item := scope.Items["assignment"]
+	fingerprint, err := coordinatorAssignmentFingerprint(scope, item)
+	if err != nil {
+		t.Fatal(err)
+	}
+	historicalID := coordinatorInternalTaskID(fingerprint, "backend")
+	createInternalTaskFixture(t, store, item, "backend", historicalID)
+	if err := store.EnqueueInternalTaskEvent("historical-receipt", "timer", "assignment", "backend", scope); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.updateCoordinatorState(func(state *CoordinatorState) error {
+		for i := range state.Events {
+			if state.Events[i].ID == "historical-receipt" {
+				state.Events[i].Status = CoordinatorEventAdmitted
+				state.Events[i].TaskID = historicalID
+				state.Events[i].AcknowledgedAt = time.Now().UTC()
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.EnqueueInternalTaskEvent("new-reviewer", "timer", "assignment", "reviewer", scope); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.EnqueueInternalTaskEvent("new-backend", "timer", "assignment", "backend", scope); err != nil {
+		t.Fatal(err)
+	}
+	var gotID, gotRole string
+	runtime := CoordinatorRuntime{Store: store, Owner: "test", Lease: time.Minute, Dispatch: func(_ context.Context, taskID string, _ CoordinatorWorkItem, role string) error {
+		gotID, gotRole = taskID, role
+		return nil
+	}}
+	if err := runtime.ProcessInternalEvent(context.Background(), "new-reviewer", scope); err != nil {
+		t.Fatal(err)
+	}
+	store = &Store{root: store.Root()}
+	runtime.Store = store
+	if err := runtime.ProcessInternalEvent(context.Background(), "new-backend", scope); err != nil {
+		t.Fatal(err)
+	}
+	if gotID != historicalID || gotRole != "backend" {
+		t.Fatalf("historical receipt was not preserved: %s/%s want %s/backend", gotID, gotRole, historicalID)
+	}
+}
+
+func TestAmbiguousHistoricalInternalTasksPersistConflictWithoutChangingTasks(t *testing.T) {
+	store := NewStore(t.TempDir())
+	if err := store.SetCoordinatorConversation(CoordinatorConversation{ID: "conversation"}); err != nil {
+		t.Fatal(err)
+	}
+	scope := internalTestScopeWithRoles("assignment", "backend", "reviewer")
+	item := scope.Items["assignment"]
+	fingerprint, err := coordinatorAssignmentFingerprint(scope, item)
+	if err != nil {
+		t.Fatal(err)
+	}
+	backendID := coordinatorInternalTaskID(fingerprint, "backend")
+	reviewerID := coordinatorInternalTaskID(fingerprint, "reviewer")
+	createInternalTaskFixture(t, store, item, "backend", backendID)
+	createInternalTaskFixture(t, store, item, "reviewer", reviewerID)
+	seedHistoricalInternalAction(t, store, "historical-backend", "backend", backendID, scope, true)
+	seedHistoricalInternalAction(t, store, "historical-reviewer", "reviewer", reviewerID, scope, true)
+	if err := store.EnqueueInternalTaskEvent("new-event", "timer", "assignment", "backend", scope); err != nil {
+		t.Fatal(err)
+	}
+	dispatches := 0
+	runtime := CoordinatorRuntime{Store: store, Owner: "test", Lease: time.Minute, Dispatch: func(context.Context, string, CoordinatorWorkItem, string) error {
+		dispatches++
+		return nil
+	}}
+	if err := runtime.ProcessInternalEvent(context.Background(), "new-event", scope); err != nil {
+		t.Fatal(err)
+	}
+	if dispatches != 0 {
+		t.Fatalf("dispatches = %d, want no new task for ambiguous history", dispatches)
+	}
+	state, err := store.ReadCoordinatorState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	reservation := state.TaskReservations[fingerprint]
+	if reservation.ConflictReason == "" || reservation.TaskID != "" || reservation.Role != "" {
+		t.Fatalf("ambiguous reservation sentinel = %+v", reservation)
+	}
+	store = &Store{root: store.Root()}
+	runtime.Store = store
+	if err := store.EnqueueInternalTaskEvent("new-event-after-restart", "timer", "assignment", "reviewer", scope); err != nil {
+		t.Fatal(err)
+	}
+	if err := runtime.ProcessInternalEvent(context.Background(), "new-event-after-restart", scope); err != nil {
+		t.Fatal(err)
+	}
+	if dispatches != 0 {
+		t.Fatalf("dispatches after restart = %d, want no task for persisted ambiguous history", dispatches)
+	}
+	for id, role := range map[string]string{backendID: "backend", reviewerID: "reviewer"} {
+		task, err := store.Read(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if task.ID != id || task.Role != role || task.Brief != item.Brief {
+			t.Fatalf("historical task changed: got %+v, want id=%s role=%s", task, id, role)
+		}
+	}
+	state, err = store.ReadCoordinatorState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(state.Actions) != 2 || state.Actions[coordinatorActionID("historical-backend")].TaskID != backendID || state.Actions[coordinatorActionID("historical-reviewer")].TaskID != reviewerID {
+		t.Fatalf("historical action receipts changed: %+v", state.Actions)
+	}
+	events, err := store.CoordinatorEvents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, event := range events {
+		if (event.ID == "new-event" || event.ID == "new-event-after-restart") && (event.Status != CoordinatorEventRejected || !strings.Contains(event.LastError, "ambiguous")) {
+			t.Fatalf("new event did not record ambiguous history: %+v", event)
+		}
+	}
+}
+
+func TestInternalReservationRecoversAfterRestartBeforeTaskCreation(t *testing.T) {
+	store := NewStore(t.TempDir())
+	if err := store.SetCoordinatorConversation(CoordinatorConversation{ID: "conversation"}); err != nil {
+		t.Fatal(err)
+	}
+	scope := internalTestScopeWithRoles("assignment", "backend", "reviewer")
+	if err := store.EnqueueInternalTaskEvent("reserved-before-start", "timer", "assignment", "backend", scope); err != nil {
+		t.Fatal(err)
+	}
+	fingerprint, err := coordinatorAssignmentFingerprint(scope, scope.Items["assignment"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantID := coordinatorInternalTaskID(fingerprint, "backend")
+	if _, err := store.ReserveInternalTask("reserved-before-start", fingerprint, "backend", wantID, scope, scope.Items["assignment"]); err != nil {
+		t.Fatal(err)
+	}
+	store = &Store{root: store.Root()}
+	var gotID, gotRole string
+	runtime := CoordinatorRuntime{Store: store, Owner: "restarted", Lease: time.Minute, Dispatch: func(_ context.Context, taskID string, _ CoordinatorWorkItem, role string) error {
+		gotID, gotRole = taskID, role
+		return nil
+	}}
+	if err := runtime.ProcessInternalEvent(context.Background(), "reserved-before-start", scope); err != nil {
+		t.Fatal(err)
+	}
+	if gotID != wantID || gotRole != "backend" {
+		t.Fatalf("recovered dispatch = %s/%s, want %s/backend", gotID, gotRole, wantID)
+	}
+}
+
+func TestInternalReservationRecoversAfterTaskCreationBeforeEventReceipt(t *testing.T) {
+	store := NewStore(t.TempDir())
+	if err := store.SetCoordinatorConversation(CoordinatorConversation{ID: "conversation"}); err != nil {
+		t.Fatal(err)
+	}
+	scope := internalTestScopeWithRoles("assignment", "backend", "reviewer")
+	if err := store.EnqueueInternalTaskEvent("created-before-receipt", "timer", "assignment", "backend", scope); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	created := 0
+	runtime := CoordinatorRuntime{Store: store, Owner: "first", Lease: time.Minute, Now: func() time.Time { return now }, Dispatch: func(_ context.Context, taskID string, item CoordinatorWorkItem, role string) error {
+		if created == 0 {
+			createInternalTaskFixture(t, store, item, role, taskID)
+			created++
+			return errors.New("simulated broker crash after task creation")
+		}
+		existing, err := store.Read(taskID)
+		if err != nil || existing.Role != role {
+			return fmt.Errorf("task replay changed identity: %+v, %v", existing, err)
+		}
+		return nil
+	}}
+	if err := runtime.ProcessInternalEvent(context.Background(), "created-before-receipt", scope); err == nil {
+		t.Fatal("expected injected failure after task creation")
+	}
+	store = &Store{root: store.Root()}
+	runtime.Store = store
+	runtime.Owner = "restarted"
+	runtime.Now = func() time.Time { return now.Add(2 * time.Minute) }
+	if err := runtime.ProcessInternalEvent(context.Background(), "created-before-receipt", scope); err != nil {
+		t.Fatal(err)
+	}
+	fingerprint, err := coordinatorAssignmentFingerprint(scope, scope.Items["assignment"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantID := coordinatorInternalTaskID(fingerprint, "backend")
+	task, err := store.Read(wantID)
+	if err != nil || task.Role != "backend" || created != 1 {
+		t.Fatalf("replayed task = %+v, created=%d, err=%v", task, created, err)
+	}
+	events, err := store.CoordinatorEvents()
+	if err != nil || len(events) != 1 || events[0].Status != CoordinatorEventAdmitted || events[0].TaskID != wantID {
+		t.Fatalf("event receipt = %+v, %v", events, err)
+	}
+}
+
+func TestConcurrentInternalEventRetriesAdmitOnce(t *testing.T) {
+	store := NewStore(t.TempDir())
+	if err := store.SetCoordinatorConversation(CoordinatorConversation{ID: "conversation"}); err != nil {
+		t.Fatal(err)
+	}
+	scope := internalTestScope("assignment")
+	if err := store.EnqueueInternalTaskEvent("internal-concurrent", "timer", "assignment", "backend", scope); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	dispatches := 0
+	runtime := CoordinatorRuntime{Store: store, Owner: "test", Lease: time.Minute, Dispatch: func(context.Context, string, CoordinatorWorkItem, string) error {
+		mu.Lock()
+		dispatches++
+		mu.Unlock()
+		return nil
+	}}
+	var wg sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = runtime.ProcessInternalEvent(context.Background(), "internal-concurrent", scope)
+		}()
+	}
+	wg.Wait()
+	if dispatches != 1 {
+		t.Fatalf("concurrent retries caused %d admissions, want 1", dispatches)
+	}
+	events, err := store.CoordinatorEvents()
+	if err != nil || len(events) != 1 || events[0].Status != CoordinatorEventAdmitted {
+		t.Fatalf("concurrent event disposition = %+v, %v", events, err)
 	}
 }
 

@@ -685,12 +685,16 @@ func processCLIProjectCoordinatorEvent(ctx context.Context, root string, store *
 	if handled {
 		return nil
 	}
+	baseDispatch := coordinatorTaskDispatcherWith(root, runCoordinatorTaskCommand)
+	dispatch := coordinatorGuardedTaskDispatcher(root, event, baseDispatch)
+	if event.Kind == delegation.CoordinatorEventInternalTask {
+		runtime := delegation.CoordinatorRuntime{Store: store, Owner: owner, Lease: 3 * time.Minute, Dispatch: dispatch}
+		return runtime.ProcessInternalEvent(ctx, event.ID, scope)
+	}
 	turn, err := coordinatorEventTurn(root, store, cfg, schedule, scheduled)
 	if err != nil {
 		return err
 	}
-	baseDispatch := coordinatorTaskDispatcherWith(root, runCoordinatorTaskCommand)
-	dispatch := coordinatorGuardedTaskDispatcher(root, event, baseDispatch)
 	runtime := delegation.CoordinatorRuntime{
 		Store: store, Owner: owner, Lease: 3 * time.Minute,
 		Turn:     turn,

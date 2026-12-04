@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 	"time"
 )
@@ -106,6 +107,80 @@ func (r CoordinatorRuntime) Process(ctx context.Context, eventID string, scope C
 		}
 	}
 	return err
+}
+
+// ProcessInternalEvent routes one SDT-owned event directly to its authorized
+// assignment. Unlike conversation events, this path does not start an ACP turn.
+func (r CoordinatorRuntime) ProcessInternalEvent(ctx context.Context, eventID string, scope CoordinatorScope) error {
+	if r.Store == nil || r.Dispatch == nil || r.Owner == "" || r.Lease <= 0 {
+		return fmt.Errorf("internal event runtime is not configured")
+	}
+	return r.Store.WithLock("coordinator-turn", func() error {
+		now := r.currentTime
+		event, err := r.Store.ClaimCoordinatorEvent(eventID, r.Owner, now(), r.Lease)
+		if err != nil {
+			return err
+		}
+		reject := func(reason string) error {
+			return r.Store.RejectInternalTaskEvent(event.ID, reason, event.ClaimGeneration, now())
+		}
+		item, fingerprint, reason := authorizedInternalEventTarget(event, scope)
+		if reason != "" {
+			return reject(reason)
+		}
+		reservation, err := r.Store.ReserveInternalTask(
+			event.ID,
+			fingerprint,
+			event.TargetRole,
+			coordinatorInternalTaskID(fingerprint, event.TargetRole),
+			scope,
+			item,
+		)
+		if err != nil {
+			return err
+		}
+		if reservation.ConflictReason != "" {
+			return reject("assignment admission conflict: " + reservation.ConflictReason)
+		}
+		if reservation.Role != event.TargetRole {
+			return reject(fmt.Sprintf("assignment is already reserved for role %q with task %q", reservation.Role, reservation.TaskID))
+		}
+		actionID := coordinatorActionID(event.ID)
+		taskID, err := r.dispatchActionWithTaskID(ctx, event, item, event.TargetRole, actionID, reservation.TaskID)
+		if err != nil {
+			return err
+		}
+		return r.Store.AdmitInternalTaskEvent(event.ID, taskID, event.ClaimGeneration, now())
+	})
+}
+
+func authorizedInternalEventTarget(event CoordinatorEvent, scope CoordinatorScope) (CoordinatorWorkItem, string, string) {
+	if event.Kind != CoordinatorEventInternalTask {
+		return CoordinatorWorkItem{}, "", "event is not an internal task event"
+	}
+	if err := validateCoordinatorScope(scope); err != nil {
+		return CoordinatorWorkItem{}, "", "current task scope is invalid: " + err.Error()
+	}
+	item, ok := scope.Items[event.WorkID]
+	if !ok {
+		return CoordinatorWorkItem{}, "", "target assignment is not present in the current approved scope"
+	}
+	if event.OriginFingerprint == "" {
+		return CoordinatorWorkItem{}, "", "event has no originating assignment fingerprint; re-enqueue it from the approved scope"
+	}
+	fingerprint, err := coordinatorAssignmentFingerprint(scope, item)
+	if err != nil {
+		return CoordinatorWorkItem{}, "", "could not verify the originating assignment: " + err.Error()
+	}
+	if fingerprint != event.OriginFingerprint {
+		return CoordinatorWorkItem{}, "", "target assignment changed since the event was enqueued"
+	}
+	for _, role := range item.Roles {
+		if role == event.TargetRole {
+			return item, fingerprint, ""
+		}
+	}
+	return CoordinatorWorkItem{}, "", "target role is not authorized by the current assignment"
 }
 
 func (r CoordinatorRuntime) processLocked(ctx context.Context, eventID string, scope CoordinatorScope) error {
@@ -408,6 +483,10 @@ func (r CoordinatorRuntime) dispatchAction(ctx context.Context, event Coordinato
 
 func (r CoordinatorRuntime) dispatchActionWithID(ctx context.Context, event CoordinatorEvent, item CoordinatorWorkItem, role, actionID string) (string, error) {
 	taskID := coordinatorTaskID(actionID)
+	return r.dispatchActionWithTaskID(ctx, event, item, role, actionID, taskID)
+}
+
+func (r CoordinatorRuntime) dispatchActionWithTaskID(ctx context.Context, event CoordinatorEvent, item CoordinatorWorkItem, role, actionID, taskID string) (string, error) {
 	action := coordinatorAction(actionID, event.ID, taskID, item, role)
 	action.DestinationChatID = event.DestinationChatID
 	receipt, err := r.Store.RecordCoordinatorAction(action)
@@ -418,6 +497,33 @@ func (r CoordinatorRuntime) dispatchActionWithID(ctx context.Context, event Coor
 		return "", err
 	}
 	return receipt.TaskID, nil
+}
+
+func coordinatorAssignmentFingerprint(scope CoordinatorScope, item CoordinatorWorkItem) (string, error) {
+	roles := append([]string(nil), item.Roles...)
+	capabilities := append([]string(nil), item.Capabilities...)
+	sort.Strings(roles)
+	sort.Strings(capabilities)
+	snapshot := struct {
+		Plan         string
+		Phase        string
+		Revision     string
+		ID           string
+		Brief        string
+		Roles        []string
+		Capabilities []string
+	}{scope.Plan, scope.Phase, scope.Revision, item.ID, item.Brief, roles, capabilities}
+	data, err := json.Marshal(snapshot)
+	if err != nil {
+		return "", fmt.Errorf("encode coordinator assignment fingerprint: %w", err)
+	}
+	digest := sha256.Sum256(data)
+	return "scope" + hex.EncodeToString(digest[:16]), nil
+}
+
+func coordinatorInternalTaskID(fingerprint, role string) string {
+	digest := sha256.Sum256([]byte(fingerprint + "\x00" + role))
+	return "coord" + hex.EncodeToString(digest[:16])
 }
 
 func coordinatorChildActionID(eventID, workID string) string {

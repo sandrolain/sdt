@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -21,11 +22,14 @@ const (
 	CoordinatorEventUserMessage    = "user_message"
 	CoordinatorEventTaskTransition = "task_transition"
 	CoordinatorEventTimer          = "timer"
+	CoordinatorEventInternalTask   = "internal_task"
 	CoordinatorEventPending        = "pending"
 	CoordinatorEventClaimed        = "claimed"
 	CoordinatorEventAcknowledged   = "acknowledged"
 	CoordinatorEventFailed         = "failed"
 	CoordinatorEventCancelled      = "cancelled"
+	CoordinatorEventRejected       = "rejected"
+	CoordinatorEventAdmitted       = "admitted"
 	CoordinatorHandoffOrigin       = "agent_handoff"
 	CoordinatorChatMain            = "main"
 	CoordinatorWakePending         = "pending"
@@ -41,12 +45,24 @@ const (
 // CoordinatorState persists the logical conversation and work handoff state
 // independently of any ACP process.
 type CoordinatorState struct {
-	SchemaVersion int                                `json:"schema_version"`
-	Conversation  CoordinatorConversation            `json:"conversation"`
-	Events        []CoordinatorEvent                 `json:"events,omitempty"`
-	Actions       map[string]CoordinatorAction       `json:"actions,omitempty"`
-	Deliveries    map[string]CoordinatorDelivery     `json:"deliveries,omitempty"`
-	Notifications map[string]CoordinatorNotification `json:"notifications,omitempty"`
+	SchemaVersion    int                                   `json:"schema_version"`
+	Conversation     CoordinatorConversation               `json:"conversation"`
+	Events           []CoordinatorEvent                    `json:"events,omitempty"`
+	Actions          map[string]CoordinatorAction          `json:"actions,omitempty"`
+	Deliveries       map[string]CoordinatorDelivery        `json:"deliveries,omitempty"`
+	Notifications    map[string]CoordinatorNotification    `json:"notifications,omitempty"`
+	TaskReservations map[string]CoordinatorTaskReservation `json:"task_reservations,omitempty"`
+}
+
+// CoordinatorTaskReservation selects one durable task identity and role for a
+// pinned assignment. A conflict reason is a fail-closed sentinel for ambiguous
+// history; it intentionally carries no selected task or role.
+type CoordinatorTaskReservation struct {
+	AssignmentFingerprint string `json:"assignment_fingerprint"`
+	TaskID                string `json:"task_id,omitempty"`
+	Role                  string `json:"role,omitempty"`
+	EventID               string `json:"event_id,omitempty"`
+	ConflictReason        string `json:"conflict_reason,omitempty"`
 }
 
 type CoordinatorConversation struct {
@@ -58,6 +74,10 @@ type CoordinatorConversation struct {
 type CoordinatorEvent struct {
 	ID                string          `json:"id"`
 	Kind              string          `json:"kind"`
+	Producer          string          `json:"producer,omitempty"`
+	TargetRole        string          `json:"target_role,omitempty"`
+	OriginFingerprint string          `json:"origin_fingerprint,omitempty"`
+	TaskID            string          `json:"task_id,omitempty"`
 	ConversationID    string          `json:"conversation_id"`
 	Origin            string          `json:"origin,omitempty"`
 	SourceChatID      string          `json:"source_chat_id,omitempty"`
@@ -201,6 +221,13 @@ func (s *Store) EnqueueCoordinatorEvent(event CoordinatorEvent) error {
 	if !json.Valid(event.Payload) && len(event.Payload) != 0 {
 		return fmt.Errorf("coordinator event payload is invalid JSON")
 	}
+	if event.Kind == CoordinatorEventInternalTask {
+		if !safeID.MatchString(event.Producer) || !safeID.MatchString(event.WorkID) || !safeID.MatchString(event.TargetRole) || !safeID.MatchString(event.OriginFingerprint) {
+			return fmt.Errorf("internal task event requires a producer, assignment, role and origin fingerprint")
+		}
+	} else if event.Producer != "" || event.TargetRole != "" || event.OriginFingerprint != "" || event.TaskID != "" {
+		return fmt.Errorf("internal task event fields are not valid for this event kind")
+	}
 	return s.updateCoordinatorState(func(state *CoordinatorState) error {
 		if state.Conversation.ID == "" || event.ConversationID != state.Conversation.ID {
 			return fmt.Errorf("coordinator event does not match the stored conversation")
@@ -218,6 +245,237 @@ func (s *Store) EnqueueCoordinatorEvent(event CoordinatorEvent) error {
 		state.Events = append(state.Events, event)
 		return nil
 	})
+}
+
+// EnqueueInternalTaskEvent persists a project-local producer request. The caller
+// supplies a stable ID on retries and the host-authored scope snapshot that binds
+// the target checklist ID to its originating plan assignment.
+func (s *Store) EnqueueInternalTaskEvent(id, producer, workID, role string, scope CoordinatorScope) error {
+	if err := validateCoordinatorScope(scope); err != nil {
+		return fmt.Errorf("invalid internal event origin scope: %w", err)
+	}
+	item, ok := scope.Items[workID]
+	if !ok || item.ID != workID {
+		return fmt.Errorf("internal event assignment %q is outside the approved origin scope", workID)
+	}
+	roleAllowed := false
+	for _, allowedRole := range item.Roles {
+		if allowedRole == role {
+			roleAllowed = true
+			break
+		}
+	}
+	if !roleAllowed {
+		return fmt.Errorf("internal event role %q is outside the approved origin assignment", role)
+	}
+	fingerprint, err := coordinatorAssignmentFingerprint(scope, item)
+	if err != nil {
+		return err
+	}
+	state, err := s.ReadCoordinatorState()
+	if err != nil {
+		return err
+	}
+	if state.Conversation.ID == "" {
+		return fmt.Errorf("coordinator event ledger is not initialized")
+	}
+	return s.EnqueueCoordinatorEvent(CoordinatorEvent{
+		ID: id, Kind: CoordinatorEventInternalTask, Producer: producer,
+		ConversationID: state.Conversation.ID, WorkID: workID, TargetRole: role, OriginFingerprint: fingerprint,
+	})
+}
+
+// CoordinatorEvents returns a copy of the durable event ledger for inspection.
+func (s *Store) CoordinatorEvents() ([]CoordinatorEvent, error) {
+	state, err := s.ReadCoordinatorState()
+	if err != nil {
+		return nil, err
+	}
+	return append([]CoordinatorEvent(nil), state.Events...), nil
+}
+
+func (s *Store) RejectInternalTaskEvent(id, reason string, generation uint64, at time.Time) error {
+	return s.updateCoordinatorState(func(state *CoordinatorState) error {
+		for i := range state.Events {
+			event := &state.Events[i]
+			if event.ID != id || event.Kind != CoordinatorEventInternalTask {
+				continue
+			}
+			if event.Status != CoordinatorEventClaimed || event.ClaimGeneration != generation || !at.Before(event.ClaimExpiresAt) {
+				return fmt.Errorf("coordinator event %q claim is stale", id)
+			}
+			event.Status = CoordinatorEventRejected
+			event.LastError = reason
+			event.AcknowledgedAt = at.UTC()
+			event.ClaimOwner = ""
+			event.ClaimExpiresAt = time.Time{}
+			return nil
+		}
+		return ErrCoordinatorEventNotFound
+	})
+}
+
+func (s *Store) AdmitInternalTaskEvent(id, taskID string, generation uint64, at time.Time) error {
+	if !safeID.MatchString(taskID) {
+		return fmt.Errorf("invalid admitted task id %q", taskID)
+	}
+	return s.updateCoordinatorState(func(state *CoordinatorState) error {
+		for i := range state.Events {
+			event := &state.Events[i]
+			if event.ID != id || event.Kind != CoordinatorEventInternalTask {
+				continue
+			}
+			if event.Status != CoordinatorEventClaimed || event.ClaimGeneration != generation || !at.Before(event.ClaimExpiresAt) {
+				return fmt.Errorf("coordinator event %q claim is stale", id)
+			}
+			event.Status = CoordinatorEventAdmitted
+			event.TaskID = taskID
+			event.AcknowledgedAt = at.UTC()
+			event.ClaimOwner = ""
+			event.ClaimExpiresAt = time.Time{}
+			return nil
+		}
+		return ErrCoordinatorEventNotFound
+	})
+}
+
+// ReserveInternalTask chooses the durable role and task ID for one pinned
+// assignment. It adopts a unique incumbent from event/action history before
+// creating a new reservation and persists a conflict sentinel on ambiguity.
+func (s *Store) ReserveInternalTask(eventID, fingerprint, role, requestedTaskID string, scope CoordinatorScope, item CoordinatorWorkItem) (CoordinatorTaskReservation, error) {
+	if !safeID.MatchString(eventID) || !safeID.MatchString(fingerprint) || !safeID.MatchString(role) || !safeID.MatchString(requestedTaskID) {
+		return CoordinatorTaskReservation{}, fmt.Errorf("invalid internal task reservation identity")
+	}
+	currentFingerprint, err := coordinatorAssignmentFingerprint(scope, item)
+	if err != nil {
+		return CoordinatorTaskReservation{}, err
+	}
+	if currentFingerprint != fingerprint {
+		return CoordinatorTaskReservation{}, fmt.Errorf("internal task reservation does not match the approved assignment")
+	}
+	var reservation CoordinatorTaskReservation
+	err = s.updateCoordinatorState(func(state *CoordinatorState) error {
+		event, ok := coordinatorInternalEvent(state, eventID)
+		if !ok || event.OriginFingerprint != fingerprint || event.TargetRole != role || event.WorkID != item.ID {
+			return fmt.Errorf("internal task reservation does not match its event")
+		}
+		if existing, ok := state.TaskReservations[fingerprint]; ok {
+			invalidSelection := existing.ConflictReason == "" && (!safeID.MatchString(existing.TaskID) || !safeID.MatchString(existing.Role))
+			invalidConflict := existing.ConflictReason != "" && (existing.TaskID != "" || existing.Role != "")
+			invalidEventID := existing.EventID != "" && !safeID.MatchString(existing.EventID)
+			if existing.AssignmentFingerprint != fingerprint || invalidSelection || invalidConflict || invalidEventID {
+				return fmt.Errorf("internal task reservation for %q is invalid", fingerprint)
+			}
+			reservation = existing
+			return nil
+		}
+
+		candidate, ambiguous := historicalInternalTaskReservation(*state, fingerprint, scope, item)
+		switch {
+		case ambiguous != "":
+			reservation = CoordinatorTaskReservation{AssignmentFingerprint: fingerprint, ConflictReason: ambiguous}
+		case candidate != nil:
+			reservation = *candidate
+		case candidate == nil:
+			reservation = CoordinatorTaskReservation{AssignmentFingerprint: fingerprint, TaskID: requestedTaskID, Role: role, EventID: eventID}
+		}
+		if state.TaskReservations == nil {
+			state.TaskReservations = make(map[string]CoordinatorTaskReservation)
+		}
+		state.TaskReservations[fingerprint] = reservation
+		return nil
+	})
+	return reservation, err
+}
+
+func historicalInternalTaskReservation(state CoordinatorState, fingerprint string, scope CoordinatorScope, item CoordinatorWorkItem) (*CoordinatorTaskReservation, string) {
+	events := make(map[string]CoordinatorEvent, len(state.Events))
+	candidates := make(map[string]CoordinatorTaskReservation)
+	for _, event := range state.Events {
+		events[event.ID] = event
+	}
+	if reason := collectHistoricalInternalEventCandidates(state.Events, fingerprint, item.ID, candidates); reason != "" {
+		return nil, reason
+	}
+	if reason := collectHistoricalInternalActionCandidates(state.Actions, events, fingerprint, scope, item, candidates); reason != "" {
+		return nil, reason
+	}
+	return resolveHistoricalInternalTaskCandidates(candidates)
+}
+
+func collectHistoricalInternalEventCandidates(events []CoordinatorEvent, fingerprint, workID string, candidates map[string]CoordinatorTaskReservation) string {
+	for _, event := range events {
+		if event.Kind != CoordinatorEventInternalTask {
+			continue
+		}
+		if event.OriginFingerprint == fingerprint && event.TaskID != "" {
+			if reason := addHistoricalInternalTaskCandidate(candidates, fingerprint, event.ID, event.TargetRole, event.TaskID); reason != "" {
+				return reason
+			}
+			continue
+		}
+		if event.OriginFingerprint == "" && event.WorkID == workID && event.TaskID != "" {
+			return "legacy internal event receipts for this checklist assignment have no origin fingerprint"
+		}
+	}
+	return ""
+}
+
+func collectHistoricalInternalActionCandidates(actions map[string]CoordinatorAction, events map[string]CoordinatorEvent, fingerprint string, scope CoordinatorScope, item CoordinatorWorkItem, candidates map[string]CoordinatorTaskReservation) string {
+	for _, action := range actions {
+		event, ok := events[action.EventID]
+		if !ok || event.Kind != CoordinatorEventInternalTask {
+			continue
+		}
+		if event.OriginFingerprint == fingerprint {
+			if action.WorkID != item.ID || action.Role != event.TargetRole || action.Plan != item.Plan || action.Phase != item.Phase ||
+				action.Brief != item.Brief || !sameCoordinatorStrings(action.Roles, item.Roles) || !sameCoordinatorStrings(action.Capabilities, item.Capabilities) {
+				return "historical task action does not match the pinned assignment snapshot"
+			}
+			if reason := addHistoricalInternalTaskCandidate(candidates, fingerprint, event.ID, action.Role, action.TaskID); reason != "" {
+				return reason
+			}
+			continue
+		}
+		if event.OriginFingerprint == "" && event.WorkID == item.ID && action.WorkID == item.ID && action.Plan == item.Plan && action.Phase == item.Phase {
+			legacyItem := CoordinatorWorkItem{ID: action.WorkID, Brief: action.Brief, Plan: action.Plan, Phase: action.Phase, Roles: action.Roles, Capabilities: action.Capabilities}
+			legacyFingerprint, err := coordinatorAssignmentFingerprint(scope, legacyItem)
+			if err != nil || legacyFingerprint != fingerprint || event.TargetRole != action.Role {
+				return "legacy task actions for this checklist assignment cannot be bound unambiguously"
+			}
+			if reason := addHistoricalInternalTaskCandidate(candidates, fingerprint, event.ID, action.Role, action.TaskID); reason != "" {
+				return reason
+			}
+		}
+	}
+	return ""
+}
+
+func addHistoricalInternalTaskCandidate(candidates map[string]CoordinatorTaskReservation, fingerprint, eventID, role, taskID string) string {
+	if !safeID.MatchString(role) || !safeID.MatchString(taskID) {
+		return "historical internal event records contain an invalid incumbent"
+	}
+	key := role + "\x00" + taskID
+	if _, ok := candidates[key]; !ok {
+		candidates[key] = CoordinatorTaskReservation{AssignmentFingerprint: fingerprint, TaskID: taskID, Role: role, EventID: eventID}
+	}
+	return ""
+}
+
+func resolveHistoricalInternalTaskCandidates(candidates map[string]CoordinatorTaskReservation) (*CoordinatorTaskReservation, string) {
+	if len(candidates) > 1 {
+		incumbents := make([]string, 0, len(candidates))
+		for _, candidate := range candidates {
+			incumbents = append(incumbents, candidate.Role+"/"+candidate.TaskID)
+		}
+		sort.Strings(incumbents)
+		return nil, "historical internal task incumbents are ambiguous: " + strings.Join(incumbents, ", ")
+	}
+	for _, candidate := range candidates {
+		copy := candidate
+		return &copy, ""
+	}
+	return nil, ""
 }
 
 func optionalCoordinatorID(id string) bool { return id == "" || safeID.MatchString(id) }
@@ -805,7 +1063,7 @@ func coordinatorApprovalPayloadMatches(id string, delivery CoordinatorDelivery, 
 }
 
 func sameCoordinatorEvent(left, right CoordinatorEvent) bool {
-	return left.Kind == right.Kind && left.ConversationID == right.ConversationID && left.Origin == right.Origin &&
+	return left.Kind == right.Kind && left.Producer == right.Producer && left.TargetRole == right.TargetRole && left.OriginFingerprint == right.OriginFingerprint && left.ConversationID == right.ConversationID && left.Origin == right.Origin &&
 		left.SourceChatID == right.SourceChatID && left.SourceMessageID == right.SourceMessageID && left.DestinationChatID == right.DestinationChatID && left.WorkID == right.WorkID &&
 		left.Revision == right.Revision && left.ScheduleID == right.ScheduleID && left.OccurrenceAt.Equal(right.OccurrenceAt) &&
 		left.SkippedCount == right.SkippedCount && string(left.Payload) == string(right.Payload)
@@ -844,7 +1102,7 @@ func (s *Store) updateCoordinatorState(update func(*CoordinatorState) error) err
 }
 
 func emptyCoordinatorState() CoordinatorState {
-	return CoordinatorState{SchemaVersion: coordinatorStateVersion, Actions: map[string]CoordinatorAction{}, Deliveries: map[string]CoordinatorDelivery{}, Notifications: map[string]CoordinatorNotification{}}
+	return CoordinatorState{SchemaVersion: coordinatorStateVersion, Actions: map[string]CoordinatorAction{}, Deliveries: map[string]CoordinatorDelivery{}, Notifications: map[string]CoordinatorNotification{}, TaskReservations: map[string]CoordinatorTaskReservation{}}
 }
 
 func normalizeCoordinatorState(state CoordinatorState) CoordinatorState {
@@ -857,6 +1115,9 @@ func normalizeCoordinatorState(state CoordinatorState) CoordinatorState {
 	if state.Notifications == nil {
 		state.Notifications = map[string]CoordinatorNotification{}
 	}
+	if state.TaskReservations == nil {
+		state.TaskReservations = map[string]CoordinatorTaskReservation{}
+	}
 	return state
 }
 
@@ -866,7 +1127,7 @@ func coordinatorHandoffEventID(chatID, requestID string) string {
 }
 
 func validCoordinatorEventKind(kind string) bool {
-	return kind == CoordinatorEventUserMessage || kind == CoordinatorEventTaskTransition || kind == CoordinatorEventTimer
+	return kind == CoordinatorEventUserMessage || kind == CoordinatorEventTaskTransition || kind == CoordinatorEventTimer || kind == CoordinatorEventInternalTask
 }
 
 func coordinatorEventExists(state *CoordinatorState, id string) bool {
@@ -876,4 +1137,13 @@ func coordinatorEventExists(state *CoordinatorState, id string) bool {
 		}
 	}
 	return false
+}
+
+func coordinatorInternalEvent(state *CoordinatorState, id string) (CoordinatorEvent, bool) {
+	for _, event := range state.Events {
+		if event.ID == id && event.Kind == CoordinatorEventInternalTask {
+			return event, true
+		}
+	}
+	return CoordinatorEvent{}, false
 }

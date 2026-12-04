@@ -106,7 +106,7 @@ func init() {
 	agentTaskStartCmd.Flags().String("plan", "", "Project-relative plan reference to link")
 	agentTaskStartCmd.Flags().String("phase", "", "Plan phase or checklist id; omit to link the entire plan")
 
-	agentTaskCmd.AddCommand(agentTaskStartCmd, agentTaskListCmd, agentTaskStatusCmd, agentTaskWaitCmd, agentTaskResultCmd, agentTaskCancelCmd, agentTaskResumeCmd, agentTaskAcceptCmd, agentTaskCorrectCmd, agentTaskFailCmd, agentTaskDiscardCmd, agentTaskInboxCmd, agentTaskApplyCmd, agentTaskCleanupCmd, agentTaskWorkerCmd, agentTaskPermissionsCmd, agentTaskAvailabilityCmd, agentTaskMessageCmd)
+	agentTaskCmd.AddCommand(agentTaskStartCmd, agentTaskListCmd, agentTaskStatusCmd, agentTaskWaitCmd, agentTaskResultCmd, agentTaskCancelCmd, agentTaskResumeCmd, agentTaskAcceptCmd, agentTaskCorrectCmd, agentTaskFailCmd, agentTaskDiscardCmd, agentTaskInboxCmd, agentTaskApplyCmd, agentTaskCleanupCmd, agentTaskWorkerCmd, agentTaskPermissionsCmd, agentTaskAvailabilityCmd, agentTaskMessageCmd, agentTaskEventsCmd)
 	agentCmd.AddCommand(agentTaskCmd)
 }
 
@@ -529,7 +529,7 @@ func outputTaskStart(cmd *cobra.Command, result taskStartResult) {
 }
 
 var agentTaskStatusCmd = &cobra.Command{Use: "status <task-id>", Args: cobra.ExactArgs(1), RunE: runAgentTaskStatus}
-var agentTaskListCmd = &cobra.Command{Use: "list", Short: "List delegated tasks and their next principal action", RunE: runAgentTaskList}
+var agentTaskListCmd = &cobra.Command{Use: useList, Short: "List delegated tasks and their next principal action", RunE: runAgentTaskList}
 var agentTaskResultCmd = &cobra.Command{Use: "result <task-id> [artifact]", Args: cobra.RangeArgs(1, 2), RunE: runAgentTaskResult}
 var agentTaskCancelCmd = &cobra.Command{Use: "cancel <task-id>", Args: cobra.ExactArgs(1), RunE: runAgentTaskCancel}
 var agentTaskResumeCmd = &cobra.Command{Use: "resume <task-id>", Args: cobra.ExactArgs(1), RunE: runAgentTaskResume}
