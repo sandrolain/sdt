@@ -4,30 +4,30 @@ group: sdt_44f24890
 skipDirs: []
 # An empty gate means no delivery gate is declared.
 gate:
-- name: delivery
-  run: sh scripts/verify-delivery.sh
-  exclude: ""
+  - name: delivery
+    run: sh scripts/verify-delivery.sh
+    exclude: ""
 instructions:
   profiles:
-  - core
-  - knowledge
-  - ui
-  - vector
-  - slides
-  - mindmap
-  - diagram
-  - browser
-  - security
-  - roles
+    - core
+    - knowledge
+    - ui
+    - vector
+    - slides
+    - mindmap
+    - diagram
+    - browser
+    - security
+    - roles
   frontmatter:
-  - maturity
-  - warrant
-  - evidence
-  - verified
-  - rigor
-  - objectives
-  - learning
-  - privacy
+    - maturity
+    - warrant
+    - evidence
+    - verified
+    - rigor
+    - objectives
+    - learning
+    - privacy
 # Empty uses the shipped research provider order.
 research: []
 # Defaults: enabled and memory on; argument capture and CPU metrics off.
@@ -38,42 +38,42 @@ usage:
   cpu: true
 delegation:
   agents:
-  - name: opencode-deepseek
-    adapter: ""
-    contract: ""
-    mutation_scope: []
-    probe_root: ""
-    command:
-    - opencode
-    - acp
-    model: opencode/deepseek-v4.1-flash-free
-    roles:
-    - backend
-    capabilities:
-    - file-read
-    - file-write
-    - testing
-    availability_group: ""
-    concurrency: 1
-    cooldown: 10m
-  - name: copilot-luna
-    adapter: ""
-    contract: ""
-    mutation_scope: []
-    probe_root: ""
-    command:
-    - copilot
-    - --acp
-    model: gpt-6-luna
-    roles:
-    - backend
-    capabilities:
-    - file-read
-    - file-write
-    - testing
-    availability_group: ""
-    concurrency: 1
-    cooldown: 10m
+    - name: opencode-deepseek
+      adapter: ""
+      contract: ""
+      mutation_scope: []
+      probe_root: ""
+      command:
+        - opencode
+        - acp
+      model: opencode/deepseek-v4.1-flash-free
+      roles:
+        - backend
+      capabilities:
+        - file-read
+        - file-write
+        - testing
+      availability_group: ""
+      concurrency: 1
+      cooldown: 10m
+    - name: copilot-mai-code-2-flash
+      adapter: ""
+      contract: ""
+      mutation_scope: []
+      probe_root: ""
+      command:
+        - copilot
+        - --acp
+      model: mai-code-2-flash
+      roles:
+        - backend
+      capabilities:
+        - file-read
+        - file-write
+        - testing
+      availability_group: ""
+      concurrency: 1
+      cooldown: 10m
   verify_on_result: []
   max_attempts: 2
   max_duration: 45m
@@ -87,10 +87,10 @@ search:
 # command is argv executed directly without a shell; an empty list disables the viewer agent.
 agent:
   command:
-  - copilot
-  - --acp
+    - copilot
+    - --acp
   model: ""
   models:
-  - gpt-6-luna
+    - mai-code-2-flash
   coordinator_notifications: copilot-1.0.118-no-tools
   log: ""
