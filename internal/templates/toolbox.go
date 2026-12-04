@@ -38,9 +38,11 @@ const (
 	toolboxCmdContext       = "context"
 	toolboxCmdRead          = "read"
 	toolboxCmdAgent         = "agent"
+	toolboxCmdDiff          = "diff"
 	toolboxCmdMaterial      = "material"
 	toolboxSubEdit          = "edit"
 	toolboxSubTask          = "task"
+	toolboxSubInspect       = "inspect"
 	toolboxReplaceGuesswork = "guesswork"
 )
 
@@ -126,7 +128,7 @@ func ToolboxRows() []ToolboxRow {
 			Display:     "`sdt agent contracts list`",
 			Command:     toolboxCmdAgent,
 			Subcommands: []string{"contracts"},
-			Path:        []string{"agent", "contracts", "list"},
+			Path:        []string{toolboxCmdAgent, "contracts", "list"},
 			Replaces:    toolboxReplaceGuesswork,
 		},
 		{
@@ -158,7 +160,7 @@ func ToolboxRows() []ToolboxRow {
 		{
 			Operation: "two files",
 			Display:   "`sdt diff <a> <b>`",
-			Command:   "diff",
+			Command:   toolboxCmdDiff,
 			Replaces:  "`diff`",
 		},
 		{
@@ -211,6 +213,22 @@ func ToolboxRows() []ToolboxRow {
 			Replaces:  "manual task-state reconstruction",
 		},
 		{
+			Operation: "delegated worktree review",
+			Display:   "`sdt agent task inspect <id>`",
+			Command:   toolboxCmdAgent,
+			Path:      []string{toolboxCmdAgent, toolboxSubTask, toolboxSubInspect},
+			Replaces:  "Git status/diff",
+		},
+		{
+			Operation: "repository Git workflows",
+			Display:   "`sdt repo`",
+			Command:   "repo",
+			Subcommands: []string{
+				"capture", toolboxSubInspect, "restore", "status", toolboxCmdDiff, "history", "stash",
+			},
+			Replaces: "ad hoc Git",
+		},
+		{
 			Operation: "coordinate delegated work",
 			Display:   "`sdt agent task message send|list <task-id>`",
 			Command:   toolboxCmdAgent,
@@ -221,7 +239,7 @@ func ToolboxRows() []ToolboxRow {
 			Operation: "apply accepted delegated changes",
 			Display:   "`sdt agent task apply preview|execute <task-id>`",
 			Command:   toolboxCmdAgent,
-			Path:      []string{"agent", "task", "apply"},
+			Path:      []string{toolboxCmdAgent, toolboxSubTask, "apply"},
 			Replaces:  "manual worktree patch transfer",
 		},
 		{

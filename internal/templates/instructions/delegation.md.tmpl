@@ -92,11 +92,10 @@ sdt agent task result <id>
 Use the returned ID in place of `<id>`. After independently verifying the
 result, accept it and preview the patch:
 
-Before acceptance, inspect the retained worktree with host Git:
-`git -C .sdt/delegation/worktrees/<id> status --short` and
-`git -C .sdt/delegation/worktrees/<id> diff HEAD`, then read added files and run
-the relevant checks. Git remains a host operation; `result` is the delegate's
-report. The apply preview requires prior acceptance.
+Before acceptance, inspect the retained worktree with
+`sdt agent task inspect <id>`, then read added files from the reported workspace
+and run the relevant checks. `result` is the delegate's report; inspect is the
+read-only status and tracked diff. The apply preview requires prior acceptance.
 
 ```sh
 sdt agent task accept <id>

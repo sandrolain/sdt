@@ -83,11 +83,11 @@ give it its own worktree so the two do not share an index and a working tree.
 
 ## Working-tree safety
 
-- Apply the **exact** stash entry by ref (`git stash apply stash@{n}`), never a
-  bare `git stash pop` — a pre-existing unrelated stash can be applied and
-  conflict a file you never touched.
-- Never discard work you did not create: `git checkout -- <file>` and
-  `git reset --hard` are user decisions, not agent ones.
+- After explicit user approval, apply the **exact** stash entry by ref with
+  `sdt repo stash apply stash@{n} --confirm`; never select an entry implicitly,
+  because an unrelated stash can be applied and conflict a file you never touched.
+- Never discard work you did not create. Restoring a file or resetting a tree is
+  a user decision, not an agent action.
 
 ## Close out
 

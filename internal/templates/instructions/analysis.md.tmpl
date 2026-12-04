@@ -281,7 +281,8 @@ session: <session id>        # optional
 ## Initial scan (bootstrap)
 
 On an established (brownfield) or new (greenfield) project, do an initial scan
-before changing anything: read the README, docs, code structure and `git log`.
+before changing anything: read the README, docs, code structure and recent
+history with `sdt repo history --count 20`.
 Offer what to capture and ask confirmation before writing knowledge files
 (non auto-capturing). Populate `architecture/` and new decisions in
 `decisions/`; `worklog/` stays history.

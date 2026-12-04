@@ -35,6 +35,8 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
 | what SDT actually did | `sdt gain` | guesswork |
 | track delegated work | `sdt agent task start --role <role> --brief <goal> --plan <ref> --phase <phase>` | manual agent handoffs and status polling |
 | resume delegated work | `sdt agent task list` | manual task-state reconstruction |
+| delegated worktree review | `sdt agent task inspect <id>` | Git status/diff |
+| repository Git workflows | `sdt repo` | ad hoc Git |
 | coordinate delegated work | `sdt agent task message send|list <task-id>` | untracked agent handoffs |
 | apply accepted delegated changes | `sdt agent task apply preview|execute <task-id>` | manual worktree patch transfer |
 | parallel commands | `sdt parallel --cmd '<json argv>'` | shell job control |
@@ -52,8 +54,8 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
    work gets one compact plan. Integrate into the current objective and answer
    trivial questions inline. Stop for commits, deletion, spending, consequential
    decisions, accepting an analysis option, or rule 4.
-2. **Immutable past docs** — touch past analyses/plans only when the user points
-   to them. "Integrate/modify" never authorizes editing them.
+2. **Immutable past docs** — edit past analyses/plans only when the user names
+   them; "integrate/modify" does not authorize edits.
 3. **Temp files in `context/tmp/`** — never write or run them in `/tmp` or the
    repo root.
 4. **Ask before touching AGENTS.md** — request the user's confirmation before
@@ -62,18 +64,16 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
 5. **Project block auto-fill** — after rule-4 approval, fill only missing or
    placeholder sections from project evidence. Never guess commands absent from a
    Taskfile or manifest.
-6. **Frontmatter + `summary`** — every work file under `context/` starts with
-   YAML frontmatter (kind correct for the file type, mandatory `summary`); the
-   index (`sdt context reindex`) and lint depend on it. Each per-type
-   instruction file specifies the exact frontmatter for that kind.
-   *Don't:* hand-write a `context/` file the CLI scaffolds (`sdt context new`).
-7. **Style & architecture agreed a priori.** State the design and bounds in the plan.
-   Apply existing conventions autonomously. Ask before changes to expected
-   behavior, scope, cost, significant dependencies, persistent data or
-   consequences that are difficult to reverse (`development.md`).
-8. **Library-first** — evaluate existing libraries (search + local docs), present
-   a shortlist and ask which to use (`development.md`).
-   *Don't:* hand-roll parsing, HTTP or date logic a maintained library covers.
+6. **Frontmatter + `summary`** — every `context/` work file needs YAML frontmatter
+   with the correct `kind` and mandatory `summary`; per-type instructions define
+   its shape. Reindex and lint depend on it.
+   *Don't:* hand-write CLI-scaffolded context files (`sdt context new`).
+7. **Style & architecture agreed a priori.** State design and bounds in the plan;
+   use existing conventions. Ask before changing expected behavior, scope, cost,
+   significant dependencies, persistent data or hard-to-reverse consequences
+   (`development.md`).
+8. **Library-first** — search for maintained libraries and ask which fit before
+   non-trivial code (`development.md`). Don't hand-roll parsing, HTTP or date logic.
 9. **CLI-only document state** — `status`, `updated` and checklist markers are
    mutated only through the CLI: `sdt context status set`, `sdt context touch`
    for a body-only date refresh, and `sdt context check` / `sdt context task *`
@@ -93,8 +93,8 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
     documents, document state, web capture and structured data go through `sdt`
     — the table picks the verb. Code editing stays the host's, except guarded
     edits (`sdt edit`: literal, pattern or hash-pinned block); interactive
-    editing, patches, git, builds and processes stay the host's. A corpus write goes
-    through `context edit`/`set`/`check`, never a hand-edited file; `sdt write`
+    editing, patches, builds and processes stay host-side; use mapped SDT Git
+    verbs, host Git otherwise. A corpus write goes through `context edit`/`set`/`check`, never a hand-edited file; `sdt write`
     is for bytes SDT produced.
     Learn a flag from `sdt schema`, never from `--help`.
     *Don't:* leave the corpus to a host tool, or hand-edit its state.

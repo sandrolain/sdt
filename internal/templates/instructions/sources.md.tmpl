@@ -31,9 +31,11 @@ the coverage ledger) is `ingestion.md`, available when the project selects the
   must be kept or cited. Explicit `--output` paths remain caller-controlled.
   When the fetch itself fails, record `captured: <url> — crawldown failed:
   <reason>` and treat any claim resting on it as unverified.
-- A package snapshot, local file or repository checkout is not a web page:
-  copy it under its category route above and keep its origin (URL plus version
-  or commit).
+- A repository checkout is not a web page: use `sdt repo capture <source-sheet>`
+  to capture its recorded public URL at the pinned commit. The command records
+  the resolved commit and capture path; it does not execute repository content.
+- A package snapshot or local file is not a web page: copy it under its category
+  route above and keep its origin (URL plus version or commit).
 - Name the file for the source, not for its subject
   (`<origin>-<date>.<ext>`), so two sources on one topic do not collide.
 - A **bulk rename is not an archive**: a file renamed in place carries no
