@@ -12,8 +12,11 @@ the coverage ledger) is `ingestion.md`, available when the project selects the
 
 ## Archive routes
 
-- Direct web captures go under `context/refs/web/<topic>/`; verified research
-  runs go under `context/refs/web/research/<timestamp-objective>/`.
+- Disposable web bodies go under `context/tmp/web/<topic>/`; research runs
+  stage raw pages under `context/tmp/research/<run-id>/`. Approved web captures
+  go under `context/refs/web/<topic>/`; verified research runs are archived at
+  `context/refs/web/research/<timestamp-objective>/` only when historical replay
+  is needed.
 - Package snapshots go under `context/refs/packages/<topic>/`, local files
   under `context/refs/files/<topic>/`, and repository checkouts under
   `context/refs/_repositories/<host>/<owner>/<repo>/<revision>/`.
@@ -27,8 +30,10 @@ the coverage ledger) is `ingestion.md`, available when the project selects the
 ## Capture
 
 - A web page is read only through `sdt crawldown` (AGENTS HARD RULE 10): to
-  stdout when the content is needed now, to `context/refs/web/<topic>/` when it
-  must be kept or cited. Explicit `--output` paths remain caller-controlled.
+  stdout to read, `context/tmp/web/<topic>/` for disposable bodies, or
+  `context/refs/web/<topic>/` for approved historical evidence. Durable
+  documents cite the URL, retrieval date/anchor or stable source identity;
+  never `tmp/` or `trash/`. Explicit `--output` paths remain caller-controlled.
   When the fetch itself fails, record `captured: <url> — crawldown failed:
   <reason>` and treat any claim resting on it as unverified.
 - A repository checkout is not a web page: use `sdt repo capture <source-sheet>`
@@ -45,8 +50,11 @@ the coverage ledger) is `ingestion.md`, available when the project selects the
 
 ## Cite
 
-- A claim that rests on a source names it beside the claim, not in a list at the
-  end: `(context/refs/<topic>/<file>)`.
+- Cite remote sources by URL and retrieval date/anchor; identify ingestion
+  sources by description and stable id when available (ISBN/barcode, DOI, UUID
+  or catalogue id). Never cite `tmp/` or `trash/`.
+- Exact historical evidence requires an approved durable capture in `refs/`;
+  a URL does not preserve old content.
 - Provenance goes in the worklog closeout (`Sources consumed`), one line per
   source: the path, what it supported, how it was transformed.
 - A source you did not capture is not evidence: mark the claim UNVERIFIED
@@ -71,6 +79,11 @@ the coverage ledger) is `ingestion.md`, available when the project selects the
 
 Every source falls in one of three classes, decided once and written beside its
 custody record:
+
+- **disposable** — a remote body staged in the matching `context/tmp/` category;
+  retire the file or complete bundle to `context/trash/` with `sdt context rm`
+  when it is no longer useful. Permanent removal requires explicit
+  `sdt context clean --tmp` or `--trash`.
 
 - **recoverable** — a page or repository whose URL (plus commit or version) is
   on the sheet: it may be deleted, the sheet's `restore` brings it back;

@@ -20,11 +20,147 @@ import (
 // emitted, empty included, so "nothing named it" stays distinguishable from "the
 // report did not run" — the same reason the search verbs carry their counters.
 type ctxRmResult struct {
-	Path      string   `json:"path" yaml:"path"`
-	Kind      string   `json:"kind" yaml:"kind"`
-	Moved     string   `json:"moved" yaml:"moved"`
-	Referrers []string `json:"referrers" yaml:"referrers"`
-	DryRun    bool     `json:"dryRun,omitempty" yaml:"dryRun,omitempty"`
+	Path             string   `json:"path" yaml:"path"`
+	Kind             string   `json:"kind" yaml:"kind"`
+	Moved            string   `json:"moved" yaml:"moved"`
+	Referrers        []string `json:"referrers" yaml:"referrers"`
+	ReferrersScanned bool     `json:"referrersScanned,omitempty" yaml:"referrersScanned,omitempty"`
+	DryRun           bool     `json:"dryRun,omitempty" yaml:"dryRun,omitempty"`
+}
+
+func ctxTmpBundleCandidate(ref string) (string, bool) {
+	if strings.TrimSpace(ref) == "" {
+		return "", false
+	}
+	ref = filepath.Clean(ref)
+	if filepath.IsAbs(ref) || ref == sdtTmpDir || strings.HasPrefix(ref, sdtTmpDir+string(filepath.Separator)) {
+		return ref, true
+	}
+	if ref == gitIgnoreModeTmp || strings.HasPrefix(ref, gitIgnoreModeTmp+string(filepath.Separator)) {
+		return filepath.Join(sdtWorkDir, ref), true
+	}
+	return "", false
+}
+
+func ctxValidateTmpBundleSource(root, source string) error {
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return err
+	}
+	rootInfo, err := os.Lstat(root)
+	if err != nil {
+		return err
+	}
+	if rootInfo.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("temporary root is a symlink: %s", root)
+	}
+	lexicalRel, err := filepath.Rel(root, source)
+	if err != nil || lexicalRel == "." || lexicalRel == ".." || strings.HasPrefix(lexicalRel, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("bundle must be inside %s and cannot be the root", sdtTmpDir)
+	}
+	for dir := source; ; dir = filepath.Dir(dir) {
+		entry, statErr := os.Lstat(dir)
+		if statErr != nil {
+			return statErr
+		}
+		if entry.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("temporary bundle path crosses a symlink: %s", dir)
+		}
+		if dir == root {
+			break
+		}
+	}
+	rootReal, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return fmt.Errorf("resolve temporary root: %w", err)
+	}
+	pathReal, err := filepath.EvalSymlinks(source)
+	if err != nil {
+		return fmt.Errorf("resolve temporary bundle: %w", err)
+	}
+	rel, err := filepath.Rel(rootReal, pathReal)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("bundle must be inside %s and cannot be the root", sdtTmpDir)
+	}
+	return nil
+}
+
+func ctxTmpBundlePath(ref string) (string, bool, error) {
+	candidate, ok := ctxTmpBundleCandidate(ref)
+	if !ok {
+		return "", false, nil
+	}
+	absolute, err := filepath.Abs(candidate)
+	if err != nil {
+		return "", false, err
+	}
+	info, err := os.Lstat(absolute)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", false, nil
+		}
+		return "", false, err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		if target, targetErr := os.Stat(absolute); targetErr == nil && target.IsDir() {
+			return "", true, fmt.Errorf("temporary bundle path is a symlink: %s", absolute)
+		}
+		return "", false, nil
+	}
+	if !info.IsDir() {
+		return "", false, nil
+	}
+	if err := ctxValidateTmpBundleSource(sdtTmpDir, absolute); err != nil {
+		return "", true, err
+	}
+	return absolute, true, nil
+}
+
+func ctxBundleDestination(src string) (string, error) {
+	root, err := filepath.Abs(sdtTmpDir)
+	if err != nil {
+		return "", err
+	}
+	rel, err := filepath.Rel(root, src)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("bundle must be inside %s and cannot be the root", sdtTmpDir)
+	}
+	dst := filepath.Join(sdtTrashDir, rel)
+	contextRoot, err := filepath.Abs(sdtWorkDir)
+	if err != nil {
+		return "", err
+	}
+	for dir := filepath.Dir(dst); ; dir = filepath.Dir(dir) {
+		if info, statErr := os.Lstat(dir); statErr == nil && info.Mode()&os.ModeSymlink != 0 {
+			return "", fmt.Errorf("trash destination crosses a symlink: %s", dir)
+		} else if statErr != nil && !os.IsNotExist(statErr) {
+			return "", statErr
+		}
+		if dir == contextRoot || dir == filepath.Dir(dir) {
+			break
+		}
+	}
+	if _, err := os.Lstat(dst); err == nil {
+		return "", fmt.Errorf("trash destination already exists: %s", dst)
+	} else if !os.IsNotExist(err) {
+		return "", err
+	}
+	return dst, nil
+}
+
+func ctxValidateBundleTree(root string) error {
+	return filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.Type()&os.ModeSymlink != 0 {
+			return fmt.Errorf("temporary bundle contains a symlink: %s", path)
+		}
+		if !entry.IsDir() && !entry.Type().IsRegular() {
+			return fmt.Errorf("temporary bundle contains a non-regular file: %s", path)
+		}
+		return nil
+	})
 }
 
 // ctxRefTokenRegexp matches any of refs as a whole token, so a reference is not
@@ -123,13 +259,17 @@ func outputRmResult(cmd *cobra.Command, res ctxRmResult) {
 		}
 		var b strings.Builder
 		fmt.Fprintf(&b, "%s %s → %s\n", verb, res.Path, res.Moved)
-		switch len(res.Referrers) {
-		case 0:
-			b.WriteString("  no document references it\n")
-		default:
-			fmt.Fprintf(&b, "  %d document(s) still reference it:\n", len(res.Referrers))
-			for _, r := range res.Referrers {
-				fmt.Fprintf(&b, "    %s\n", r)
+		if !res.ReferrersScanned {
+			b.WriteString("  document references were not scanned for this bundle\n")
+		} else {
+			switch len(res.Referrers) {
+			case 0:
+				b.WriteString("  no document references it\n")
+			default:
+				fmt.Fprintf(&b, "  %d document(s) still reference it:\n", len(res.Referrers))
+				for _, r := range res.Referrers {
+					fmt.Fprintf(&b, "    %s\n", r)
+				}
 			}
 		}
 		outputString(cmd, b.String())
@@ -147,6 +287,15 @@ session created and should not have. This is an **editing** command, not a
 management one; ` + "`sdt context deprecate`" + ` is the command for "keep it, stop
 trusting it".
 
+For a complete disposable capture bundle, pass a directory below ` + "`context/tmp/`" + `.
+The directory moves to the matching path below ` + "`context/trash/`" + `; symlinks and an
+existing destination are refused before the move. A rejected bundle remains in
+place. Install the optional local staged-path guard with
+` + "`git config core.hooksPath .githooks`" + `; CI checks introduced committed paths.
+Both checks detect additions under ` + "`context/tmp/`" + ` and ` + "`context/trash/`" + `, including
+force-added files. Git hooks can be bypassed with ` + "`--no-verify`" + `; CI blocks
+integration, not local commits.
+
 WHEN NOT — the document is still worth reading: ` + "`deprecate`" + ` retires it in place
 and no reference breaks. You want the corpus left consistent and are willing to
 spend the round trips: this command moves the file and **reports** the documents
@@ -162,12 +311,41 @@ is why there is no confirmation flag to pass. A name already present in the tras
 is not overwritten: the file lands with a timestamp instead.
 
 EXAMPLE — ` + "`sdt context rm notes/20260101-000000-scratch`" + `
-          ` + "`sdt context rm --type notes --slug scratch --dry-run`" + ``,
+          ` + "`sdt context rm --type notes --slug scratch --dry-run`" + `
+          ` + "`sdt context rm tmp/research/<run-id>`" + ``,
 	Example: `  sdt context rm notes/20260101-000000-scratch
   sdt context rm analysis/20260101-000000-abandoned --dry-run
+  sdt context rm tmp/research/20261204-091500-topic
   sdt context rm --type notes --slug scratch --format json`,
 	Args: cobra.MaximumNArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
+		if len(args) == 1 {
+			bundle, ok, bundleErr := ctxTmpBundlePath(args[0])
+			exitWithError(cmd, bundleErr)
+			if ok {
+				dst, err := ctxBundleDestination(bundle)
+				exitWithError(cmd, err)
+				if err := ctxValidateBundleTree(bundle); err != nil {
+					exitWithError(cmd, err)
+				}
+				sourceRef, err := filepath.Rel(ctxCwd(), bundle)
+				exitWithError(cmd, err)
+				res := ctxRmResult{Path: filepath.ToSlash(sourceRef), Kind: "bundle", Moved: filepath.ToSlash(dst), Referrers: []string{}}
+				if getBoolFlag(cmd, "dry-run", false) {
+					res.DryRun = true
+					outputRmResult(cmd, res)
+					return
+				}
+				if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil { //#nosec G301 -- user work dir
+					exitWithError(cmd, err)
+				}
+				if err := os.Rename(bundle, dst); err != nil {
+					exitWithError(cmd, err)
+				}
+				outputRmResult(cmd, res)
+				return
+			}
+		}
 		doc, err := resolveContextDoc(cmd, args)
 		exitWithError(cmd, err)
 		dst, err := ctxTrashDestination(doc.Path)
@@ -178,7 +356,7 @@ EXAMPLE — ` + "`sdt context rm notes/20260101-000000-scratch`" + `
 			referrers = []string{}
 		}
 
-		res := ctxRmResult{Path: doc.Path, Kind: doc.Type.kind, Moved: dst, Referrers: referrers}
+		res := ctxRmResult{Path: doc.Path, Kind: doc.Type.kind, Moved: dst, Referrers: referrers, ReferrersScanned: true}
 		if getBoolFlag(cmd, "dry-run", false) {
 			res.DryRun = true
 			outputRmResult(cmd, res)

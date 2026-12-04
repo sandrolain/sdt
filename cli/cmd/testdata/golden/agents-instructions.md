@@ -78,8 +78,10 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
    *Don't:* flip `status:`/`updated:` or a checkbox with the file-editing tool.
 10. **Web capture via `sdt crawldown`** — read and keep web pages only through
     `sdt crawldown`: to **stdout** when the content is needed now, to a **file**
-    under `context/refs/<topic>/` when it must be kept or cited. A host web-fetch
-    tool is never used for a web page. When it provably cannot fetch the page
+    under `context/tmp/web/<topic>/` for disposable bodies or `context/refs/`
+    for approved evidence. Durable docs cite URLs, never temp/trash paths.
+    Never use a host web-fetch tool. When
+    it provably cannot fetch the page
     (auth wall, JavaScript-only, non-HTML, robots/rate limit), use the fallback
     and record `captured: <url> — crawldown failed: <reason>`; a claim resting on
     an uncaptured page is not *verified*. Git clones, package managers, JSON/API

@@ -134,11 +134,12 @@ Sources are frequently not plain markdown — convert first, then distil.
 - **Capture web pages with `sdt crawldown`** — the only path for a URL (see the
   AGENTS.md HARD RULES): read one on stdout (`sdt crawldown <url>`), keep one
   with `sdt crawldown <url> --output-file <path>`, or keep several with
-  `sdt crawldown <url>... --output <dir>`. A captured page carries its
-  provenance frontmatter and lives in `context/ingestion/` while pending, then
-  in `context/refs/ingestion/` when archived; direct captures use
-  `context/refs/web/<topic>/`. A page `crawldown` cannot fetch (auth wall,
-  JavaScript-only, non-HTML) is a recorded exception, never a silent fallback.
+  `sdt crawldown <url>... --output <dir>`. Disposable copies use
+  `context/tmp/ingestion/<source-id>/`; `context/ingestion/` is pending.
+  Only approved archives move to `context/refs/ingestion/` when archived; direct captures use
+  `context/refs/web/<topic>/`. Cite source identities; never cite
+  `tmp/` or `trash/`. Record failed fetches (auth wall, JavaScript-only,
+  non-HTML); never use a silent fallback.
 - **Convert with `sdt doc2md <file>`** — the agent's reference. It tries the
   first *runnable* converter in the order anydoc → docling → markitdown
   (availability means the tool launches, not that it is on PATH) and prints

@@ -1,0 +1,31 @@
+name: Protected capture paths
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check introduced protected paths
+        shell: bash
+        env:
+          PR_BASE_REF: ${{ github.base_ref }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            base="$PR_BASE_REF"
+          else
+            base="$PUSH_BEFORE_SHA"
+          fi
+          if [[ "$base" =~ ^0+$ ]]; then
+            base=$(git rev-list --max-parents=0 HEAD)
+          fi
+          scripts/check-capture-paths.sh committed "$base"

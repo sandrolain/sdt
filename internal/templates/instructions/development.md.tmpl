@@ -110,9 +110,11 @@ apply: no complexity linter → keep the function readable.
 - **Compress at the boundary.** When a large artefact — a tool output, a log, a
   captured page, a long file — would enter context only to be summarised, reduce
   it before it enters: keep the essential lines, drop the rest.
-- **Keep the original retrievable.** Never destroy the source you compressed:
-  keep it under `refs/` (or a file path) and leave a pointer, so the full content
-  can be fetched again on demand.
+- **Keep required evidence retrievable.** Archive exact historical content in
+  `refs/` only after approval. Disposable remote bodies use mirrored `tmp/`
+  categories; move finished files/bundles to `trash/` with `sdt context rm`.
+  Purge explicitly with `sdt context clean`. Durable notes cite URL/source id,
+  never `tmp/` or `trash/`.
 - **Never lose the load-bearing line.** Preserve verbatim the line that carries
   the decision — an error, a `FATAL`, a value, a signature — even when everything
   around it is compressed.
