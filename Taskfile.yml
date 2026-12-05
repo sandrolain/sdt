@@ -88,10 +88,18 @@ tasks:
       - go build -ldflags="-s -w -X main.version={{.VERSION}} -X main.commit={{.COMMIT}} -X main.date={{.BUILD_DATE}}" -o {{.VIEWER_BINARY}} "./viewer"
 
   install:
-    desc: Install the binary to GOPATH/bin
-    deps: [build]
+    desc: Install the CLI with version metadata from a clean Git checkout
+    deps: [verify:vars]
     cmds:
-      - cp {{.BINARY_PATH}} $(go env GOPATH)/bin/{{.BINARY_NAME}}
+      - |
+        sh -c 'if [ -n "$(git status --porcelain)" ]; then echo "refusing versioned install: working tree is dirty" >&2; exit 1; fi'
+      - go install -ldflags="-s -w -X main.version={{.VERSION}} -X main.commit={{.COMMIT}} -X main.date={{.BUILD_DATE}}" .
+
+  build-and-install:
+    desc: Build and install the CLI with version metadata
+    cmds:
+      - task: build
+      - task: install
 
   install-viewer:
     desc: Install the viewer binary to GOPATH/bin
