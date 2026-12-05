@@ -13,7 +13,7 @@ Project: sdt_44f24890 · Group: sdt_44f24890
 Pick by the operation; if the verb cannot, use the host tool and say so.
 
 | Need | Verb | Instead of |
-| --- | --- | --- |
+|---|---|---|
 | corpus, by meaning | `sdt context search <q>` | `grep` |
 | term meaning | `sdt context wiki glossary` | memory |
 | inventory | `sdt context map` | guesswork |
@@ -37,15 +37,15 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
 | resume delegated work | `sdt agent task list` | manual task-state reconstruction |
 | delegated worktree review | `sdt agent task inspect <id>` | Git status/diff |
 | repository Git workflows | `sdt repo` | ad hoc Git |
-| coordinate delegated work | `sdt agent task message send | list <task-id>` | untracked agent handoffs |
-| apply accepted delegated changes | `sdt agent task apply preview | execute <task-id>` | manual worktree patch transfer |
+| coordinate delegated work | `sdt agent task message send|list <task-id>` | untracked agent handoffs |
+| apply accepted delegated changes | `sdt agent task apply preview|execute <task-id>` | manual worktree patch transfer |
 | parallel commands | `sdt parallel --cmd '<json argv>'` | shell job control |
 | colour contrast | `sdt color contrast <fg> <bg>` | a calculator |
-| image size and pixel diff | `sdt image inspect | diff` | `magick`/`sharp` |
-| manage recipient profiles | `sdt material profile create | check <id> <revision>` | manual YAML |
+| image size and pixel diff | `sdt image inspect|diff` | `magick`/`sharp` |
+| manage recipient profiles | `sdt material profile create|check <id> <revision>` | manual YAML |
 | export a syllabus ZIP | `sdt material package export <syllabus-id>` | manual ZIP |
-| material/asset privacy | `sdt material privacy set | asset` | manual edits |
-| manage source-linked briefs | `sdt material brief create | check | bind <material-id> <revision>` | manual YAML |
+| material/asset privacy | `sdt material privacy set|asset` | manual edits |
+| manage source-linked briefs | `sdt material brief create|check|bind <material-id> <revision>` | manual YAML |
 
 ### HARD RULES (apply always)
 
@@ -100,7 +100,6 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
     is for bytes SDT produced.
     Learn a flag from `sdt schema`, never from `--help`.
     *Don't:* leave the corpus to a host tool, or hand-edit its state.
-
 ### Document ownership
 
 - **`AGENTS.md`** — hard rules; its write-once `project` block holds conventions.
@@ -126,7 +125,7 @@ something is due, surface it and ask whether to run it before or after the reque
 **On action** — read when you take that action:
 
 | File or route | When to read |
-| ------ | ------------- |
+|------|-------------|
 | `context/instructions/project.md` | First time on the project |
 | `context/instructions/analysis.md` | Creating or modifying an analysis |
 | `context/instructions/draft.md`, `context/instructions/scope.md` | Notes or a vague goal into an analysis |
