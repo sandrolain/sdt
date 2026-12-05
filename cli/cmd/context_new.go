@@ -662,6 +662,12 @@ Examples:
 		if writeErr != nil {
 			exitWithError(cmd, writeErr)
 		}
+		// An analysis explicitly takes ownership of its TODOs once the document
+		// is persisted. Keep the IDs on the document so context todo done can
+		// safely retry the handoff if updating the register fails here.
+		if typ == ctxTypeAnalysis && len(todoIDs) > 0 {
+			closeTodosFor(cmd, []string{path})
+		}
 		if relParentPath != "" {
 			if err := linkChildToParent(relParentPath, relChildUID, ctxChildrenField(ctxParentKind(typ))); err != nil {
 				exitWithError(cmd, err)

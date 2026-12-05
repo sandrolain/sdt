@@ -32,6 +32,77 @@ func TestNewAnalysisRecordsTheTodosItAnswers(t *testing.T) {
 	}
 }
 
+// TestNewAnalysisClosesItsTodosAfterSaving verifies the handoff happens only
+// after the analysis exists and that grouped IDs remain on it as provenance.
+func TestNewAnalysisClosesItsTodosAfterSaving(t *testing.T) {
+	runInTempDir(t)
+	todoRegister(t)
+
+	path := strings.TrimSpace(string(execute(t, contextNewCmd, nil,
+		"--type", "analysis", "--title", "Lifecycle", "--slug", "lifecycle",
+		"--summary", "s", "--todo", "one", "--todo", "two")))
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("analysis must be saved before the handoff: %v", err)
+	}
+	if got := parseFrontmatterList(mustReadFile(t, path), ctxFrontmatterTodos); len(got) != 2 || got[0] != "one" || got[1] != "two" {
+		t.Fatalf("analysis todos = %v, want [one two]", got)
+	}
+	reg := todoRegisterOnDisk(t)
+	if !reg["one"] || !reg["two"] {
+		t.Fatalf("explicitly linked todos should close after save, got %v", reg)
+	}
+}
+
+// TestNewAnalysisWithAlreadyDoneTodoIsSafe ensures the handoff tolerates an ID
+// already completed by an earlier operation.
+func TestNewAnalysisWithAlreadyDoneTodoIsSafe(t *testing.T) {
+	runInTempDir(t)
+	todoRegister(t)
+	execute(t, contextTodoDoneCmd, nil, "one")
+
+	out := string(execute(t, contextNewCmd, nil,
+		"--type", "analysis", "--title", "Lifecycle", "--slug", "lifecycle",
+		"--summary", "s", "--todo", "one"))
+	if strings.TrimSpace(out) == "" {
+		t.Fatal("analysis creation should succeed for an already-done TODO")
+	}
+	if !todoRegisterOnDisk(t)["one"] {
+		t.Fatal("the already-done TODO must remain done")
+	}
+}
+
+// TestNewAnalysisWithoutTodoLeavesInboxOpen ensures only an explicit --todo
+// takes ownership of an inbox reminder.
+func TestNewAnalysisWithoutTodoLeavesInboxOpen(t *testing.T) {
+	runInTempDir(t)
+	todoRegister(t)
+
+	execute(t, contextNewCmd, nil,
+		"--type", "analysis", "--title", "Lifecycle", "--slug", "lifecycle", "--summary", "s")
+	if todoRegisterOnDisk(t)["one"] {
+		t.Fatal("an analysis without --todo must not close inbox reminders")
+	}
+}
+
+// TestNewAnalysisSaveFailureLeavesTodoOpen verifies a rejected document write
+// cannot close the inbox item it declared.
+func TestNewAnalysisSaveFailureLeavesTodoOpen(t *testing.T) {
+	runInTempDir(t)
+	todoRegister(t)
+	if err := os.WriteFile(filepath.Join("context", "analysis"), []byte("not a directory"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	shouldExitWithCode(t, 1, func() string {
+		return string(execute(t, contextNewCmd, nil,
+			"--type", "analysis", "--title", "Lifecycle", "--slug", "lifecycle",
+			"--summary", "s", "--todo", "one"))
+	})
+	if todoRegisterOnDisk(t)["one"] {
+		t.Fatal("a failed analysis save must leave its TODO open")
+	}
+}
+
 // TestNewRefusesAnUnknownTodoID keeps a typo from becoming a silent no-op: an id the
 // register does not know would close nothing at the end of the workflow.
 func TestNewRefusesAnUnknownTodoID(t *testing.T) {
@@ -70,21 +141,25 @@ func TestNewPlanInheritsTheTodosAndCarriesTheClosureItem(t *testing.T) {
 	}
 }
 
-// TestCloseClosesTheTodosTheAnalysisCarries pins the end: closing the document that
-// carries the ids marks them done in the register, once.
-func TestCloseClosesTheTodosTheAnalysisCarries(t *testing.T) {
+// TestCloseIsIdempotentAfterAnalysisHandoff ensures the delivery close does not
+// claim a second change after analysis creation already transferred its TODOs.
+func TestCloseIsIdempotentAfterAnalysisHandoff(t *testing.T) {
 	runInTempDir(t)
 	todoRegister(t)
 
 	analysis := strings.TrimSpace(string(execute(t, contextNewCmd, nil,
 		"--type", "analysis", "--title", "Lifecycle", "--slug", "lifecycle",
 		"--summary", "s", "--todo", "one")))
+	reg := todoRegisterOnDisk(t)
+	if !reg["one"] || reg["two"] {
+		t.Fatalf("analysis creation should transfer only its TODOs, got %v", reg)
+	}
 
 	out := string(execute(t, contextCloseCmd, nil, analysis))
-	if !strings.Contains(out, "todos closed: one") {
-		t.Fatalf("the close names what it closed: %q", out)
+	if strings.Contains(out, "todos closed") {
+		t.Fatalf("the close must not claim a TODO changed twice: %q", out)
 	}
-	reg := todoRegisterOnDisk(t)
+	reg = todoRegisterOnDisk(t)
 	if !reg["one"] {
 		t.Error("the todo the analysis answered is still open")
 	}
