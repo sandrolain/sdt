@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"bufio"
+	"bytes"
 	"os"
 	"path/filepath"
 	"sort"
@@ -8,8 +10,122 @@ import (
 	"testing"
 	"time"
 
+	"github.com/goccy/go-yaml"
 	"github.com/sandrolain/sdt/internal/templates"
+	"github.com/spf13/cobra"
 )
+
+func TestDefaultProjectConfigSelectsEveryRegisteredProfile(t *testing.T) {
+	if got, want := defaultProjectConfig().Instructions.Profiles, agentProfileSlugs(); strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("default profiles = %v, want %v", got, want)
+	}
+
+	coreOnly := defaultProjectConfig()
+	coreOnly.fill(&ProjectConfig{Instructions: InstructionsConfig{Profiles: []string{agentProfileCore}}})
+	if got := strings.Join(coreOnly.Instructions.Profiles, ","); got != agentProfileCore {
+		t.Fatalf("stored core-only selection became %q", got)
+	}
+
+	var existing ProjectConfig
+	if err := yaml.Unmarshal([]byte("instructions:\n  profiles: []\n"), &existing); err != nil {
+		t.Fatal(err)
+	}
+	if existing.Instructions.Profiles == nil {
+		t.Fatal("explicit empty profile list decoded as absent")
+	}
+	emptySelection := defaultProjectConfig()
+	emptySelection.fill(&existing)
+	if got := strings.Join(normalizeProfileList(emptySelection.Instructions.Profiles), ","); got != agentProfileCore {
+		t.Fatalf("stored empty selection became %q, want core only", got)
+	}
+}
+
+func TestAgentInitPreservesStoredProfileSelections(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		profile string
+		want    string
+	}{
+		{name: "subset", profile: "ui", want: "core,ui"},
+		{name: "core only", profile: "core", want: "core"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runInTempDir(t)
+			execute(t, agentInitCmd, nil, "--project", "p", "--group", "g", "--yes", "--with", tc.profile)
+			execute(t, agentInitCmd, nil, "--yes")
+
+			cfg := loadProjectConfig(sdtConfigFile)
+			if cfg == nil || strings.Join(cfg.Instructions.Profiles, ",") != tc.want {
+				t.Fatalf("rerun selection = %+v, want %q", cfg, tc.want)
+			}
+		})
+	}
+}
+
+func TestAgentInitWithEmptyWithValueUsesDefault(t *testing.T) {
+	runInTempDir(t)
+	execute(t, agentInitCmd, nil, "--project", "p", "--group", "g", "--yes", "--with", "")
+
+	cfg := loadProjectConfig(sdtConfigFile)
+	if cfg == nil || strings.Join(cfg.Instructions.Profiles, ",") != strings.Join(agentProfileSlugs(), ",") {
+		t.Fatalf("empty --with value selected %+v, want the default profiles", cfg)
+	}
+}
+
+func TestSelectAgentInitProfiles(t *testing.T) {
+	tests := []struct {
+		name     string
+		input    string
+		explicit []string
+		want     []string
+		wantErr  bool
+	}{
+		{name: "accept default", input: "\n", want: agentProfileSlugs()},
+		{name: "select subset", input: "roles,ui\n", want: []string{agentProfileCore, "ui", "roles"}},
+		{name: "explicit selection wins", input: "unknown\n", explicit: []string{"diagram"}, want: []string{agentProfileCore, "diagram"}},
+		{name: "unknown interactive profile refused", input: "unknown\n", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd := &cobra.Command{}
+			var prompt bytes.Buffer
+			cmd.SetErr(&prompt)
+			wizard := &agentInitWizard{cmd: cmd, interactive: true, reader: bufio.NewReader(strings.NewReader(tt.input))}
+
+			got, err := selectAgentInitProfiles(wizard, agentProfileSlugs(), tt.explicit)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("selectAgentInitProfiles() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if err == nil && strings.Join(got, ",") != strings.Join(tt.want, ",") {
+				t.Errorf("selected profiles = %v, want %v", got, tt.want)
+			}
+			if len(tt.explicit) > 0 && prompt.Len() != 0 {
+				t.Errorf("explicit --with selection unexpectedly prompted: %q", prompt.String())
+			}
+			if len(tt.explicit) == 0 && !strings.Contains(prompt.String(), strings.Join(agentProfileSlugs(), ", ")) {
+				t.Errorf("profile prompt omitted the registered choices/default: %q", prompt.String())
+			}
+		})
+	}
+}
+
+func TestSelectAgentInitProfilesNonInteractiveUsesDefault(t *testing.T) {
+	cmd := &cobra.Command{}
+	var prompt bytes.Buffer
+	cmd.SetErr(&prompt)
+	wizard := &agentInitWizard{cmd: cmd, reader: bufio.NewReader(strings.NewReader("ui\n"))}
+
+	got, err := selectAgentInitProfiles(wizard, agentProfileSlugs(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(got, ",") != strings.Join(agentProfileSlugs(), ",") {
+		t.Fatalf("non-interactive selection = %v, want every registered profile", got)
+	}
+	if prompt.Len() != 0 {
+		t.Fatalf("non-interactive selection prompted: %q", prompt.String())
+	}
+}
 
 // TestProfileRegisterIsAClosedPartition checks the profile register against the
 // embedded catalogue: every module it names exists, no module is claimed twice,
@@ -111,6 +227,9 @@ func TestUnknownProfileIsRefused(t *testing.T) {
 	shouldExitWithCode(t, 1, func() string {
 		return string(execute(t, agentInitCmd, nil, "--project", "p", "--yes", "--with", "uii"))
 	})
+	if _, err := os.Stat(filepath.Join(dir, sdtConfigFile)); err == nil {
+		t.Error("a refused profile still wrote project configuration")
+	}
 	if _, err := os.Stat(filepath.Join(dir, sdtInstrDir)); err == nil {
 		t.Error("a refused profile still wrote the instruction directory")
 	}
@@ -141,12 +260,11 @@ func TestRefreshReusesTheStoredSelection(t *testing.T) {
 	}
 }
 
-// TestDoctorReportsOptionalProfilesAsHealthy proves an opt-in profile is healthy
-// both ways: a project without roles is `ok: not selected` rather than a FAIL,
-// and a project that selected roles has the profiles written by the same command.
+// TestDoctorReportsOptionalProfilesAsHealthy proves an explicitly core-only
+// project is healthy without roles, and selecting roles writes their profiles.
 func TestDoctorReportsOptionalProfilesAsHealthy(t *testing.T) {
 	runInTempDir(t)
-	execute(t, agentInitCmd, nil, "--project", "p", "--group", "g", "--yes", "--gitignore", "work")
+	execute(t, agentInitCmd, nil, "--project", "p", "--group", "g", "--yes", "--gitignore", "work", "--with", "core")
 
 	for _, c := range agentDoctorChecks() {
 		if c.Name == doctorNameRoles && c.Status != doctorStatusOK {

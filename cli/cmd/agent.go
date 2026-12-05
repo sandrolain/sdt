@@ -235,18 +235,12 @@ Examples:
 		}
 		cfg.Project = project
 		cfg.Group = group
-		// Generation profiles: the flag wins, the stored list is reused, and
-		// core is always included. An unknown slug is refused before anything is
-		// written, so a typo cannot silently shrink the generated set.
-		if with := getStringArrayFlag(cmd, "with", false); len(with) > 0 {
-			resolved, err := resolveProfiles(with)
-			if err != nil {
-				exitWithError(cmd, err)
-				return
-			}
-			cfg.Instructions.Profiles = resolved
+		profiles, err := selectAgentInitProfiles(wizard, cfg.Instructions.Profiles, getStringArrayFlag(cmd, "with", false))
+		if err != nil {
+			exitWithError(cmd, err)
+			return
 		}
-		cfg.Instructions.Profiles = normalizeProfileList(cfg.Instructions.Profiles)
+		cfg.Instructions.Profiles = profiles
 		if err := validateFrontmatterFamilies(cfg.Instructions.Frontmatter); err != nil {
 			exitWithError(cmd, err)
 			return
@@ -476,7 +470,7 @@ func (cfg *ProjectConfig) fill(existing *ProjectConfig) {
 	if len(existing.Gate) > 0 {
 		cfg.Gate = existing.Gate
 	}
-	if len(existing.Instructions.Profiles) > 0 {
+	if existing.Instructions.Profiles != nil {
 		cfg.Instructions.Profiles = existing.Instructions.Profiles
 	}
 	if len(existing.Instructions.Frontmatter) > 0 {
@@ -522,7 +516,7 @@ func defaultProjectConfig() *ProjectConfig {
 		SkipDirs: []string{},
 		Gate:     []GateStep{},
 		Instructions: InstructionsConfig{
-			Profiles:    []string{agentProfileCore},
+			Profiles:    agentProfileSlugs(),
 			Frontmatter: []string{},
 		},
 		Research: []ResearchProviderConfig{},
@@ -542,6 +536,15 @@ func defaultProjectConfig() *ProjectConfig {
 			Models:  []string{},
 		},
 	}
+}
+
+func selectAgentInitProfiles(wizard *agentInitWizard, defaults, explicit []string) ([]string, error) {
+	requested := explicit
+	if len(requested) == 0 {
+		label := "Instruction profiles (comma-separated; available: " + strings.Join(agentProfileSlugs(), ", ") + ")"
+		requested = []string{wizard.value(label, strings.Join(defaults, ", "))}
+	}
+	return resolveProfiles(requested)
 }
 
 // ensureWorkDirs creates the context/ working directory layout.

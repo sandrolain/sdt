@@ -50,13 +50,47 @@ func writeTestFile(t *testing.T, path, content string) {
 	}
 }
 
-// assertInstructionFiles checks the set a default init writes: core only, since
-// a domain module (ingestion, wiki, ui, …) ships with its profile.
+// assertInstructionFiles checks that a default init writes the complete module
+// set selected by the registered profiles.
 func assertInstructionFiles(t *testing.T, dir string) {
 	t.Helper()
-	for _, f := range instructionFilesFor([]string{agentProfileCore}, "p", "g") {
+	want := agentProfileModules(agentProfileSlugs())
+	entries, err := os.ReadDir(filepath.Join(dir, sdtInstrDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		got = append(got, entry.Name())
+	}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("default init wrote instruction files %v, want %v", got, want)
+	}
+	for _, f := range instructionFilesFor(agentProfileSlugs(), "p", "g") {
 		if _, err := os.Stat(filepath.Join(dir, "context/instructions", f.name)); err != nil {
 			t.Errorf("expected instruction file %s to be created", f.name)
+		}
+	}
+	agents, err := os.ReadFile(filepath.Join(dir, agentTargetDefault))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, module := range allInstructionModules() {
+		if !strings.Contains(string(agents), "`context/instructions/"+strings.TrimSuffix(module, ".md")+".md`") {
+			t.Errorf("default init did not advertise instruction module %s", module)
+		}
+	}
+	for _, skill := range skillFilesFor(agentProfileSlugs()) {
+		if _, err := os.Stat(filepath.Join(dir, sdtSkillsDir, skill.dir, skill.name)); err != nil {
+			t.Errorf("default init did not generate skill %s/%s: %v", skill.dir, skill.name, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, sdtRolesDir, sdtRolesSharedFile)); err != nil {
+		t.Errorf("default init did not generate shared role instructions: %v", err)
+	}
+	for _, role := range roleRegister {
+		if _, err := os.Stat(filepath.Join(dir, sdtRolesDir, role.Slug+sdtMarkdownExt)); err != nil {
+			t.Errorf("default init did not generate role profile %s: %v", role.Slug, err)
 		}
 	}
 }
@@ -536,7 +570,7 @@ func TestAgentInitIdempotent(t *testing.T) {
 	if string(firstCfg) != string(secondCfg) {
 		t.Errorf("expected .sdt.yaml unchanged on second run\n--- first ---\n%s\n--- second ---\n%s", firstCfg, secondCfg)
 	}
-	for _, f := range instructionFilesFor([]string{agentProfileCore}, "p", "g") {
+	for _, f := range instructionFilesFor(agentProfileSlugs(), "p", "g") {
 		first, _ := os.ReadFile(filepath.Join(dir, "context/instructions", f.name))
 		if !strings.Contains(string(first), "#") {
 			t.Errorf("expected %s to keep content on second run", f.name)
@@ -2799,7 +2833,7 @@ func TestBuildProjectConfigContent(t *testing.T) {
 	if len(back.SkipDirs) != 0 || len(back.Gate) != 0 || len(back.Research) != 0 || len(back.Delegation.Agents) != 0 || len(back.Agent.Command) != 0 {
 		t.Errorf("empty defaults changed behavior: %+v", back)
 	}
-	if strings.Join(back.Instructions.Profiles, ",") != agentProfileCore || len(back.Instructions.Frontmatter) != 0 {
+	if strings.Join(back.Instructions.Profiles, ",") != strings.Join(agentProfileSlugs(), ",") || len(back.Instructions.Frontmatter) != 0 {
 		t.Errorf("instruction defaults = %+v", back.Instructions)
 	}
 	if back.Usage.Enabled == nil || !*back.Usage.Enabled || back.Usage.Arguments || back.Usage.Memory == nil || !*back.Usage.Memory || back.Usage.CPU {

@@ -14,11 +14,9 @@ const ctxProfileMindmap = "mindmap"
 
 // Generation profiles.
 //
-// `sdt agent init` writes a default `core` set and nothing else: a project that
-// never draws a diagram, a slide deck or a map should not be handed the modules
-// that describe them, because every written module is one more file the agent
-// may read and one more row in the always-loaded on-action table. A domain is
-// one `--with` flag away, declared in `.sdt.yaml` so `refresh` reuses it.
+// `sdt agent init` selects every registered profile by default. Users may choose
+// a smaller set interactively or with `--with`; the stored selection is reused
+// on reruns and by `refresh`.
 //
 // The register is closed and ordered: `--with` names a slug here or is refused,
 // and the stored list keeps this order, so the same selection always renders the

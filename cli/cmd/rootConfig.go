@@ -143,8 +143,9 @@ type ResearchProviderConfig struct {
 	KeyFile  string `json:"key_file,omitempty" yaml:"key_file"`
 }
 
-// InstructionsConfig is the `instructions:` block. An absent key is the default
-// selection (`core` only) with no optional frontmatter family enabled.
+// InstructionsConfig is the `instructions:` block. A new init defaults to every
+// registered profile; a config with no stored profile list keeps legacy core-only
+// behavior in readers.
 type InstructionsConfig struct {
 	// Profiles is the resolved generation selection, in register order.
 	Profiles []string `json:"profiles,omitempty" yaml:"profiles"`
@@ -189,7 +190,7 @@ func buildProjectConfigContent(cfg *ProjectConfig, previous string) string {
 		cfg.Gate = []GateStep{}
 	}
 	if cfg.Instructions.Profiles == nil {
-		cfg.Instructions.Profiles = []string{agentProfileCore}
+		cfg.Instructions.Profiles = agentProfileSlugs()
 	}
 	if cfg.Instructions.Frontmatter == nil {
 		cfg.Instructions.Frontmatter = []string{}
