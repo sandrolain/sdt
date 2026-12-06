@@ -145,7 +145,8 @@ refresh the generated core and project layers in place — the user-owned
 preferences scope is never overwritten. The project layer is derived from repo
 evidence (stack, layout, real build/test/lint commands); use --ask to answer
 the ≤3 non-derivable role facts interactively. Project identity comes from
---project, else .sdt.yaml.
+--project, else .sdt.yaml. If an SDT-managed .gitignore block exists, role
+generation refreshes its generated-file entries while preserving its scope.
 
 Examples:
   sdt agent roles init
@@ -166,7 +167,16 @@ Examples:
 		if ask {
 			facts = runRoleQuestionnaire(cmd, facts)
 		}
-		outputFileResults(cmd, writeRoleFiles(project, force, facts))
+		var results []FileResult
+		if ignoreResult := refreshManagedGitIgnore(); ignoreResult != nil {
+			if ignoreResult.Status == statusError {
+				exitWithError(cmd, fmt.Errorf("refresh .gitignore: %s", ignoreResult.Reason))
+				return
+			}
+			results = append(results, *ignoreResult)
+		}
+		results = append(results, writeRoleFiles(project, force, facts)...)
+		outputFileResults(cmd, results)
 	},
 }
 

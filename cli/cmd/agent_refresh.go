@@ -18,8 +18,11 @@ var agentRefreshCmd = &cobra.Command{
                    AGENTS.md instructions block
 
 It is the narrow alternative to ` + "`sdt agent init --force`" + `: it never asks
-questions, never rewrites the project identity and never touches .gitignore, the write-once
-` + "`<!-- sdt:begin:project -->`" + ` block, or the create-only seed files
+questions or rewrites the project identity. When an SDT-managed .gitignore block
+exists, it refreshes that block's generated-file entries while preserving the
+stored scope and all content outside the block. It never creates an ignore block
+for a project that has none. It does not touch the write-once
+` + "`<!-- sdt:begin:project -->`" + ` block or the create-only seed files
 (context/README.md, topics.yaml, categories.yaml, memo.yaml, todo.yaml,
 briefing/onboarding.md). The one key it writes is ` + "`instructions.profiles`" + `, and only
 when ` + "`--with`" + ` names a selection to store.
@@ -37,6 +40,14 @@ from the .sdt.yaml there, and it does not walk up to a parent project. Run
 			exitWithError(cmd, err)
 			return
 		}
+		var results []FileResult
+		if ignoreResult := refreshManagedGitIgnore(); ignoreResult != nil {
+			if ignoreResult.Status == statusError {
+				exitWithError(cmd, fmt.Errorf("refresh .gitignore: %s", ignoreResult.Reason))
+				return
+			}
+			results = append(results, *ignoreResult)
+		}
 		if with := getStringArrayFlag(cmd, "with", false); len(with) > 0 {
 			resolved, err := resolveProfiles(with)
 			if err != nil {
@@ -50,10 +61,12 @@ from the .sdt.yaml there, and it does not walk up to a parent project. Run
 				return
 			}
 		}
-		results, err := agentRefreshGenerated(cfg, agentTargetPath(cmd), true, false)
+		generatedResults, err := agentRefreshGenerated(cfg, agentTargetPath(cmd), true, false)
 		if err != nil {
 			exitWithError(cmd, err)
+			return
 		}
+		results = append(results, generatedResults...)
 		if fi, statErr := os.Stat(sdtWorkDir); statErr == nil && fi.IsDir() {
 			entryResults, entryErr := regenerateCorpusEntry()
 			if entryErr != nil {

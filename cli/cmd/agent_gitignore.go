@@ -4,8 +4,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
+	"github.com/sandrolain/sdt/internal/doc2md"
+	"github.com/sandrolain/sdt/internal/templates"
 	"github.com/spf13/cobra"
 )
 
@@ -47,7 +50,9 @@ const gitIgnoreDocsEntry = "/context/sdtdocs/"
 
 const gitIgnoreContextEntry = "/context/"
 
-// gitIgnoreWorkEntries is the default minimal context ignore scope.
+// gitIgnoreWorkEntries are the stable work-scope entries. Generated paths are
+// derived from the CLI's writers below so a new template cannot silently become
+// an unignored runtime file.
 var gitIgnoreWorkEntries = []string{gitIgnoreSDTEntry, gitIgnoreTmpEntry, gitIgnoreTrashEntry, gitIgnoreDocsEntry}
 
 // gitIgnore block markers bound the sdt-managed .gitignore entries so later
@@ -56,17 +61,25 @@ var gitIgnoreWorkEntries = []string{gitIgnoreSDTEntry, gitIgnoreTmpEntry, gitIgn
 const (
 	gitIgnoreBlockStart = "# sdt:start"
 	gitIgnoreBlockEnd   = "# sdt:end"
+	gitIgnoreScopeMark  = "# sdt:scope="
 )
 
 // gitIgnoreEntriesForMode maps an accepted scope to its exact managed entries.
 
-func gitIgnoreEntriesForMode(mode string) []string {
+func gitIgnoreEntriesForMode(mode string, generated ...string) []string {
+	entries := append([]string(nil), gitIgnoreWorkEntries...)
 	switch mode {
 	case gitIgnoreModeContext:
-		return []string{gitIgnoreSDTEntry, gitIgnoreContextEntry}
+		entries = []string{gitIgnoreSDTEntry, gitIgnoreContextEntry}
+		for _, path := range generated {
+			if !strings.HasPrefix(path, "/context/") {
+				entries = append(entries, path)
+			}
+		}
 	default:
-		return gitIgnoreWorkEntries
+		entries = append(entries, generated...)
 	}
+	return uniqueIgnoreEntries(entries)
 }
 
 // ensureGitIgnore ensures the .gitignore file located in the current working
@@ -78,7 +91,7 @@ func gitIgnoreEntriesForMode(mode string) []string {
 // removes obsolete SDT-managed entries without touching user content outside it.
 
 func ensureGitIgnore(mode string) *FileResult {
-	entries := gitIgnoreEntriesForMode(mode)
+	entries := gitIgnoreEntriesForMode(mode, generatedIgnorePaths()...)
 	if len(entries) == 0 {
 		return nil
 	}
@@ -92,12 +105,7 @@ func ensureGitIgnore(mode string) *FileResult {
 		res.Reason = err.Error()
 		return res
 	}
-	if !strings.Contains(existing, gitIgnoreBlockStart) && len(gitIgnoreMissingEntries(existing, entries)) == 0 {
-		res.Status = statusSkipped
-		res.Reason = "selected scope already present"
-		return res
-	}
-	content, changed := replaceGitIgnoreBlock(existing, entries)
+	content, changed := replaceGitIgnoreBlock(existing, mode, entries)
 	if !changed {
 		res.Status = statusSkipped
 		res.Reason = "selected scope already present"
@@ -116,8 +124,53 @@ func ensureGitIgnore(mode string) *FileResult {
 	return res
 }
 
-func replaceGitIgnoreBlock(content string, entries []string) (string, bool) {
-	block := gitIgnoreBlockStart + "\n" + strings.Join(entries, "\n") + "\n" + gitIgnoreBlockEnd
+// refreshManagedGitIgnore refreshes an existing SDT block after template-backed
+// files are regenerated. It preserves the recorded scope and leaves projects
+// without an SDT-managed block untouched.
+func refreshManagedGitIgnore() *FileResult {
+	data, err := os.ReadFile(".gitignore") //#nosec G304 -- project-local managed file
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return &FileResult{Path: ".gitignore", Status: statusError, Reason: err.Error()}
+	}
+	mode, managed := gitIgnoreScopeFromBlock(string(data))
+	if !managed {
+		return nil
+	}
+	return ensureGitIgnore(mode)
+}
+
+func gitIgnoreScopeFromBlock(content string) (string, bool) {
+	start := strings.Index(content, gitIgnoreBlockStart)
+	if start < 0 {
+		return "", false
+	}
+	innerStart := start + len(gitIgnoreBlockStart)
+	endRelative := strings.Index(content[innerStart:], gitIgnoreBlockEnd)
+	if endRelative < 0 {
+		return "", false
+	}
+	block := content[start : innerStart+endRelative]
+	for _, line := range strings.Split(block, "\n") {
+		if value, ok := strings.CutPrefix(strings.TrimSpace(line), gitIgnoreScopeMark); ok {
+			if value == gitIgnoreModeContext {
+				return gitIgnoreModeContext, true
+			}
+			if value == gitIgnoreModeWork {
+				return gitIgnoreModeWork, true
+			}
+		}
+	}
+	if gitIgnoreHasEntry(block, gitIgnoreContextEntry) {
+		return gitIgnoreModeContext, true
+	}
+	return gitIgnoreModeWork, true
+}
+
+func replaceGitIgnoreBlock(content, mode string, entries []string) (string, bool) {
+	block := gitIgnoreBlockStart + "\n" + gitIgnoreScopeMark + mode + "\n" + strings.Join(entries, "\n") + "\n" + gitIgnoreBlockEnd
 	start := strings.Index(content, gitIgnoreBlockStart)
 	if start >= 0 {
 		innerStart := start + len(gitIgnoreBlockStart)
@@ -132,15 +185,58 @@ func replaceGitIgnoreBlock(content string, entries []string) (string, bool) {
 	}
 	if start < 0 {
 		entries = gitIgnoreMissingEntries(content, entries)
-		if len(entries) == 0 {
-			return content, false
-		}
 	}
-	block = gitIgnoreBlockStart + "\n" + strings.Join(entries, "\n") + "\n" + gitIgnoreBlockEnd
+	block = gitIgnoreBlockStart + "\n" + gitIgnoreScopeMark + mode + "\n" + strings.Join(entries, "\n") + "\n" + gitIgnoreBlockEnd
 	if content != "" && !strings.HasSuffix(content, "\n") {
 		content += "\n"
 	}
 	return content + block + "\n", true
+}
+
+// generatedIgnorePaths is the source-of-truth inventory of rebuildable files.
+// Template registries provide the agent surfaces; fixed writers provide the
+// corpus projections. The paths are exact so project-authored siblings remain
+// trackable.
+func generatedIgnorePaths() []string {
+	paths := []string{
+		sdtContextIndex,
+		ctxIndexJSONPath,
+		sdtEssentialsFile,
+		ctxTodoProjectionPath,
+		filepath.Join(sdtConvertedDir, doc2md.IndexMarkdownName),
+		filepath.Join(sdtConvertedDir, doc2md.IndexJSONName),
+	}
+	profiles := agentProfileSlugs()
+	for _, file := range instructionFilesFor(profiles, "", "") {
+		paths = append(paths, filepath.Join(sdtInstrDir, file.name))
+	}
+	for _, file := range skillFilesFor(profiles) {
+		paths = append(paths, filepath.Join(sdtSkillsDir, file.dir, file.name))
+	}
+	paths = append(paths, filepath.Join(sdtRolesDir, sdtRolesSharedFile))
+	for _, role := range roleRegister {
+		if templates.Exists("roles/core/" + role.Slug + ".md.tmpl") {
+			paths = append(paths, filepath.Join(sdtRolesDir, role.Slug+sdtMarkdownExt))
+		}
+	}
+	for i, path := range paths {
+		paths[i] = "/" + filepath.ToSlash(filepath.Clean(path))
+	}
+	sort.Strings(paths)
+	return uniqueIgnoreEntries(paths)
+}
+
+func uniqueIgnoreEntries(entries []string) []string {
+	seen := make(map[string]struct{}, len(entries))
+	out := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if _, ok := seen[entry]; ok {
+			continue
+		}
+		seen[entry] = struct{}{}
+		out = append(out, entry)
+	}
+	return out
 }
 
 // gitIgnoreMissingEntries returns the entries not already present as a line in

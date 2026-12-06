@@ -188,8 +188,9 @@ instead of deleting them.
 
 The .gitignore scope is always configured. You are asked whether to ignore the
 whole context/ directory (default no); work ignores context/tmp/,
-context/trash/ and context/sdtdocs/. The file is created or updated in the
-execution directory —
+context/trash/, generated corpus projections, generated instruction/skill/role
+files and context/sdtdocs/. Generated paths are exact so project-authored
+siblings remain trackable. The file is created or updated in the execution directory —
 the same directory as .sdt.yaml — even when it is not a git repository; parent
 directories are never resolved. Use --gitignore work|context to pick
 non-interactively; work is the default. --yes accepts that default without
