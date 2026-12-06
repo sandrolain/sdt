@@ -48,6 +48,18 @@ skills-lock.json
 deploy/searxng/searxng/settings.yml
 
 # sdt:start
+# sdt:scope=context
 /.sdt/
 /context/
+/.agents/skills/sdt-browser-verification/SKILL.md
+/.agents/skills/sdt-ingestion/SKILL.md
+/.agents/skills/sdt-learning/SKILL.md
+/.agents/skills/sdt-memo/SKILL.md
+/.agents/skills/sdt-mind-map/SKILL.md
+/.agents/skills/sdt-security/SKILL.md
+/.agents/skills/sdt-slide-deck/SKILL.md
+/.agents/skills/sdt-toolbox/SKILL.md
+/.agents/skills/sdt-ui-ux/SKILL.md
+/.agents/skills/sdt-vector-svg/SKILL.md
+/.agents/skills/sdt-verification/SKILL.md
 # sdt:end
