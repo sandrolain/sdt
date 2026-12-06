@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -12,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/goccy/go-yaml"
+	"github.com/sandrolain/sdt/internal/doc2md"
 	"github.com/spf13/cobra"
 
 	"github.com/sandrolain/sdt/internal/templates"
@@ -859,7 +861,7 @@ func TestEnsureGitIgnoreCreate(t *testing.T) {
 		t.Errorf("expected created, got %+v", res)
 	}
 	data, _ := os.ReadFile(filepath.Join(dir, ".gitignore"))
-	want := "# sdt:start\n" + gitIgnoreSDTEntry + "\n/context/tmp/\n/context/trash/\n/context/sdtdocs/\n# sdt:end\n"
+	want := gitIgnoreBlockStart + "\n" + gitIgnoreScopeMark + gitIgnoreModeWork + "\n" + strings.Join(gitIgnoreEntriesForMode(gitIgnoreModeWork, generatedIgnorePaths()...), "\n") + "\n" + gitIgnoreBlockEnd + "\n"
 	if string(data) != want {
 		t.Errorf("expected root-anchored managed block %q, got:\n%s", want, data)
 	}
@@ -919,8 +921,8 @@ func TestEnsureGitIgnoreSkip(t *testing.T) {
 	if res == nil {
 		t.Fatal("expected result for git repo")
 	}
-	if res.Status != statusSkipped {
-		t.Errorf("expected skipped, got %+v", res)
+	if res.Status != statusUpdated {
+		t.Errorf("expected generated entries to be added, got %+v", res)
 	}
 	data, _ := os.ReadFile(filepath.Join(dir, ".gitignore"))
 	if strings.Count(string(data), gitIgnoreTmpEntry) != 1 {
@@ -938,8 +940,8 @@ func TestEnsureGitIgnoreSkipNoSlash(t *testing.T) {
 	if res == nil {
 		t.Fatal("expected result for git repo")
 	}
-	if res.Status != statusSkipped {
-		t.Errorf("expected skipped for entries without trailing slash, got %+v", res)
+	if res.Status != statusUpdated {
+		t.Errorf("expected generated entries to be added, got %+v", res)
 	}
 	data, _ := os.ReadFile(filepath.Join(dir, ".gitignore"))
 	if strings.Contains(string(data), "/.sdt/") || strings.Contains(string(data), "/context/tmp/") || strings.Contains(string(data), "/context/trash/") || strings.Contains(string(data), "/context/sdtdocs/") {
@@ -962,7 +964,7 @@ func TestEnsureGitIgnorePreservesTrailingContent(t *testing.T) {
 	if !strings.HasPrefix(body, "bin/\n") {
 		t.Errorf("expected existing content preserved:\n%s", body)
 	}
-	if !strings.HasSuffix(body, gitIgnoreBlockStart+"\n"+gitIgnoreSDTEntry+"\n"+gitIgnoreTmpEntry+"\n"+gitIgnoreTrashEntry+"\n"+gitIgnoreDocsEntry+"\n"+gitIgnoreBlockEnd+"\n") {
+	if !strings.Contains(body, gitIgnoreBlockStart+"\n"+gitIgnoreScopeMark+gitIgnoreModeWork+"\n"+gitIgnoreSDTEntry+"\n") || !strings.HasSuffix(body, gitIgnoreBlockEnd+"\n") {
 		t.Errorf("expected sdt block appended with markers:\n%s", body)
 	}
 }
@@ -982,7 +984,7 @@ func TestEnsureGitIgnoreAddsMissingInsideBlock(t *testing.T) {
 	if strings.Count(body, gitIgnoreDocsEntry) != 1 {
 		t.Errorf("expected docs entry added inside block:\n%s", body)
 	}
-	if !strings.Contains(body, gitIgnoreBlockStart+"\n"+gitIgnoreSDTEntry+"\n"+gitIgnoreTmpEntry+"\n"+gitIgnoreTrashEntry+"\n"+gitIgnoreDocsEntry+"\n"+gitIgnoreBlockEnd) {
+	if !strings.Contains(body, gitIgnoreBlockStart+"\n"+gitIgnoreScopeMark+gitIgnoreModeWork+"\n"+gitIgnoreSDTEntry+"\n"+gitIgnoreTmpEntry+"\n"+gitIgnoreTrashEntry+"\n"+gitIgnoreDocsEntry+"\n") || !strings.HasSuffix(body, gitIgnoreBlockEnd+"\n") {
 		t.Errorf("expected exact selected scope inside the sdt block:\n%s", body)
 	}
 	if strings.Count(body, gitIgnoreBlockEnd) != 1 {
@@ -1003,7 +1005,7 @@ func TestEnsureGitIgnoreSwitchesManagedScope(t *testing.T) {
 		t.Fatalf("expected context scope update, got %+v", res)
 	}
 	data, _ := os.ReadFile(filepath.Join(dir, ".gitignore"))
-	want := "user-rule/\n" + gitIgnoreBlockStart + "\n" + gitIgnoreSDTEntry + "\n" + gitIgnoreContextEntry + "\n" + gitIgnoreBlockEnd + "\nexternal-rule/\n"
+	want := "user-rule/\n" + gitIgnoreBlockStart + "\n" + gitIgnoreScopeMark + gitIgnoreModeContext + "\n" + strings.Join(gitIgnoreEntriesForMode(gitIgnoreModeContext, generatedIgnorePaths()...), "\n") + "\n" + gitIgnoreBlockEnd + "\nexternal-rule/\n"
 	if string(data) != want {
 		t.Fatalf("context scope = %q, want %q", data, want)
 	}
@@ -1013,12 +1015,100 @@ func TestEnsureGitIgnoreSwitchesManagedScope(t *testing.T) {
 		t.Fatalf("expected work scope update, got %+v", res)
 	}
 	data, _ = os.ReadFile(filepath.Join(dir, ".gitignore"))
-	want = "user-rule/\n" + gitIgnoreBlockStart + "\n" + gitIgnoreSDTEntry + "\n" + gitIgnoreTmpEntry + "\n" + gitIgnoreTrashEntry + "\n" + gitIgnoreDocsEntry + "\n" + gitIgnoreBlockEnd + "\nexternal-rule/\n"
+	want = "user-rule/\n" + gitIgnoreBlockStart + "\n" + gitIgnoreScopeMark + gitIgnoreModeWork + "\n" + strings.Join(gitIgnoreEntriesForMode(gitIgnoreModeWork, generatedIgnorePaths()...), "\n") + "\n" + gitIgnoreBlockEnd + "\nexternal-rule/\n"
 	if string(data) != want {
 		t.Fatalf("work scope = %q, want %q", data, want)
 	}
 	if res = ensureGitIgnore(gitIgnoreModeWork); res == nil || res.Status != statusSkipped {
 		t.Errorf("expected idempotent work scope, got %+v", res)
+	}
+}
+
+func TestGeneratedIgnorePathsCoverRegisteredOutputsAndExcludeAuthoredFiles(t *testing.T) {
+	paths := generatedIgnorePaths()
+	set := make(map[string]bool, len(paths))
+	for i, path := range paths {
+		if !strings.HasPrefix(path, "/") || strings.Contains(path, "\\") {
+			t.Errorf("path is not root-anchored with slash separators: %q", path)
+		}
+		if i > 0 && paths[i-1] >= path {
+			t.Errorf("paths are not strictly sorted and unique: %q then %q", paths[i-1], path)
+		}
+		set[path] = true
+	}
+	for _, path := range []string{
+		sdtContextIndex, ctxIndexJSONPath, sdtEssentialsFile, ctxTodoProjectionPath,
+		filepath.Join(sdtConvertedDir, doc2md.IndexMarkdownName),
+		filepath.Join(sdtConvertedDir, doc2md.IndexJSONName),
+		".sdt.yaml", "AGENTS.md", "context/refs/index.md", "context/wiki/topic.md",
+		".agents/skills/custom/SKILL.md",
+	} {
+		want := "/" + filepath.ToSlash(filepath.Clean(path))
+		if isGeneratedCorpusProjection(path) && !set[want] {
+			t.Errorf("generated projection missing from ignore manifest: %s", want)
+		}
+		if !isGeneratedCorpusProjection(path) && set[want] {
+			t.Errorf("authored/configuration path unexpectedly ignored: %s", want)
+		}
+	}
+	for _, file := range instructionFilesFor(agentProfileSlugs(), "", "") {
+		if !set["/"+filepath.ToSlash(filepath.Join(sdtInstrDir, file.name))] {
+			t.Errorf("instruction output missing: %s", file.name)
+		}
+	}
+	for _, file := range skillFilesFor(agentProfileSlugs()) {
+		if !set["/"+filepath.ToSlash(filepath.Join(sdtSkillsDir, file.dir, file.name))] {
+			t.Errorf("skill output missing: %s/%s", file.dir, file.name)
+		}
+	}
+}
+
+func isGeneratedCorpusProjection(path string) bool {
+	return path == sdtContextIndex || path == ctxIndexJSONPath || path == sdtEssentialsFile ||
+		path == ctxTodoProjectionPath || path == filepath.Join(sdtConvertedDir, doc2md.IndexMarkdownName) ||
+		path == filepath.Join(sdtConvertedDir, doc2md.IndexJSONName)
+}
+
+func TestGitIgnoreLeavesConfigVisibleAndTrackedGeneratedFilesTracked(t *testing.T) {
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git is unavailable")
+	}
+	dir := runInTempDir(t)
+	gitRun := func(args ...string) ([]byte, error) {
+		cmd := exec.Command(git, args...)
+		cmd.Dir = dir
+		return cmd.CombinedOutput()
+	}
+	if out, err := gitRun("init", "-q"); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	for _, path := range []string{sdtContextIndex, sdtConfigFile, agentTargetDefault} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("fixture\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out, err := gitRun("add", sdtContextIndex); err != nil {
+		t.Fatalf("git add generated output: %v: %s", err, out)
+	}
+	if result := ensureGitIgnore(gitIgnoreModeWork); result == nil || result.Status == statusError {
+		t.Fatalf("write ignore rules: %+v", result)
+	}
+	for _, path := range []string{sdtConfigFile, agentTargetDefault} {
+		if out, err := gitRun("check-ignore", "-q", path); err == nil {
+			t.Errorf("project input is ignored: %s", path)
+		} else if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 {
+			t.Errorf("check-ignore %s: %v: %s", path, err, out)
+		}
+	}
+	if out, err := gitRun("ls-files", "--error-unmatch", sdtContextIndex); err != nil {
+		t.Errorf("generated file was removed from the Git index: %v: %s", err, out)
+	}
+	if out, err := gitRun("check-ignore", "--no-index", "-q", sdtContextIndex); err != nil {
+		t.Errorf("generated path is not covered by ignore rules: %v: %s", err, out)
 	}
 }
 

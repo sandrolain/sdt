@@ -116,6 +116,53 @@ func TestAgentRefreshLeavesConfigAndGitignore(t *testing.T) {
 	}
 }
 
+func TestAgentRefreshUpdatesManagedGitignoreAndPreservesScope(t *testing.T) {
+	cfg := refreshProject(t)
+	custom := "user-rule/\n" + gitIgnoreBlockStart + "\n" + gitIgnoreScopeMark + gitIgnoreModeContext + "\n" + gitIgnoreSDTEntry + "\n" + gitIgnoreContextEntry + "\n" + gitIgnoreBlockEnd + "\nexternal-rule/\n"
+	writeTestFile(t, ".gitignore", custom)
+	if _, err := agentRefreshGenerated(cfg, agentTargetDefault, true, false); err != nil {
+		t.Fatalf("initial generated refresh: %v", err)
+	}
+	result := refreshManagedGitIgnore()
+	if result == nil || result.Status != statusUpdated {
+		t.Fatalf("managed ignore refresh result = %+v, want updated", result)
+	}
+	data, err := os.ReadFile(".gitignore")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(data)
+	if !strings.HasPrefix(body, "user-rule/\n") || !strings.HasSuffix(body, "external-rule/\n") {
+		t.Fatalf("user content outside managed block changed:\n%s", body)
+	}
+	if !strings.Contains(body, gitIgnoreBlockStart+"\n"+gitIgnoreScopeMark+gitIgnoreModeContext+"\n"+gitIgnoreSDTEntry+"\n"+gitIgnoreContextEntry+"\n") {
+		t.Fatalf("context scope was not preserved:\n%s", body)
+	}
+	for _, path := range generatedIgnorePaths() {
+		if strings.HasPrefix(path, "/context/") {
+			continue
+		}
+		if !strings.Contains(body, path+"\n") {
+			t.Errorf("generated non-context path missing from context scope: %s", path)
+		}
+	}
+}
+
+func TestAgentRefreshDoesNotCreateMissingManagedGitignore(t *testing.T) {
+	refreshProject(t)
+	writeTestFile(t, ".gitignore", "user-rule/\n")
+	if result := refreshManagedGitIgnore(); result != nil {
+		t.Fatalf("refresh without managed block = %+v, want no-op", result)
+	}
+	data, err := os.ReadFile(".gitignore")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "user-rule/\n" {
+		t.Fatalf("unmanaged .gitignore changed: %q", data)
+	}
+}
+
 func TestAgentRefreshArchivesObsoleteInstructionFile(t *testing.T) {
 	cfg := refreshProject(t)
 	obsolete := filepath.Join(sdtInstrDir, readmeFile)
