@@ -210,8 +210,8 @@ and plan. Exploratory work investigates before implementation planning
    Every option ends accepted by the user,
    proposed, rejected or `postponed` (`analysis.md`).
 2. **Plan** — carries implementation, maps each objective
-   and its observable acceptance criteria
-   to its phase and ends with a **Validation phase** (`plan.md`).
+   and its observable acceptance criteria to its phases; global final checks
+   belong in Completion criteria (`plan.md`).
 3. **Execution** — the plan is the ledger: phases carry the checklist
    (`sdt context check <plan> <id>`), `## Review` the verdicts, `### Gate` the
    runs. A task file exists only to split across parallel agents
@@ -351,7 +351,7 @@ modules + `AGENTS.md`), `sdt agent roles init --force` (`context/roles/**`) and
 `sdt context docs` (`context/sdtdocs/`). An edit to **this project block** needs only
 the roles one: `roleProjectFacts` derives every role profile's `Conventions` from it, so
 a line added here drifts all 8 profiles. Skipping the roles one leaves
-`TestGeneratedRolesMatchTemplates` failing on a change that looked complete. Two
+`TestGeneratedRolesMatchTemplates` failing on a change that looked complete. For template or CLI-generated-surface changes, commit the implementation provisionally, run `task build-and-install`, then `sdt agent refresh` and the required tests and checks; if a fix is needed, amend the commit and repeat build/install, refresh and verification. Two
 goldens are **inline in tests** rather than on disk — `TestRoleSharedTemplateGolden`
 and the head strings in `TestProjectTemplateIdentity` — so `UPDATE_GOLDEN=1` does
 not reach them and the literal is edited by hand.

@@ -18,7 +18,7 @@ branch handling. Read it before staging or committing any change.
   task changed; do not fold unrelated changes into the same commit.
 - Propose the commit only from a **verified state**: run the task's verification
   (build/test/lint, the verify-step) **before** proposing it — the full suite runs
-  once per task, in the plan's Validation phase or here, never on every edit.
+  once per task, as a global Completion criterion or here, never on every edit.
 - If the user declines, leave the working tree as is and continue; record the
   proposed message in the worklog if useful.
 - `context/` may be gitignored (the repo tracks code only). The gate covers

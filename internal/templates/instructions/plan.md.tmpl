@@ -45,7 +45,7 @@ source analysis) stays reachable via `sdt context new --type plan`.
 **R2 — one analysis may feed several plans (waves).** The analysis/plan
 relation is not 1:1: several plans may declare the same analysis in `sources`,
 each covering a slice of it, and each is an independently shippable wave with
-its own phases, its own final Validation phase and its own delivery boundary. To
+its own phases, its own Completion criteria and its own delivery boundary. To
 keep a wave set navigable:
 
 - the **analysis** carries the ordering in a `## Plans` section: one line per
@@ -76,8 +76,7 @@ its `### Gate` subsection carries the delivery-gate runs. A task file exists onl
 to **split** a plan across parallel streams or sub-agents:
 
 1. **Create the plan** — write Objective, Constraints and assumptions, Out of
-   scope, Phases (ending with a Validation phase), Verification and Completion
-   criteria from the analysis, plus a
+   scope, Phases, Verification and Completion criteria from the analysis, plus a
    **Design contract** (style, architecture and dependency choices — see
    `instructions/development.md`).
 2. **Declare the plan, then execute** — the plan is the record, not a checkpoint:
@@ -178,16 +177,18 @@ session: <session id>        # optional
      without re-reading the whole plan;
   5. when refining an existing phase, use alphanumeric sub-phase suffixes
      (`1a`, `1b`) instead of widening it;
-  6. every plan ends with a dedicated final **Validation phase** that verifies
-     the delivered changes (run the project's build/test/lint and
-     `sdt context reindex`/`lint`) — it is always the last phase, even when a
-     previous phase already ran checks. When the deliverable has rendered
-     surfaces, that phase **enumerates its cells up front** (routes × viewports
-     × states, or the equivalent matrix for this project's surfaces) and checks
-     each; a partial pass names the cells it skipped rather than reporting a
-     general pass. A deliverable with no rendered surface names the equivalent
-     cells — the types, inputs or paths it changes — instead of omitting the
-     enumeration;
+  6. **Completion criteria** is the authoritative list of global exit conditions
+     and final acceptance checks, including the project's build/test/lint and
+     `sdt context reindex`/`lint` as applicable. A dedicated final Validation
+     phase is optional when it represents a real deliverable; it is not required
+     merely to collect final checks. Keep implementation and focused checks in
+     the phase checklists for the work they verify, without copying those steps
+     into Completion criteria. For rendered surfaces, Completion criteria
+     **enumerates the cells up front** (routes × viewports × states, or the
+     equivalent matrix for this project's surfaces) and records each outcome; a
+     partial pass names the cells it skipped rather than reporting a general
+     pass. A deliverable with no rendered surface names the equivalent cells —
+     the types, inputs or paths it changes — instead of omitting the enumeration;
    6a. it includes a **blind reader-test** cell when the deliverable is a
      document a reader meets cold: hand the finished document to a **fresh
      context** with no shared working state and ask it to report what it could
@@ -227,8 +228,9 @@ session: <session id>        # optional
 - **A plan that changes a described surface names its architecture-page update as
   a phase**; the verify-step is where that gap is found, which is too late.
 - **Completion criteria** — checkboxes for the global exit conditions (all
-  phases completed — including the final Validation phase — full test suite
-  green, etc.). State only what **this** plan delivers: a criterion that implies
+  phases completed, final acceptance checks and full test suite green, etc.).
+  This is the single home for global final checks; phase checklists retain the
+  focused steps that verify their deliverables. State only what **this** plan delivers: a criterion that implies
   a sibling wave's scope, or an unverified chunk/graph split, over-claims —
   verify a claimed split against the real output before writing it as a
   criterion. **Reference-only model**: the plan's `## Phases` and this

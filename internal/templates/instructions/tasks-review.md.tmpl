@@ -96,8 +96,8 @@ Four rules bound what the evidence may conclude:
 - **A "diff confined to this change" audit is scoped to the files the task
   owns.** Under a concurrent stream the whole-tree diff is not a valid
   confinement check — state the owned file set and audit against it.
-- **Scope per-edit validation to the files touched.** The full suite runs in the
-  plan's Validation phase; a per-edit run of everything is slow and can hang
+- **Scope per-edit validation to the files touched.** The full suite is a global
+  Completion criterion and runs once at plan delivery; a per-edit run of everything is slow and can hang
   offline (see `instructions/development.md`).
 
 The closeout claim is **no new findings**: `sdt context lint` reports what the

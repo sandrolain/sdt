@@ -1413,7 +1413,8 @@ func TestAgentInstructionsBlock(t *testing.T) {
 		"is for bytes SDT produced",
 		"the corpus is SDT's",
 		"sdt edit",
-		"**Validation phase**",
+		"global final checks",
+		"Completion criteria",
 		"`### Gate`",
 		"context/",
 		"task file exists only to split",
@@ -2548,14 +2549,15 @@ func TestAgentWorklogCloseoutTemplateCoherence(t *testing.T) {
 	}
 }
 
-// TestAgentPlanTemplateCoherence guards the plan contract: the mandatory final
-// Validation phase, the per-phase analysis-objective mapping and the task-file
-// Design study pointer must survive edits.
+// TestAgentPlanTemplateCoherence guards the plan contract: global final checks
+// belong in Completion criteria, while focused checks stay with their phases.
 func TestAgentPlanTemplateCoherence(t *testing.T) {
 	for _, want := range []string{
 		`title: "Plan Documents"`,
-		"**Validation phase**",
-		"always the last phase",
+		"authoritative list of global exit conditions",
+		"phase is optional when it represents a real deliverable",
+		"Keep implementation and focused checks in",
+		"For rendered surfaces, Completion criteria",
 		"**analysis objectives**",
 		"may use a compact",
 		"A single file is not sufficient by itself",
@@ -2566,6 +2568,14 @@ func TestAgentPlanTemplateCoherence(t *testing.T) {
 	} {
 		if !strings.Contains(instrPlanTemplate, want) {
 			t.Errorf("expected %q in plan template:\n%s", want, instrPlanTemplate)
+		}
+	}
+	for _, obsolete := range []string{
+		"every plan ends with a dedicated final **Validation phase**",
+		"Phases (ending with a Validation phase)",
+	} {
+		if strings.Contains(instrPlanTemplate, obsolete) {
+			t.Errorf("obsolete mandatory-validation wording remains: %q", obsolete)
 		}
 	}
 }
