@@ -34,6 +34,7 @@ func TestResolveContextDocPath(t *testing.T) {
 	fixtureDoc(t, "context/analysis/20260920-130000-backend.md", "analysis", "active", "")
 	fixtureDoc(t, "context/decisions/0001-auth.md", "decision", "proposed", "")
 	fixtureDoc(t, "context/tasks/20260920-100000-myplan-phase-1.md", "tasks", "pending", "")
+	writeTestFile(t, "context/instructions/plan.md", "---\nkind: instructions\nsummary: fixture\n---\n\n## Body fixture\n")
 	writeTestFile(t, "context/tmp/scratch.txt", "tmp\n")
 
 	cases := []struct {
@@ -46,6 +47,7 @@ func TestResolveContextDocPath(t *testing.T) {
 		{"decision number file", "context/decisions/0001-auth.md", "decision", "context/decisions/0001-auth.md"},
 		{"tasks file", "context/tasks/20260920-100000-myplan-phase-1.md", "tasks", "context/tasks/20260920-100000-myplan-phase-1.md"},
 		{"tmp without extension", "context/tmp/scratch.txt", "tmp", "context/tmp/scratch.txt"},
+		{"instruction module", "context/instructions/plan.md", "instructions", "context/instructions/plan.md"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

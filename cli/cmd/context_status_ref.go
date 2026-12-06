@@ -140,6 +140,12 @@ func resolveContextDocFilePath(ref string) (ctxResolvedDoc, error) {
 
 	t, ok := ctxTypeForDir(ctxFirstSegmentDir(candidate))
 	if !ok {
+		// Instruction modules are corpus documents too, but are deliberately
+		// outside the work-file type registry; allow body-only edits through the
+		// corpus CLI without exposing them to lifecycle/status commands.
+		if doc, ok, err := resolveInstructionDocCandidate(candidate); ok || err != nil {
+			return doc, err
+		}
 		// The scripts index is a corpus file with no document kind: its own
 		// `kind: scripts` is the register, and `context edit`/`set` are its only
 		// writers. Resolving it here is what makes a script registration a CLI
@@ -164,6 +170,19 @@ func resolveContextDocFilePath(ref string) (ctxResolvedDoc, error) {
 		return ctxResolvedDoc{}, fmt.Errorf("%s is a directory", candidate)
 	}
 	return ctxResolvedDoc{Path: candidate, Type: t}, nil
+}
+
+func resolveInstructionDocCandidate(candidate string) (ctxResolvedDoc, bool, error) {
+	if filepath.Dir(candidate) != sdtInstrDir || filepath.Ext(candidate) != sdtMarkdownExt {
+		return ctxResolvedDoc{}, false, nil
+	}
+	if _, err := os.Stat(candidate); err != nil {
+		if os.IsNotExist(err) {
+			return ctxResolvedDoc{}, true, fmt.Errorf("no such document: %s", candidate)
+		}
+		return ctxResolvedDoc{}, true, err
+	}
+	return ctxResolvedDoc{Path: candidate, Type: ctxDocType{kind: "instructions", dir: sdtInstrDir, scheme: ctxSchemeBare}}, true, nil
 }
 
 // errNoBareContextMatch means a bare name matched no kind directory, so the

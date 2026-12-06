@@ -373,6 +373,8 @@ func contextDefaultBody(typ string) string {
 		return "## Themes\n\n"
 	case ctxTypeAssessment:
 		return "## Items\n\n| id | objective | type | prompt | expected | rubric | distractor | claim | grading | provenance | frozen | hash | key_hash |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|\n"
+	case ctxTypePlan:
+		return "## Review\n\n### Findings\n"
 	case ctxTypeBriefing:
 		return "> Derive, don't trust: pair every volatile fact below with the command that derives it, so a reader re-derives it instead of trusting a copy. End with a dated, second-verified delta.\n\n## Artifacts\n\n## Map\n\n## Roles\n\n## Rules\n\n## Derived facts\n\n## Delta\n\n2026-10-11 — <replace this dated example with the first second-verified change>\n"
 	case ctxTypeSource:

@@ -104,13 +104,18 @@ func TestTaskReviewTargetsAnUnsplitPlan(t *testing.T) {
 	stubContextNow(t, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC))
 	analysis := writeCascadeAnalysis(t, dir, "20260101-000000-a", ctxWikiStatusActive)
 	plan := writeCascadePlan(t, dir, "20260101-000000-a-plan", ctxWikiStatusActive, analysis, true)
+	planPath := filepath.Join(dir, plan)
+	planBody := mustReadFile(t, planPath) + "\n## Review\n\n### Findings\n"
+	writeTestFile(t, planPath, planBody)
 
-	out := string(execute(t, contextTaskReviewCmd, nil, "--plan", plan, "--input", "the suite ran green (CONFIRMED)"))
+	out := string(execute(t, contextTaskReviewCmd, nil, "--plan", plan,
+		"--finding", "the suite ran green", "--verdict", "CONFIRMED"))
 	if !strings.Contains(out, plan) {
 		t.Fatalf("the review was not written to the plan: %q", out)
 	}
 	body := mustReadFile(t, filepath.Join(dir, plan))
-	if !strings.Contains(body, "## Review") || !strings.Contains(body, "the suite ran green") {
+	if strings.Count(body, "## Review") != 1 || strings.Count(body, "### Findings") != 1 ||
+		!strings.Contains(body, "the suite ran green — CONFIRMED") {
 		t.Fatalf("the plan carries no review block:\n%s", body)
 	}
 	if got := frontmatterField(body, ctxMapStatus); got != ctxWikiStatusActive {

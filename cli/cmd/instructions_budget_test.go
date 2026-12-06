@@ -104,7 +104,9 @@ var instructionModuleRatchet = map[string]int{
 	// plan rose to 2675 (2026-10-29): `close` is now stated as the only writer of a
 	// plan's `completed`, because a checklist that reaches its last item no longer
 	// flips the status — the closeout that belongs with it would be skipped.
-	"plan": 2675,
+	// Plan rose to 2682 (2026-12-06): independent reviews carry a bounded
+	// correction protocol with passing/deferred outcomes and a fresh figure render.
+	"plan": 2682,
 	// analysis rose to 2563 (2026-11-04): an analysis draws the shape its prose
 	// would spell out — a flow, a relation between parts, an option tree, a state
 	// change — the half of the diagram doctrine that lived only in the

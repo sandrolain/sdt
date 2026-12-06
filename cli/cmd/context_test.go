@@ -186,13 +186,16 @@ func TestContextNewPlan(t *testing.T) {
 	dir := runInTempDir(t)
 	stubContextNow(t, time.Date(2026, 8, 6, 7, 0, 0, 0, time.UTC))
 
-	execute(t, contextNewCmd, nil, "--type", "plan", "--slug", "ship-memory", "--input", "body")
+	execute(t, contextNewCmd, nil, "--type", "plan", "--slug", "ship-memory")
 	data, err := os.ReadFile(filepath.Join(dir, "context", "plan", "20260806-070000-ship-memory.md"))
 	if err != nil {
 		t.Fatalf("expected plan created: %v", err)
 	}
 	if !strings.Contains(string(data), "kind: plan") {
 		t.Errorf("expected kind: plan:\n%s", data)
+	}
+	if got := string(data); !strings.Contains(got, "## Review\n\n### Findings\n") {
+		t.Errorf("new plan must expose the empty Review and Findings scaffold:\n%s", got)
 	}
 }
 
