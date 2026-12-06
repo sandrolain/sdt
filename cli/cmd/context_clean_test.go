@@ -5,6 +5,7 @@ package cmd
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -161,6 +162,122 @@ func TestCleanBothTargetsInOneRun(t *testing.T) {
 		if tg.Count != 1 {
 			t.Errorf("%s: count = %d, want 1", tg.Dir, tg.Count)
 		}
+	}
+}
+
+func TestCleanContinuesAndReportsFailures(t *testing.T) {
+	runInTempDir(t)
+	cleanFixture(t)
+	failedPath := filepath.Join(sdtTrashDir, "gone.md")
+	originalRemove := ctxCleanRemove
+	ctxCleanRemove = func(path string) error {
+		if path == failedPath {
+			return errors.New("permission denied")
+		}
+		return os.Remove(path)
+	}
+	t.Cleanup(func() { ctxCleanRemove = originalRemove })
+
+	var out string
+	shouldExitWithCode(t, 3, func() string {
+		out = string(execute(t, contextCleanCmd, nil, "--trash", "--tmp", "--format", "json"))
+		return out
+	})
+	var result ctxCleanResult
+	if err := json.Unmarshal([]byte(out), &result); err != nil {
+		t.Fatalf("decode result: %v\n%s", err, out)
+	}
+	if len(result.Targets) != 2 {
+		t.Fatalf("targets = %+v, want both targets despite failure", result.Targets)
+	}
+	if result.Targets[0].Count != 0 || len(result.Targets[0].Failures) != 1 {
+		t.Fatalf("failed target result = %+v", result.Targets[0])
+	}
+	if result.Targets[0].Failures[0].Path != failedPath || result.Targets[0].Failures[0].Error != "permission denied" {
+		t.Errorf("failure = %+v", result.Targets[0].Failures[0])
+	}
+	if result.Targets[1].Count != 1 || len(result.Targets[1].Failures) != 0 {
+		t.Errorf("later target result = %+v", result.Targets[1])
+	}
+	if _, err := os.Stat(failedPath); err != nil {
+		t.Errorf("failed file should remain: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(sdtTmpDir, "scratch.txt")); !os.IsNotExist(err) {
+		t.Errorf("later file was not removed: %v", err)
+	}
+}
+
+func TestCleanFailureReportAcrossFormats(t *testing.T) {
+	for _, format := range []string{"text", "yaml"} {
+		t.Run(format, func(t *testing.T) {
+			runInTempDir(t)
+			cleanFixture(t)
+			failedPath := filepath.Join(sdtTrashDir, "gone.md")
+			originalRemove := ctxCleanRemove
+			ctxCleanRemove = func(path string) error {
+				if path == failedPath {
+					return errors.New("permission denied")
+				}
+				return os.Remove(path)
+			}
+			t.Cleanup(func() { ctxCleanRemove = originalRemove })
+
+			var out string
+			shouldExitWithCode(t, 3, func() string {
+				out = string(execute(t, contextCleanCmd, nil, "--trash", "--format", format))
+				return out
+			})
+			wants := []string{"permission denied", filepath.ToSlash(failedPath)}
+			if format == "text" {
+				wants = append(wants, "removed 0 file(s)")
+			} else {
+				wants = append(wants, "count: 0")
+			}
+			for _, want := range wants {
+				if !strings.Contains(out, want) {
+					t.Errorf("%s report missing %q:\n%s", format, want, out)
+				}
+			}
+		})
+	}
+}
+
+func TestCleanOlderThanContinuesAfterRemovalFailure(t *testing.T) {
+	runInTempDir(t)
+	failedPath := filepath.Join(sdtTmpDir, "old-a.txt")
+	writeTestFile(t, failedPath, "old\n")
+	writeTestFile(t, filepath.Join(sdtTmpDir, "old-b.txt"), "old\n")
+	writeTestFile(t, filepath.Join(sdtTmpDir, "fresh.txt"), "fresh\n")
+	ageFile(t, failedPath, 40*24*time.Hour)
+	ageFile(t, filepath.Join(sdtTmpDir, "old-b.txt"), 40*24*time.Hour)
+	originalRemove := ctxCleanRemove
+	ctxCleanRemove = func(path string) error {
+		if path == failedPath {
+			return errors.New("permission denied")
+		}
+		return os.Remove(path)
+	}
+	t.Cleanup(func() { ctxCleanRemove = originalRemove })
+
+	var out string
+	shouldExitWithCode(t, 3, func() string {
+		out = string(execute(t, contextCleanCmd, nil, "--tmp", "--older-than", "30d", "--format", "json"))
+		return out
+	})
+	var result ctxCleanResult
+	if err := json.Unmarshal([]byte(out), &result); err != nil {
+		t.Fatalf("decode result: %v\n%s", err, out)
+	}
+	if result.Targets[0].Count != 1 || len(result.Targets[0].Failures) != 1 {
+		t.Fatalf("result = %+v, want one removal and one failure", result.Targets[0])
+	}
+	for _, path := range []string{failedPath, filepath.Join(sdtTmpDir, "fresh.txt")} {
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("expected file to remain (%s): %v", path, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(sdtTmpDir, "old-b.txt")); !os.IsNotExist(err) {
+		t.Errorf("later selected file was not removed: %v", err)
 	}
 }
 

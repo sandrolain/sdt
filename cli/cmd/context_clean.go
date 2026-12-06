@@ -16,13 +16,18 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// ctxCleanTarget is one emptied directory and what it held. Files, not
-// directories: a directory name on its own is not a removed artifact, and a count
-// of them would overstate what the command did.
+// ctxCleanTarget reports the files removed from one target and the paths whose
+// removal or inspection failed. Directories are never counted as removed files.
 type ctxCleanTarget struct {
-	Dir   string   `json:"dir" yaml:"dir"`
-	Files []string `json:"files" yaml:"files"`
-	Count int      `json:"count" yaml:"count"`
+	Dir      string            `json:"dir" yaml:"dir"`
+	Files    []string          `json:"files" yaml:"files"`
+	Count    int               `json:"count" yaml:"count"`
+	Failures []ctxCleanFailure `json:"failures,omitempty" yaml:"failures,omitempty"`
+}
+
+type ctxCleanFailure struct {
+	Path  string `json:"path" yaml:"path"`
+	Error string `json:"error" yaml:"error"`
 }
 
 // ctxCleanResult is the reported outcome. Every requested target appears, empty
@@ -49,13 +54,16 @@ func ctxCleanTargets(cmd *cobra.Command) []string {
 }
 
 // ctxCleanPlan lists the files a target holds, sorted, relative to the corpus
-// root. A missing directory is an empty plan rather than an error: the caller
-// asked for it to be empty, and it already is.
-func ctxCleanPlan(dir string, cutoff time.Time) ([]string, error) {
+// root, and retains per-entry scan errors so one unreadable path does not hide
+// the rest. A missing target is an empty plan rather than an error.
+func ctxCleanPlan(dir string, cutoff time.Time) ([]string, []ctxCleanFailure, error) {
 	var files []string
+	var failures []ctxCleanFailure
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
-			//nolint:nilerr // an unreadable entry still leaves the rest to remove
+			if path != dir || !os.IsNotExist(err) {
+				failures = append(failures, ctxCleanFailure{Path: filepath.ToSlash(path), Error: err.Error()})
+			}
 			return nil
 		}
 		if d.IsDir() {
@@ -63,40 +71,82 @@ func ctxCleanPlan(dir string, cutoff time.Time) ([]string, error) {
 		}
 		if !cutoff.IsZero() {
 			info, ierr := d.Info()
-			if ierr != nil || !info.ModTime().Before(cutoff) {
+			if ierr != nil {
+				failures = append(failures, ctxCleanFailure{Path: filepath.ToSlash(path), Error: ierr.Error()})
+				return nil
+			}
+			if !info.ModTime().Before(cutoff) {
 				return nil
 			}
 		}
 		files = append(files, filepath.ToSlash(path))
 		return nil
 	})
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
 	if err != nil {
-		return nil, err
+		return nil, failures, err
 	}
 	sort.Strings(files)
-	return files, nil
+	return files, failures, nil
 }
 
-// ctxEmptyDir removes everything inside dir and keeps dir itself, so the next
-// write does not have to recreate it and a caller who empties a directory that
-// was never created does not get one.
-func ctxEmptyDir(dir string) error {
-	entries, err := os.ReadDir(dir)
-	if os.IsNotExist(err) {
-		return nil
+// ctxCleanRemove is a seam for deterministic per-item failure coverage.
+var ctxCleanRemove = os.Remove
+
+// ctxCleanRemovePlanned attempts every file and, for an unfiltered sweep,
+// removes empty nested directories while retaining dir itself. File failures
+// stay attached to their path; a later failure cannot hide earlier successes.
+func ctxCleanRemovePlanned(dir string, files []string, cutoff time.Time) ([]string, []ctxCleanFailure) {
+	removed := make([]string, 0, len(files))
+	var failures []ctxCleanFailure
+	for _, file := range files {
+		if err := ctxCleanRemove(file); err != nil {
+			failures = append(failures, ctxCleanFailure{Path: file, Error: err.Error()})
+			continue
+		}
+		removed = append(removed, file)
 	}
-	if err != nil {
-		return err
+	if !cutoff.IsZero() {
+		return removed, failures
 	}
-	for _, e := range entries {
-		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
-			return err
+
+	dirs, dirFailures := ctxCleanDirectories(dir)
+	failures = append(failures, dirFailures...)
+	for _, path := range dirs {
+		entries, err := os.ReadDir(path)
+		if os.IsNotExist(err) || (err == nil && len(entries) > 0) {
+			continue
+		}
+		if err != nil {
+			failures = append(failures, ctxCleanFailure{Path: path, Error: err.Error()})
+			continue
+		}
+		if err := ctxCleanRemove(path); err != nil && !os.IsNotExist(err) {
+			failures = append(failures, ctxCleanFailure{Path: path, Error: err.Error()})
 		}
 	}
-	return nil
+	return removed, failures
+}
+
+func ctxCleanDirectories(dir string) ([]string, []ctxCleanFailure) {
+	var dirs []string
+	var failures []ctxCleanFailure
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if path != dir || !os.IsNotExist(err) {
+				failures = append(failures, ctxCleanFailure{Path: filepath.ToSlash(path), Error: err.Error()})
+			}
+			return nil
+		}
+		if d.IsDir() && path != dir {
+			dirs = append(dirs, path)
+		}
+		return nil
+	})
+	if err != nil {
+		failures = append(failures, ctxCleanFailure{Path: filepath.ToSlash(dir), Error: err.Error()})
+	}
+	sort.SliceStable(dirs, func(i, j int) bool { return len(dirs[i]) > len(dirs[j]) })
+	return dirs, failures
 }
 
 func outputCleanResult(cmd *cobra.Command, res ctxCleanResult) {
@@ -120,6 +170,9 @@ func outputCleanResult(cmd *cobra.Command, res ctxCleanResult) {
 			for _, f := range tg.Files {
 				fmt.Fprintf(&b, "  %s\n", f)
 			}
+			for _, failure := range tg.Failures {
+				fmt.Fprintf(&b, "  failed %s: %s\n", failure.Path, failure.Error)
+			}
 		}
 		outputString(cmd, b.String())
 	}
@@ -142,9 +195,11 @@ go and removes nothing, and a single file can be recovered from
 ` + "`context/trash`" + ` until then. There is no rotation, no age threshold and no
 recycle bin behind the recycle bin.
 
-RETURNS — per target, the files removed (or that would be) relative to the corpus
-root, and their count. A directory that does not exist, or is already empty, is
-reported as nothing removed rather than as an error, so a repeated run exits 0.
+RETURNS — per target, files removed (or that would be) relative to the corpus
+root, their count, and any paths that could not be removed or inspected with the
+underlying reason. A failure does not stop later attempts; after the full report,
+any partial failure exits 3. A missing or empty target reports nothing removed
+and exits 0.
 
 **A target is required.** An invocation with neither ` + "`--trash`" + ` nor ` + "`--tmp`" + ` is
 refused before anything is read, and naming the target **is** the confirmation:
@@ -173,32 +228,28 @@ EXAMPLE — ` + "`sdt context clean --trash --dry-run`" + `
 		exitWithError(cmd, err)
 		res := ctxCleanResult{Targets: make([]ctxCleanTarget, 0, len(dirs)), DryRun: dryRun}
 		for _, dir := range dirs {
-			files, err := ctxCleanPlan(dir, cutoff)
+			files, planFailures, err := ctxCleanPlan(dir, cutoff)
 			exitWithError(cmd, err)
 			if files == nil {
 				files = []string{}
 			}
-			res.Targets = append(res.Targets, ctxCleanTarget{Dir: dir, Files: files, Count: len(files)})
+			target := ctxCleanTarget{Dir: dir, Files: files, Count: len(files), Failures: planFailures}
+			res.Targets = append(res.Targets, target)
 			if dryRun {
 				continue
 			}
-			// A cutoff narrows the sweep to the files it selected: emptying the
-			// directory would take the fresh work the filter exists to spare.
-			if cutoff.IsZero() {
-				if err := ctxEmptyDir(dir); err != nil {
-					exitWithError(cmd, err)
-					return
-				}
-				continue
-			}
-			for _, file := range files {
-				if err := os.Remove(file); err != nil {
-					exitWithError(cmd, err)
-					return
-				}
-			}
+			removed, failures := ctxCleanRemovePlanned(dir, files, cutoff)
+			res.Targets[len(res.Targets)-1].Files = removed
+			res.Targets[len(res.Targets)-1].Count = len(removed)
+			res.Targets[len(res.Targets)-1].Failures = append(planFailures, failures...)
 		}
 		outputCleanResult(cmd, res)
+		for _, target := range res.Targets {
+			if len(target.Failures) > 0 {
+				exitWithJunk(cmd, "context-clean-partial")
+				return
+			}
+		}
 	},
 }
 
