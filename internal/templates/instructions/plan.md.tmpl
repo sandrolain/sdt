@@ -71,8 +71,8 @@ The compact plan carries the intent, a 1-3 item checklist and the closeout.
 ## Workflow (plan → execution)
 
 Follow strictly — **the plan is the execution ledger**. Its phases carry the
-executable checklist, its `## Review` block carries the verify-step verdicts and
-its `### Gate` subsection carries the delivery-gate runs. A task file exists only
+executable checklist, and its `## Review` block carries verify-step and focused
+test verdicts. A task file exists only
 to **split** a plan across parallel streams or sub-agents:
 
 1. **Create the plan** — write Objective, Constraints and assumptions, Out of
@@ -93,9 +93,8 @@ to **split** a plan across parallel streams or sub-agents:
    them from the plan, and work **one task file at a time**. A split plan's task
    files own the checklist; an unsplit plan owns it itself. See
    `instructions/tasks.md`.
-5. **Close the loop** — record the verify-step verdicts under `## Review`
-   (`sdt context task review`), the delivery-gate run under `### Gate`
-   (`sdt agent gate --record --plan <plan>`), then close with
+5. **Close the loop** — record focused test verdicts under `## Review`
+   (`sdt context task review`), then close with
    `sdt context close <plan>`, which cascades to the analysis. **`close` is the
    only writer of a plan's `completed`**: a finished checklist or task file
    leaves the plan `active`, so the closeout that belongs with the status cannot

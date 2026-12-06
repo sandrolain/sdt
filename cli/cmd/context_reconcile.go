@@ -80,7 +80,6 @@ type reconcileTask struct {
 	Standalone bool   `json:"standalone,omitempty" yaml:"standalone,omitempty"`
 	Stale      bool   `json:"stale,omitempty" yaml:"stale,omitempty"`
 	HasReview  bool   `json:"has_review,omitempty" yaml:"has_review,omitempty"`
-	HasGate    bool   `json:"has_gate,omitempty" yaml:"has_gate,omitempty"`
 	// UpdatedAt is the parsed `updated` timestamp, kept unexported to the
 	// serialized forms: the record reports AgeDays, the checks compare the time.
 	UpdatedAt time.Time          `json:"-" yaml:"-"`
@@ -167,7 +166,6 @@ func reconcileTaskDoc(path string, edges *ctxrel.Edges, now time.Time, staleDays
 		PlanRef:    edges.ParentOf(normalizeContextRef(path)),
 		Standalone: declaresStandaloneTask(content),
 		HasReview:  hasReviewBlock(content),
-		HasGate:    hasGateRecord(content),
 	}
 	if v := parseFrontmatterField(content, statusUpdated); v != "" {
 		if t, perr := time.Parse(time.RFC3339, v); perr == nil {
@@ -420,13 +418,6 @@ func declaresStandaloneTask(content string) bool {
 	return strings.Contains(content, ctxStandaloneMarker)
 }
 
-// hasGateRecord reports whether a task file carries a gate record, wherever the
-// `### Gate` subsection sits.
-func hasGateRecord(content string) bool {
-	lines := strings.Split(content, "\n")
-	return indexOfTrimmedLine(lines, ctxGateRecordHeader, 0, len(lines)) >= 0
-}
-
 // PlanStatus returns the recorded status of a plan reference and whether the
 // plan exists at all.
 func (r *reconcileReport) PlanStatus(ref string) (string, bool) {
@@ -442,31 +433,6 @@ func (r *reconcileReport) PlanStatus(ref string) (string, bool) {
 func (r *reconcileReport) PlanIsActive(ref string) bool {
 	status, ok := r.PlanStatus(ref)
 	return ok && status == ctxWikiStatusActive
-}
-
-// lintGateEvidence reports a completed task file whose `## Review` block carries
-// no `### Gate` record. The delivery gate is what turns "I ran the checks" into
-// evidence the next session can read; a closed phase without one leaves nothing
-// to verify against. SUGGESTION — the gate is a strict, optional step.
-//
-// Historical phases predate the feature, so the finding is skipped when the
-// parent plan is no longer active *and* the file was last updated before
-// ctxGateRecordSince: the one-off backlog is not a corpus-wide flood. A file
-// under an active plan is always in scope, because that is the one a session
-// still reads.
-func lintGateEvidence(rep *reconcileReport) []ctxLintIssue {
-	var issues []ctxLintIssue
-	for _, t := range rep.Tasks {
-		if !ctxDoneStatuses[t.Status] || !t.HasReview || t.HasGate {
-			continue
-		}
-		if !rep.PlanIsActive(t.PlanRef) && t.UpdatedAt.Before(ctxGateRecordSince) {
-			continue
-		}
-		issues = append(issues, ctxLintIssue{Path: t.Path, Priority: ctxLintSuggestion,
-			Message: "completed task file has a `## Review` block but no `### Gate` record; run the delivery gate and record it with `sdt agent gate --record --plan <plan>`"})
-	}
-	return issues
 }
 
 // readReconcileDoc reads one document for a corpus-wide check, reporting whether

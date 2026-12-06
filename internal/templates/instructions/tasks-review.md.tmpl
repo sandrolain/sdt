@@ -96,9 +96,9 @@ Four rules bound what the evidence may conclude:
 - **A "diff confined to this change" audit is scoped to the files the task
   owns.** Under a concurrent stream the whole-tree diff is not a valid
   confinement check — state the owned file set and audit against it.
-- **Scope per-edit validation to the files touched.** The full suite is a global
-  Completion criterion and runs once at plan delivery; a per-edit run of everything is slow and can hang
-  offline (see `instructions/development.md`).
+- **Scope validation to the change.** Run focused tests for changed behavior and
+  affected consumers; CI retains the complete required suite (see
+  `instructions/development.md`).
 
 The closeout claim is **no new findings**: `sdt context lint` reports what the
 baseline (`context/lint-baseline.json`) has not accepted yet, so "clean" is not a
@@ -118,4 +118,4 @@ the implementation disagree and the user has not ruled: report it as
 
 ## Boundary
 
-This module owns the **process** review of a phase: the verify-step, the verdict on each objective and the gate record. It does not review what a change did to an interface — scope, blast radius, the coverage table and the cold-read pass belong to `context/instructions/ui-review.md`; nor whether a boundary is safe, which is `context/instructions/security.md`.
+This module owns the **process** review of a phase: the verify-step and the verdict on each objective. It does not review what a change did to an interface — scope, blast radius, the coverage table and the cold-read pass belong to `context/instructions/ui-review.md`; nor whether a boundary is safe, which is `context/instructions/security.md`.

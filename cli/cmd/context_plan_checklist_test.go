@@ -84,9 +84,9 @@ status: active
 
 - [ ] finding — CONFIRMED <!-- c1 -->
 
-### Gate
+### Findings
 
-2026-01-01T00:00:00Z (sdt agent gate) — passed
+- historical verification note
 `)
 	if got := derivePlanOwnChecklist(filepath.Join(dir, rel)); got != taskFileStatusCompleted {
 		t.Fatalf("review/deviation records changed derived status to %q", got)

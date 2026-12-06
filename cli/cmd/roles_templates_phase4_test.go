@@ -107,7 +107,7 @@ Use the standardized claims: **passed** (ran and verified), **expected**
 (written, not run), **inferred** (static analysis only). Close phases with the
 verify-step and record verdicts in the task-file ` + "`## Review`" + ` block
 (CONFIRMED / DISPROVED / UNVERIFIED / DISCREPANT). Deterministic gates: ` + "`sdt agent verify`" + `,
-` + "`sdt agent doctor`" + `, ` + "`sdt agent gate`" + `.
+` + "`sdt agent doctor`" + `.
 
 ## Profile body rules
 
@@ -193,7 +193,7 @@ overwrites them. The core does not inline user choices.
 ### 8. Definition of done
 
 - each finding ends in a closed verdict with evidence
-- review gate passes (` + "`sdt agent gate`" + ` when a hard gate is wanted)
+- focused tests for changed behavior pass
 - findings are actionable: hint + remediation next action.
 
 ### 9. Anti-patterns

@@ -9,7 +9,7 @@ import (
 )
 
 // closeoutPlanFixture writes a plan whose ledger holds the facts a closeout is
-// supposed to carry: two completed items, a review verdict and a gate line.
+// supposed to carry: two completed items and a review verdict.
 func closeoutPlanFixture(t *testing.T, dir string) string {
 	t.Helper()
 	rel := "context/plan/20260101-000000-closeout-plan.md"
@@ -40,16 +40,12 @@ Do the thing.
 
 - CONFIRMED — phase 1 ran the suite
 
-### Gate
-
-- `+"`sdt agent gate`"+` passed on 2026-01-02
 `)
 	return rel
 }
 
-// TestContextCloseRecordsCloseoutFromTheLedger is the X2 gate: the closeout is
-// no longer retyped by hand — the item states, the review verdicts and the gate
-// result come out of the plan, and only the fields a command cannot know stay
+// TestContextCloseRecordsCloseoutFromTheLedger checks that item states and
+// review verdicts come from the plan, while only fields a command cannot know stay
 // marked for the author.
 func TestContextCloseRecordsCloseoutFromTheLedger(t *testing.T) {
 	dir := setupContextProject(t)
@@ -75,7 +71,6 @@ func TestContextCloseRecordsCloseoutFromTheLedger(t *testing.T) {
 		"- [x] first item — **expected**",
 		"- [x] second item — **expected**",
 		"CONFIRMED — phase 1 ran the suite",
-		"sdt agent gate` passed on 2026-01-02",
 		"- **Files affected**: _",
 		"- **Acceptance**: _accepted / pending / not required, with evidence or reason_",
 		"- **Remaining scope**:",
@@ -130,20 +125,6 @@ func TestContextCloseCloseoutRerunKeepsTheHumanFields(t *testing.T) {
 	}
 }
 
-// TestCloseoutPrefersTheRecordedGateRun: a `sdt agent gate --record` run is the
-// strongest evidence the section holds, so a prose claim above it does not win.
-func TestCloseoutPrefersTheRecordedGateRun(t *testing.T) {
-	body := "## Review\n\n- a verdict\n\n### Gate\n\n- a prose claim\n\n" +
-		"2026-01-02T00:00:00Z (sdt agent gate) — passed\n- build: pass\n"
-	_, verdicts, gate := closeoutScanLedger(body)
-	if len(verdicts) != 1 || verdicts[0] != "- a verdict" {
-		t.Errorf("verdicts = %v, want the review line only", verdicts)
-	}
-	if gate != "2026-01-02T00:00:00Z (sdt agent gate) — passed" {
-		t.Errorf("gate = %q, want the recorded run", gate)
-	}
-}
-
 // TestContextCloseSplitPlanWritesPerTaskCloseout proves the contract's split
 // rule: one block per task identity, naming both the plan and the stream.
 func TestContextCloseSplitPlanWritesPerTaskCloseout(t *testing.T) {
@@ -192,7 +173,7 @@ plan_id: `+cascadeUIDFor(plan)+`
 // yet._` placeholder into the closeout as if it were a finding.
 func TestCloseoutIgnoresTheReviewLogPlaceholder(t *testing.T) {
 	body := "## Review log\n\n_No revisions yet._\n\n## Review\n\n- a verdict\n"
-	_, verdicts, _ := closeoutScanLedger(body)
+	_, verdicts := closeoutScanLedger(body)
 	if len(verdicts) != 1 || verdicts[0] != "- a verdict" {
 		t.Errorf("verdicts = %v, want the review line only", verdicts)
 	}
@@ -205,17 +186,13 @@ func TestCloseoutIgnoresTheReviewLogPlaceholder(t *testing.T) {
 func TestCloseoutImportsFindingsUnderReview(t *testing.T) {
 	body := "## Review\n\n### Findings\n\n" +
 		"- F1 — the panel closes with the icon. **CONFIRMED**\n" +
-		"  (evidence: AgentPanel.test.tsx)\n\n" +
-		"### Gate\n\n- gate ok\n"
-	_, verdicts, gate := closeoutScanLedger(body)
+		"  (evidence: AgentPanel.test.tsx)\n"
+	_, verdicts := closeoutScanLedger(body)
 	if len(verdicts) != 2 {
 		t.Fatalf("verdicts = %v, want the finding and its continuation", verdicts)
 	}
 	if !strings.Contains(verdicts[0], "F1") || !strings.Contains(verdicts[0], "CONFIRMED") {
 		t.Errorf("first verdict = %q, want the finding", verdicts[0])
-	}
-	if gate != "gate ok" {
-		t.Errorf("gate = %q, want the gate run", gate)
 	}
 }
 

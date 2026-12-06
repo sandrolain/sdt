@@ -65,20 +65,6 @@ func TestCommandSurfacesLeaks(t *testing.T) {
 	}
 }
 
-// TestGateCommandNamesNoToolchain pins the L2/LP3 invariant: the shipped gate
-// help must speak about the project's declaration, never about a Go ladder.
-func TestGateCommandNamesNoToolchain(t *testing.T) {
-	help := agentGateCmd.Short + "\n" + agentGateCmd.Long
-	if !strings.Contains(help, "gate:") {
-		t.Errorf("the gate help must name the `gate:` declaration:\n%s", help)
-	}
-	for _, forbidden := range []string{"golangci", "go build", "go vet", "go test", "Build->Vet"} {
-		if strings.Contains(help, forbidden) {
-			t.Errorf("the gate help names %q, a toolchain the recipient may not have:\n%s", forbidden, help)
-		}
-	}
-}
-
 // citedPathRe matches a markdown path the set points the reader at.
 // A cited document is either under a kind directory or at the corpus root
 // (`context/index.md`, `context/essentials.md`): the first pattern alone let a

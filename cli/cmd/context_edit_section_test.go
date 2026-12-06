@@ -5,20 +5,19 @@ import (
 	"testing"
 )
 
-// reviewWithGate is the shape that made `context edit --section` look like it
-// spliced: an H2 carrying a table, a verdict paragraph and an H3 child. Sections
-// are flat on purpose, so `## Review` ends before `### Gate`.
-const reviewWithGate = `## Review
+// reviewWithSubsection proves that `context edit --section` treats each heading
+// as a flat section. `## Review` ends before its `### Findings` child.
+const reviewWithSubsection = `## Review
 
-| gate | verdict |
+| phase | verdict |
 |---|---|
-| one | passed |
+| one | confirmed |
 
 **Verdict.** The lane held.
 
-### Gate
+### Findings
 
-- ` + "`sdt agent gate`" + ` — passed.
+- a finding.
 `
 
 // TestReplaceContextSectionKeepsSubsectionsFlat: replacing an H2 leaves its H3
@@ -26,14 +25,14 @@ const reviewWithGate = `## Review
 // section, and the replacement cannot silently delete it.
 func TestReplaceContextSectionKeepsSubsectionsFlat(t *testing.T) {
 	text := "## Review\n\n| gate | verdict |\n|---|---|\n| two | passed |\n\n**Verdict.** Rewritten.\n"
-	got, err := replaceContextSection(reviewWithGate, "Review", text)
+	got, err := replaceContextSection(reviewWithSubsection, "Review", text)
 	if err != nil {
 		t.Fatalf("replace: %v", err)
 	}
-	if strings.Count(got, "### Gate") != 1 {
-		t.Fatalf("the child heading appears %d times, want once:\n%s", strings.Count(got, "### Gate"), got)
+	if strings.Count(got, "### Findings") != 1 {
+		t.Fatalf("the child heading appears %d times, want once:\n%s", strings.Count(got, "### Findings"), got)
 	}
-	if !strings.Contains(got, "- `sdt agent gate` — passed.") {
+	if !strings.Contains(got, "- a finding.") {
 		t.Errorf("the child section was lost:\n%s", got)
 	}
 	if strings.Contains(got, "The lane held") {
@@ -48,12 +47,12 @@ func TestReplaceContextSectionKeepsSubsectionsFlat(t *testing.T) {
 // child's heading would duplicate the surviving child — the silent corruption
 // the question recorded. The edit is refused and names the collision.
 func TestReplaceContextSectionRefusesARepeatedChild(t *testing.T) {
-	text := "## Review\n\n**Verdict.** Rewritten.\n\n### Gate\n\n- a second gate run\n"
-	_, err := replaceContextSection(reviewWithGate, "Review", text)
+	text := "## Review\n\n**Verdict.** Rewritten.\n\n### Findings\n\n- a duplicate subsection\n"
+	_, err := replaceContextSection(reviewWithSubsection, "Review", text)
 	if err == nil {
 		t.Fatal("a replacement repeating the child heading was accepted")
 	}
-	if !strings.Contains(err.Error(), "Gate") {
+	if !strings.Contains(err.Error(), "Findings") {
 		t.Errorf("error does not name the colliding heading: %v", err)
 	}
 }

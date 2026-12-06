@@ -20,7 +20,7 @@
 |---|---|
 | **Reasoning that survives the session** — analyses, plans, decisions and tasks live as Markdown under `context/`, next to the code | A five-stage loop enforced by the binary: intent → analysis → plan → tasks → reports. Status is a state machine in the CLI, not a habit (`sdt context status set` validates against per-kind vocabularies) |
 | **A viewer over the whole corpus** — tree, search, wiki graph (2D/3D), mindmaps, board and a live agent chat beside the page | `sdtviewer` serves your `context/` read-only on loopback — no database, no hosted service |
-| **Delivery that is certified, not claimed** — unfinished work cannot pass as done | Deterministic lint (`sdt context lint`), instruction verification (`sdt agent verify`) and a delivery gate (`sdt agent gate`: build → vet → lint → test) refuse to certify what no check supports |
+| **Evidence over claims** — unfinished work cannot pass as done | Focused tests cover changed behavior; CI runs the complete required suite |
 
 ## Quickstart
 
@@ -141,7 +141,7 @@ SDT is **local-first, agent-aware and evidence-driven**:
 
 - **Local-first** — knowledge stays in the repository as readable files; the workflow works offline, with no database or remote service.
 - **Agent-aware** — commands, schemas, generated instructions and role profiles are designed for human and machine consumers, with explicit contracts and deterministic output (`--format json|yaml|text`).
-- **Evidence-driven** — documents carry their sources and provenance; the delivery gate is a mechanical check, and `git blame` disciplines memory the same way it disciplines code.
+- **Evidence-driven** — documents carry their sources and provenance; focused tests and CI provide checkable evidence, and `git blame` disciplines memory the same way it disciplines code.
 
 ### The lifecycle
 
@@ -219,7 +219,7 @@ task build-viewer                     # web SPA + embed + sdtviewer -> bin/sdtvi
 ## Development
 
 ```bash
-# Canonical delivery check (one command; local scope matches CI):
+# Optional full local check (CI runs the required groups automatically):
 task check
 
 # Individual read-only checks (one product scope, excluding context/):
@@ -244,13 +244,8 @@ An absent package profile fails the
 coverage check. Frontend coverage is measured separately; no frontend threshold
 is enforced.
 
-`sdt agent gate --format json --record --plan <ref>` emits a versioned report
-and records the same execution in the plan. The [v1 schema](docs/gate-report-v1.schema.json)
-identifies revision, dirty state, configuration digest and every selected check.
-Statuses are `passed`, `failed`, `not-run` and `excluded`, each with a reason.
-An optional `exclude` reason on a configured gate step excludes it explicitly;
-otherwise the gate stops at the first failure. A report with excluded checks is
-summarized as `excluded`, and an interrupted gate is never summarized as passed.
+Local implementation work runs focused tests for the changed behavior and its
+direct consumers. CI and release workflows run the complete required suite.
 
 ## Context & Knowledge
 

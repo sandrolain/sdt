@@ -89,7 +89,7 @@ func appendFindingItems(content string, findings []reviewFinding) string {
 		end := sectionAppendIndex(lines, sectionEnd(lines, at, 3))
 		lines = insertAt(lines, end, items...)
 	} else {
-		// A fresh subsection reads before the gate evidence when there is one.
+		// A fresh subsection reads before any existing review subsection.
 		at := reviewEnd
 		for i := review + 1; i < reviewEnd; i++ {
 			if headingLevel(lines[i]) > 0 {
@@ -160,11 +160,11 @@ func appendReviewBlock(content, body string) string {
 
 // appendReviewFindings records the caller's findings: it creates the `## Review`
 // block when absent, and adds the findings to the block that already exists,
-// immediately before the first `###` subsection (the gate record) or at the end
+// immediately before the first `###` subsection or at the end
 // of the block when it has none.
 //
-// The block can already exist when `sdt agent gate --record` wrote it first —
-// which is why `sdt context task review` uses this instead of appendReviewBlock,
+// The block can already exist from an earlier review — which is why
+// `sdt context task review` uses this instead of appendReviewBlock,
 // whose no-op-on-existing contract would silently drop the findings. Findings
 // already present are not repeated, so replaying the same `--input` is a no-op.
 func appendReviewFindings(content, body string) string {

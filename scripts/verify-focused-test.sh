@@ -28,7 +28,7 @@ chmod +x "$tmpdir/bin/go"
 PATH="$tmpdir/bin:$PATH" GO_ARGS_FILE="$tmpdir/go-args" \
     task test-focused -- ./internal/mdstruct --run 'Test.*' > "$tmpdir/focused.out"
 grep -F 'packages: github.com/sandrolain/sdt/internal/mdstruct' "$tmpdir/focused.out" >/dev/null
-grep -F 'Not run: repository-wide coverage, unselected packages, full delivery gate.' "$tmpdir/focused.out" >/dev/null
+grep -F 'Not run: repository-wide coverage, unselected packages, complete CI suite.' "$tmpdir/focused.out" >/dev/null
 printf '%s\n' '-run' 'Test.*' 'github.com/sandrolain/sdt/internal/mdstruct' > "$tmpdir/expected-args"
 cmp -s "$tmpdir/expected-args" "$tmpdir/go-args" || {
     echo 'FAIL: focused task did not preserve the selected package and test pattern' >&2

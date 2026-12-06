@@ -10,13 +10,10 @@ import (
 // continuation line belongs to its finding and must not become a bullet of its
 // own.
 func TestCloseoutCopiesReviewVerdictsVerbatim(t *testing.T) {
-	body := "## Review\n\n- **Phase 1 — CONFIRMED.** first line\n  second line\n- **Phase 2 — CONFIRMED.** third\n\n### Gate\n\n2026-01-01T00:00:00Z (sdt agent gate) — passed\n"
-	_, verdicts, gate := closeoutScanLedger(body)
+	body := "## Review\n\n- **Phase 1 — CONFIRMED.** first line\n  second line\n- **Phase 2 — CONFIRMED.** third\n"
+	_, verdicts := closeoutScanLedger(body)
 	if len(verdicts) != 3 {
 		t.Fatalf("verdicts = %d, want 3: %#v", len(verdicts), verdicts)
-	}
-	if gate == "" {
-		t.Fatal("gate run not read")
 	}
 	rendered := closeoutFactsRender(closeoutFacts{Verdicts: verdicts, Slug: "s", PlanRef: "plan/x.md"}, "2026-01-01", nil)
 	if !strings.Contains(rendered, "  - **Phase 1 — CONFIRMED.** first line\n    second line\n") {
@@ -28,16 +25,13 @@ func TestCloseoutCopiesReviewVerdictsVerbatim(t *testing.T) {
 }
 
 func TestCloseoutKeepsReviewAndDeviationRecordsOutOfChecklist(t *testing.T) {
-	body := "## Phase 1\n\n- [x] delivered\n\n## Deviations\n\n- [ ] fix — recorded departure\n\n## Review\n\nNot executed.\n\n### Findings\n\n- [ ] finding — CONFIRMED <!-- c1 -->\n\n### Gate\n\n2026-01-01T00:00:00Z (sdt agent gate) — passed\n"
-	items, verdicts, gate := closeoutScanLedger(body)
+	body := "## Phase 1\n\n- [x] delivered\n\n## Deviations\n\n- [ ] fix — recorded departure\n\n## Review\n\nNot executed.\n\n### Findings\n\n- [ ] finding — CONFIRMED <!-- c1 -->\n"
+	items, verdicts := closeoutScanLedger(body)
 	if len(items) != 1 || items[0].Text != "delivered" || !items[0].Done {
 		t.Fatalf("checklist items = %+v, want only the completed phase item", items)
 	}
 	if len(verdicts) != 1 || !strings.Contains(verdicts[0], "finding — CONFIRMED") || strings.Contains(strings.Join(verdicts, "\n"), "Not executed.") {
 		t.Fatalf("review verdicts = %+v", verdicts)
-	}
-	if !strings.Contains(gate, "passed") {
-		t.Fatalf("gate = %q, want recorded pass", gate)
 	}
 }
 
@@ -119,12 +113,10 @@ func TestCloseoutKeepsPartialVerificationVisible(t *testing.T) {
 		Verdicts: []string{
 			"- **Phase 1 — UNVERIFIED.** migration behavior not exercised",
 		},
-		Gate: "2026-01-02 (sdt agent gate) — failed at integration check",
 	}, "2026-01-02", map[string]string{"Acceptance": "pending: integration check remains"})
 	for _, want := range []string{
 		"implemented migration — **expected**",
 		"UNVERIFIED.** migration behavior not exercised",
-		"failed at integration check",
 		"Acceptance**: pending: integration check remains",
 	} {
 		if !strings.Contains(rendered, want) {

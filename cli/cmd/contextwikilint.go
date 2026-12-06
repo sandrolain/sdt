@@ -913,7 +913,7 @@ func extractJSONAt(s string, from int) string {
 }
 
 var contextWikiLintCmd = &cobra.Command{
-	Use:   gateStepLint,
+	Use:   projectStepLint,
 	Short: "Validate the wiki knowledge graph and source markers",
 	Long: `Validate the knowledge pipeline: wiki/ pages (schema, closed relation
 verbs, link resolution, unique titles, depends_on cycles, supersede semantics,

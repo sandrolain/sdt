@@ -118,7 +118,7 @@ tasks:
       - echo "Coverage report generated at coverage.html"
 
   test-focused:
-    desc: Run selected product packages, e.g. task test-focused -- ./internal/mdstruct --run TestSplitSectionsBasic; no coverage or full gate
+    desc: Run selected product packages, e.g. task test-focused -- ./internal/mdstruct --run TestSplitSectionsBasic; no coverage or complete CI suite
     cmds:
       - sh scripts/verify.sh focused {{.CLI_ARGS}}
 
@@ -126,11 +126,6 @@ tasks:
     desc: Verify focused-test package selection and pattern forwarding
     cmds:
       - sh scripts/verify-focused-test.sh
-
-  delivery:
-    desc: Run change-aware local delivery checks; pass --full for the complete gate
-    cmds:
-      - sh scripts/verify-delivery.sh {{.CLI_ARGS}}
 
   coverage-check:
     desc: Check the existing profile against per-package coverage floors

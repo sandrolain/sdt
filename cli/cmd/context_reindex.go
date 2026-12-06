@@ -304,22 +304,22 @@ type ctxReindexLintReport struct {
 }
 
 func runContextReindexLint(cmd *cobra.Command) (ctxReindexLintReport, error) {
-	report := ctxReindexLintReport{ReindexStatus: gateStatusFailed, LintStatus: statusSkipped}
+	report := ctxReindexLintReport{ReindexStatus: "failed", LintStatus: statusSkipped}
 	summary, err := ctxRegenerateIndex()
 	if err != nil {
 		report.Error = err.Error()
 		return report, err
 	}
 	report.Reindex = &summary
-	report.ReindexStatus = gateStatusPassed
+	report.ReindexStatus = "passed"
 	issues, err := collectContextLintIssues(cmd, nil, false, ctxStaleInProgressDays)
 	if err != nil {
-		report.LintStatus, report.Error = gateStatusFailed, err.Error()
+		report.LintStatus, report.Error = "failed", err.Error()
 		return report, err
 	}
 	base, err := loadLintBaseline()
 	if err != nil {
-		report.LintStatus, report.Error = gateStatusFailed, err.Error()
+		report.LintStatus, report.Error = "failed", err.Error()
 		return report, err
 	}
 	if base != nil {
@@ -333,11 +333,11 @@ func runContextReindexLint(cmd *cobra.Command) (ctxReindexLintReport, error) {
 		}
 	}
 	if critical > 0 {
-		report.LintStatus = gateStatusFailed
+		report.LintStatus = "failed"
 		report.Error = fmt.Sprintf("%d CRITICAL lint issue(s)", critical)
 		return report, fmt.Errorf("%s", report.Error)
 	}
-	report.LintStatus = gateStatusPassed
+	report.LintStatus = "passed"
 	return report, nil
 }
 

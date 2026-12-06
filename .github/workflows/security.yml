@@ -37,8 +37,7 @@ jobs:
     name: Trivy Scan
     runs-on: ubuntu-latest
     env:
-      # The same directories the delivery gate skips: vendored trees and the
-      # corpus (whose refs are other projects' dependency graphs).
+      # Vendored trees and the corpus (whose refs are other projects' dependency graphs).
       TRIVY_SKIP_DIRS: "node_modules,context,bin"
       TRIVY_NO_PROGRESS: "true"
     steps:

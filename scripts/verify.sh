@@ -77,7 +77,7 @@ case "${1:-}" in
         set -f
         set -- $selected_packages
         printf 'Focused Go tests; packages: %s\n' "$selected_packages"
-        printf '%s\n' 'Not run: repository-wide coverage, unselected packages, full delivery gate.'
+        printf '%s\n' 'Not run: repository-wide coverage, unselected packages, complete CI suite.'
         if [ "$run_pattern_set" -eq 1 ]; then
             printf 'Go test pattern: %s\n' "$run_pattern"
             go test -run "$run_pattern" "$@"

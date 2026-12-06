@@ -203,11 +203,10 @@ every turn.
   run then fails on a tool you did not choose. When this does not apply: a project
   with no floating toolchain is unaffected.
 - For each edit, test changed code, its consumers, and affected integration
-  surfaces. Use the project's change-aware local gate; uncertain or shared
-  impact falls back to its full gate. Discover commands here — never assume
-  another project's runner.
-- Targeted success is scoped evidence. CI/release requires the full declared set;
-  run it once at delivery, not after every edit.
+  surfaces. Run targeted tests for the changed behavior and its direct consumers.
+  Discover commands here — never assume another project's runner.
+- Targeted success is scoped evidence. CI and release run the complete required
+  set; local plan completion does not require rerunning unrelated checks.
 - A type-check that skips the test tree is not the build gate: run the project's
   build before claiming the code compiles. When this does not apply: no
   type-checker, or one that covers the whole tree, has no gap to mind.
@@ -289,13 +288,10 @@ tracks the work.
 - **The verify-step closes a phase**: completeness, coherence, correctness, in that
   order, prioritizing CRITICAL / WARNING / SUGGESTION and degrading gracefully when
   a check cannot run.
-- See *Pin the toolchain* for the check-selection rule and cadence.
 - **Reindex after the change**: `sdt context reindex` and `sdt context lint`; run
   `sdt context resume` to read the recorded execution state (it reports the paper,
   not live work) and spot a stale in-progress file. `sdt agent doctor` reports
-  workspace health; `sdt agent gate` runs the project's own `gate:` steps in order,
-  fail-closed, and `--record --plan <ref>` appends the run to the task file's
-  `## Review` block — a failing run is recorded with the step it failed at, never
-  as a pass.
+  workspace health. CI and release run the complete required suite; local
+  implementation work runs focused tests for the changed behavior.
 - **Claim vocabulary in task files**: **passed** (ran and verified), **expected**
   (written, not run), **inferred** (static analysis only).

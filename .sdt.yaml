@@ -2,11 +2,6 @@ project: sdt_44f24890
 group: sdt_44f24890
 # Empty uses the shipped directory exclusions; a non-empty list replaces them.
 skipDirs: []
-# An empty gate means no delivery gate is declared.
-gate:
-- name: delivery
-  run: sh scripts/verify-delivery.sh
-  exclude: ""
 instructions:
   profiles:
   - core
@@ -74,7 +69,6 @@ delegation:
     availability_group: ""
     concurrency: 1
     cooldown: 10m
-  verify_on_result: []
   max_attempts: 2
   max_duration: 45m
   trace: true

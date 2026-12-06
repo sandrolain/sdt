@@ -16,8 +16,7 @@ import (
 	"github.com/spf13/viper"
 )
 
-// ProjectConfig holds the project identity, the search scope and the delivery
-// gate declared in .sdt.yaml.
+// ProjectConfig holds the project identity and project-scoped configuration.
 type ProjectConfig struct {
 	Project string `json:"project" yaml:"project"`
 	Group   string `json:"group"   yaml:"group"`
@@ -25,10 +24,6 @@ type ProjectConfig struct {
 	// relative to the project root, pruned from the working tree. An empty list
 	// selects the shipped defaults; a non-empty list replaces them.
 	SkipDirs []string `json:"skipDirs,omitempty" yaml:"skipDirs,omitempty"`
-	// Gate is the project's own delivery ladder: the commands `sdt agent gate`
-	// runs, in order, stopping at the first failure. SDT never assumes a
-	// toolchain; a project with no `gate:` has no gate, and the command says so.
-	Gate []GateStep `json:"gate,omitempty" yaml:"gate,omitempty"`
 	// Instructions is the generated set's own configuration: which optional
 	// profiles to write and which frontmatter families the lint checks.
 	Instructions InstructionsConfig `json:"instructions,omitempty" yaml:"instructions,omitempty"`
@@ -86,7 +81,6 @@ type ProjectAgentConfig struct {
 // DelegationConfig is the project's ordered ACP agent pool and task limits.
 type DelegationConfig struct {
 	Agents           []DelegationAgentConfig    `json:"agents,omitempty" yaml:"agents"`
-	VerifyOnResult   []string                   `json:"verify_on_result,omitempty" yaml:"verify_on_result"`
 	MaxAttempts      int                        `json:"max_attempts,omitempty" yaml:"max_attempts"`
 	MaxDuration      string                     `json:"max_duration,omitempty" yaml:"max_duration"`
 	Trace            bool                       `json:"trace,omitempty" yaml:"trace"`
@@ -153,14 +147,6 @@ type InstructionsConfig struct {
 	Frontmatter []string `json:"frontmatter,omitempty" yaml:"frontmatter"`
 }
 
-// GateStep is one rung of the project-declared delivery gate. Run is a shell
-// command line, executed with /bin/sh -c inside the project root.
-type GateStep struct {
-	Name    string `json:"name" yaml:"name"`
-	Run     string `json:"run"  yaml:"run"`
-	Exclude string `json:"exclude,omitempty" yaml:"exclude"`
-}
-
 // configOwnedKeys are the top-level keys buildProjectConfigContent renders
 // itself. A rewrite replaces them and carries every other top-level block of the
 // previous file over verbatim, so `agent init --force` cannot erase a key SDT
@@ -169,7 +155,6 @@ var configOwnedKeys = map[string]bool{
 	"project":      true,
 	"group":        true,
 	"skipDirs":     true,
-	"gate":         true,
 	"instructions": true,
 	"research":     true,
 	"usage":        true,
@@ -186,9 +171,6 @@ func buildProjectConfigContent(cfg *ProjectConfig, previous string) string {
 	if cfg.SkipDirs == nil {
 		cfg.SkipDirs = []string{}
 	}
-	if cfg.Gate == nil {
-		cfg.Gate = []GateStep{}
-	}
 	if cfg.Instructions.Profiles == nil {
 		cfg.Instructions.Profiles = agentProfileSlugs()
 	}
@@ -200,9 +182,6 @@ func buildProjectConfigContent(cfg *ProjectConfig, previous string) string {
 	}
 	if cfg.Delegation.Agents == nil {
 		cfg.Delegation.Agents = []DelegationAgentConfig{}
-	}
-	if cfg.Delegation.VerifyOnResult == nil {
-		cfg.Delegation.VerifyOnResult = []string{}
 	}
 	if cfg.Delegation.Groups == nil {
 		cfg.Delegation.Groups = []DelegationGroupConfig{}
@@ -228,8 +207,6 @@ func buildProjectConfigContent(cfg *ProjectConfig, previous string) string {
 	lines = append(lines,
 		"# Empty uses the shipped directory exclusions; a non-empty list replaces them.",
 		yamlBlock("skipDirs", cfg.SkipDirs),
-		"# An empty gate means no delivery gate is declared.",
-		yamlBlock("gate", cfg.Gate),
 		yamlBlock("instructions", cfg.Instructions),
 		"# Empty uses the shipped research provider order.",
 		yamlBlock("research", cfg.Research),

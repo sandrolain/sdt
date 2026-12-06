@@ -468,9 +468,6 @@ func (cfg *ProjectConfig) fill(existing *ProjectConfig) {
 	if len(existing.SkipDirs) > 0 {
 		cfg.SkipDirs = existing.SkipDirs
 	}
-	if len(existing.Gate) > 0 {
-		cfg.Gate = existing.Gate
-	}
 	if existing.Instructions.Profiles != nil {
 		cfg.Instructions.Profiles = existing.Instructions.Profiles
 	}
@@ -488,7 +485,7 @@ func (cfg *ProjectConfig) fill(existing *ProjectConfig) {
 		cfg.Usage.Memory = existing.Usage.Memory
 	}
 	cfg.Usage.CPU = existing.Usage.CPU
-	if len(existing.Delegation.Agents) > 0 || existing.Delegation.MaxAttempts != 0 || existing.Delegation.MaxDuration != "" || existing.Delegation.Trace || len(existing.Delegation.Groups) > 0 || len(existing.Delegation.PermissionPolicy) > 0 || len(existing.Delegation.VerifyOnResult) > 0 {
+	if len(existing.Delegation.Agents) > 0 || existing.Delegation.MaxAttempts != 0 || existing.Delegation.MaxDuration != "" || existing.Delegation.Trace || len(existing.Delegation.Groups) > 0 || len(existing.Delegation.PermissionPolicy) > 0 {
 		cfg.Delegation = existing.Delegation
 	}
 	cfg.Search.Semantic = existing.Search.Semantic
@@ -515,7 +512,6 @@ func (cfg *ProjectConfig) fill(existing *ProjectConfig) {
 func defaultProjectConfig() *ProjectConfig {
 	return &ProjectConfig{
 		SkipDirs: []string{},
-		Gate:     []GateStep{},
 		Instructions: InstructionsConfig{
 			Profiles:    agentProfileSlugs(),
 			Frontmatter: []string{},
@@ -527,7 +523,6 @@ func defaultProjectConfig() *ProjectConfig {
 		},
 		Delegation: DelegationConfig{
 			Agents:           []DelegationAgentConfig{},
-			VerifyOnResult:   []string{},
 			Groups:           []DelegationGroupConfig{},
 			PermissionPolicy: []DelegationPermissionRule{},
 		},

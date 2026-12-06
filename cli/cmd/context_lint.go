@@ -508,7 +508,6 @@ var ctxLintHints = []struct{ prefix, hint string }{
 	{"uncovered objective ", "claim it from a derived plan phase with `**Covers:** <id>`, or drop it from the analysis when it is no longer intended"},
 	{"every objective is ticked but ", "close the document with `sdt context close`; the checklist says the work is delivered and the status still reads as in progress"},
 	{"is `completed` with ", "tick the objectives that were delivered, or record in the body why the rest were not; a completed analysis whose checklist disagrees is the drift this check exists to surface"},
-	{"completed task file has a `## Review` block but no `### Gate` record", "run the delivery gate with `sdt agent gate --record --plan <plan>` so the run's real outcome is readable next session"},
 	{"finding under `### Findings` has no verdict token", "re-record it with `sdt context task review --finding \"<claim>\" --verdict " + ctxReviewVerdictHelp + "`"},
 	{"unknown kind ", "record the deviation with `sdt context task deviation add` using one of fix | add | unblock | stop-and-ask"},
 	{"completed task file carries an open deviation ", "resolve it (mark it done) or record why it stays open, so a completed file has no unresolved divergence"},
@@ -1825,7 +1824,7 @@ func lintSummaryLine(issues []ctxLintIssue, shown int) string {
 }
 
 var contextLintCmd = &cobra.Command{
-	Use:   gateStepLint,
+	Use:   projectStepLint,
 	Short: "Validate context frontmatter and links",
 	Long: `Validate context frontmatter, Markdown rules and links. With no path,
 scans the context corpus; with one or more paths, validates only those documents.
@@ -2135,9 +2134,6 @@ func collectContextLintIssues(cmd *cobra.Command, args []string, security bool, 
 		issues = append(issues, lintTaskOrphans(reconcile)...)
 		issues = append(issues, lintPlanTaskStatusDrift(reconcile)...)
 		issues = append(issues, lintStaleInProgress(reconcile)...)
-		// Gate evidence (B2): a closed phase whose Review block never
-		// recorded a delivery-gate run.
-		issues = append(issues, lintGateEvidence(reconcile)...)
 		// Objective-to-phase traceability (B4): a plan phase claiming an
 		// objective its source analysis does not declare, and a declared
 		// objective no derived plan phase covers.

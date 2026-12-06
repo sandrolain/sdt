@@ -60,7 +60,7 @@ A SECTION IS THE HEADING AND ITS BODY — --section replaces the whole section, 
 the text must begin with that section's heading, at its own level (for example
 ## Claims). A body without the heading is refused rather than spliced in, which
 would delete the anchor a reader navigates by. A subsection is a section of its
-own: --section Review leaves ### Gate untouched, and a body that repeats a
+own: --section Review leaves ### Findings untouched, and a body that repeats a
 surviving heading is refused instead of duplicating it.
 
 --append ADDS INSTEAD OF REPLACING — the text goes after the body's last line,
@@ -343,7 +343,7 @@ func ensureTrailingNewline(text string) string {
 // selection `context show --section` makes — so a show → edit round trip names
 // the same section. An empty text removes the section.
 //
-// The unit is flat: `## Review` does not include `### Gate`, so a replacement
+// The unit is flat: `## Review` does not include `### Findings`, so a replacement
 // leaves the child in place. A replacement that repeats a heading the edit does
 // not consume would duplicate it — silently, which is how a section rewrite once
 // produced two review blocks — so the collision is refused instead.

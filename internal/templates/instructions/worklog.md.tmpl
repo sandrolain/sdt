@@ -92,7 +92,7 @@ At the close of a plan (the execution ledger) the worklog records one
 can resume or audit without re-deriving it. This is a pure **instruction-level
 contract**: `sdt context close <plan>` writes the record from the ledger — the
 checklist states, the `## Review` verdicts (a `### Findings` block included) and
-the `### Gate` result — and records the fields only the author knows in the same
+the focused verification results — and records the fields only the author knows in the same
 call: `--files`, `--decisions`, `--lessons`, `--signal`, `--deviations`. A field
 left out keeps its marker. The plan is the working ledger;
 this is its crystallized summary, not a second copy. A split plan closes once per

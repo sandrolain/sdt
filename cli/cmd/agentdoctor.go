@@ -2,14 +2,10 @@ package cmd
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
-	"os/exec"
-	"os/signal"
 	"path/filepath"
 	"strings"
-	"syscall"
 
 	"github.com/goccy/go-yaml"
 	"github.com/spf13/cobra"
@@ -34,8 +30,7 @@ var agentDoctorCmd = &cobra.Command{
 	Short: "Report the health of the SDT workspace (read-only)",
 	Long: `Run a read-only health check over the SDT-managed workspace: AGENTS.md
 and its instruction block, the generated instruction files (missing/obsolete),
-the working directories, the .sdt.yaml project identity, the declared delivery
-gate, the config file, the derived search cache and the corpus exclusions.
+the working directories, the .sdt.yaml project identity, the config file, the derived search cache and the corpus exclusions.
 
 Unlike 'sdt agent verify' (which fails on CRITICAL issues), doctor always exits
 0 and prints a per-check report with a remediation hint.
@@ -141,15 +136,6 @@ func agentDoctorChecks() []doctorCheck {
 		add("project-config", doctorStatusWarn, ".sdt.yaml has no project id", "set `project:` in .sdt.yaml")
 	} else {
 		add("project-config", doctorStatusOK, "project "+cfg.Project, "")
-	}
-
-	// Delivery gate: declared by the project, never assumed. An absent
-	// declaration is a warning, not a failure: a project may run its checks in
-	// CI instead.
-	if cfg, err := findProjectConfig(); err != nil || cfg == nil || len(cfg.Gate) == 0 {
-		add("delivery-gate", doctorStatusWarn, "no gate declared", "add a `gate:` list to .sdt.yaml so `sdt agent gate` runs your own checks")
-	} else {
-		add("delivery-gate", doctorStatusOK, fmt.Sprintf("%d declared step(s): %s", len(cfg.Gate), strings.Join(gateStepNames(cfg.Gate), ", ")), "")
 	}
 
 	// Derived search cache: report-only staleness (missing is fine).
@@ -321,13 +307,6 @@ func sessionStartCheck() doctorCheck {
 	return doctorCheck{Name: "session-start", Status: status, Detail: fmt.Sprintf("%s %d words (cap %d)", sdtEssentialsFile, words, ctxEssentialsWordBudget), Hint: hint}
 }
 
-// ── delivery gate ──────────────────────────────────────────────────────────────
-
-// gateStepLint is the lint-step name and gateStepTest the test-step name,
-// reused by the doctor hint and the roles project-layer commands.
-const gateStepLint = "lint"
-const gateStepTest = "test"
-
 // doctor status + check-name vocabulary shared by agentDoctorChecks and
 // roleDoctorCheck (goconst: keep the literals centralized).
 const (
@@ -338,252 +317,6 @@ const (
 	doctorNameRoles  = "roles"
 )
 
-// agentGateCmd runs the project's own delivery gate: the `gate:` steps declared
-// in .sdt.yaml, in order, stopping at the first failure. SDT ships no ladder of
-// its own — a Go build, a cargo check and an npm test are all one declaration,
-// and a project that declares none has no gate rather than a wrong one.
-var agentGateCmd = &cobra.Command{
-	Use:   "gate",
-	Short: "Run the delivery gate declared in .sdt.yaml",
-	Long: `Run the project's own delivery gate: the commands declared under ` + "`gate:`" + ` in
-.sdt.yaml, in order, stopping at the first failure (fail-closed). This is the
-strict, explicit counterpart of the advisory verify-step.
-
-JSON/YAML reports use schema_version 1, identify revision and configuration, and
-include every declared step. A step with an exclude reason is reported as excluded;
-steps after a failure are not-run. Neither outcome is counted as a passed check.
-
-Each step's ` + "`run`" + ` is a shell command line executed with /bin/sh -c in the
-project root, so a step can expand its own package list. Its stdout and stderr are
-streamed to the gate's stderr as it runs; stdout stays reserved for the final
-report. Nothing is assumed about the toolchain: with no ` + "`gate:`" + ` declared
-the command reports "no gate declared" and exits 0, and a missing tool surfaces
-as that step failing.
-
-A failing step's console block is the tail of its output — the head is usually the
-echo of the command — and the whole output is written to
-context/tmp/gate-<step>-<timestamp>.log, named in the block and in the structured
-shape's ` + "`log`" + ` field. The console stays short; the evidence survives.
-
-With --record the run is appended to the task file's ` + "`## Review`" + ` block as a
-` + "`### Gate`" + ` subsection, one line per step with its real status and duration.
-The record is written whether the run passed or failed, and a failing run is
-never summarised as a pass. Without --record the gate writes nothing (the CI
-path is unchanged).
-
-Examples:
-  sdt agent gate
-  sdt agent gate --base <plan-start-commit>
-  sdt agent gate --record --plan 20261005-example.md
-  sdt agent gate --format json`,
-	Args: cobra.NoArgs,
-	Run: func(cmd *cobra.Command, args []string) {
-		cfg, root, err := findProjectConfigAt()
-		exitWithError(cmd, err)
-		if cfg == nil {
-			exitWithError(cmd, withCLIDiagnostic(
-				fmt.Errorf("no %s found walking up from the current directory", sdtConfigFile),
-				"The delivery gate is configured by the project's .sdt.yaml file, and no project configuration was found.",
-				"Initialize project identity and then declare the gate steps under gate: in .sdt.yaml.",
-				"sdt config init",
-			))
-			return
-		}
-		exitWithError(cmd, validateGateSteps(cfg.Gate))
-		var recordPath string
-		if getBoolFlag(cmd, "record", false) {
-			recordPath, err = gateRecordPath(cmd)
-			exitWithError(cmd, err)
-		}
-		report, err := newGateReport(root, cfg.Gate)
-		exitWithError(cmd, err)
-		report.ComparisonRef = strings.TrimSpace(getStringFlag(cmd, "base", false))
-		ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
-		defer stop()
-		failed := report.execute(ctx, root, cmd.ErrOrStderr())
-		exitWithError(cmd, report.validate())
-		results := report.Results
-		switch getFormat(cmd) {
-		case fmtJSON:
-			out, err := json.MarshalIndent(report, "", "  ")
-			exitWithError(cmd, err)
-			outputBytes(cmd, out)
-		case fmtYAML:
-			out, err := yaml.Marshal(report)
-			exitWithError(cmd, err)
-			outputBytes(cmd, out)
-		default:
-			if len(results) == 0 {
-				outputString(cmd, "no gate declared: add a `gate:` list to "+sdtConfigFile+"\n")
-			}
-			for _, r := range results {
-				// A failing step gets its own block: the tail of the output, then
-				// the path that carries all of it. The one-line shape would bury
-				// the error the reader needs.
-				if r.Status == gateStatusFailed && (r.Detail != "" || r.Log != "") {
-					outputString(cmd, fmt.Sprintf("[%s] %s\n", r.Status, r.Step))
-					for _, line := range strings.Split(r.Detail, "\n") {
-						outputString(cmd, "  "+line+"\n")
-					}
-					if r.Log != "" {
-						outputString(cmd, "  full output: "+r.Log+"\n")
-					}
-					continue
-				}
-				outputString(cmd, fmt.Sprintf("[%s] %s %s\n", r.Status, r.Step, r.Reason))
-			}
-		}
-		if recordPath != "" {
-			err := writeGateRecord(recordPath, report.Started, failed, report.Results, report)
-			exitWithError(cmd, err)
-			if getFormat(cmd) != fmtJSON && getFormat(cmd) != fmtYAML {
-				outputString(cmd, "recorded gate run in "+recordPath+"\n")
-			}
-		}
-		if failed != "" {
-			exitWithError(cmd, withCLIDiagnostic(
-				fmt.Errorf("delivery gate failed at step %q", failed),
-				"A command declared in .sdt.yaml exited unsuccessfully; the report names the failing step and its captured output.",
-				"Use the step output and its context/tmp log to fix the check, then rerun the delivery gate.",
-				"",
-			))
-		}
-	},
-}
-
-// gateRecordPath resolves the document `--record` writes to. An explicit
-// `--plan` is required: the gate never guesses where a run belongs. The plan is
-// the execution ledger, so the record goes into the plan itself unless the plan
-// was split into a task file — then it goes to the task file that executes the
-// phase named by `--phase`.
-func gateRecordPath(cmd *cobra.Command) (string, error) {
-	plan := getStringFlag(cmd, "plan", false)
-	if plan == "" {
-		return "", errors.New("--record requires --plan <ref>: name the plan the run belongs to")
-	}
-	if path := existingTaskFileForPlan(sanitizeSlug(getStringFlag(cmd, "phase", false)), plan); path != "" {
-		return path, nil
-	}
-	path, err := resolveContextLintPath(plan)
-	if err != nil {
-		return "", err
-	}
-	data, err := os.ReadFile(path) //#nosec G304 -- path resolved within context/
-	if err != nil {
-		return "", err
-	}
-	if parseFrontmatterField(string(data), ctxFrontmatterKind) != ctxTypePlan {
-		return "", fmt.Errorf("%s is not a plan: --plan names the plan the run belongs to", plan)
-	}
-	return path, nil
-}
-
-// existingTaskFileForPlan returns the task file that executes a plan (or one of
-// its phases), or "" when the plan has none — the unsplit case, where the plan
-// carries its own checklist.
-func existingTaskFileForPlan(phase, plan string) string {
-	slug := taskSlugFromPlan(plan)
-	if phase != "" {
-		if matches, err := taskFilesForPhase(phase, slug); err == nil && len(matches) > 0 {
-			return newestTaskFile(matches)
-		}
-		return ""
-	}
-	if matches, err := taskPlanFiles(slug); err == nil && len(matches) > 0 {
-		return newestTaskFile(matches)
-	}
-	return ""
-}
-
-// validateGateSteps refuses a malformed declaration before anything runs, so a
-// typo cannot pass silently as a gate that executed nothing.
-func validateGateSteps(steps []GateStep) error {
-	seen := map[string]bool{}
-	for i, s := range steps {
-		if strings.TrimSpace(s.Name) == "" {
-			return fmt.Errorf("gate step %d has no name", i+1)
-		}
-		if seen[s.Name] {
-			return fmt.Errorf("duplicate gate step %q", s.Name)
-		}
-		seen[s.Name] = true
-		if strings.TrimSpace(s.Run) == "" && strings.TrimSpace(s.Exclude) == "" {
-			return fmt.Errorf("gate step %q has no run command", s.Name)
-		}
-	}
-	return nil
-}
-
-// gateStepNames returns the declared step names, in order.
-func gateStepNames(steps []GateStep) []string {
-	names := make([]string, 0, len(steps))
-	for _, s := range steps {
-		names = append(names, s.Name)
-	}
-	return names
-}
-
-// runGateStep runs one declared step through the shell: the command line is the
-// project's own, written in its own .sdt.yaml, so it may expand a package list
-// or pipe a result.
-// gateLogTailLines is how many lines of a failing step's output the console
-// shows. The first bytes of a failing suite are the echo of the command, not the
-// error, which is why the tail is the hint and the file is the record.
-const gateLogTailLines = 20
-
-// gateFailureDetail keeps what a reader needs from a failing step: the tail of
-// its output for the console, and the path of the file holding all of it. The
-// write is best-effort — a read-only tree degrades to the tail alone, never to a
-// lost gate result.
-func gateFailureDetail(step string, out []byte) (detail, logPath string) {
-	text := strings.TrimRight(string(out), "\n")
-	if text == "" {
-		return "", ""
-	}
-	lines := strings.Split(text, "\n")
-	if len(lines) > gateLogTailLines {
-		lines = lines[len(lines)-gateLogTailLines:]
-	}
-	return strings.Join(lines, "\n"), writeGateLog(step, text)
-}
-
-// writeGateLog stores a failing step's full output under the project's
-// context/tmp and returns the project-relative path, or "" when it cannot be
-// written.
-func writeGateLog(step, text string) string {
-	_, root, err := findProjectConfigAt()
-	if err != nil || root == "" {
-		return ""
-	}
-	dir := filepath.Join(root, "context", "tmp")
-	if err := os.MkdirAll(dir, 0o750); err != nil {
-		return ""
-	}
-	name := sanitizeSlug(step)
-	if name == "" {
-		name = "step"
-	}
-	path := filepath.Join(dir, fmt.Sprintf("gate-%s-%s.log", name, contextNow().UTC().Format("20060102-150405")))
-	//#nosec G306 -- a temp log inside the project, readable by its owner only
-	if err := os.WriteFile(path, []byte(text+"\n"), 0o600); err != nil {
-		return ""
-	}
-	if rel, rerr := filepath.Rel(root, path); rerr == nil {
-		return filepath.ToSlash(rel)
-	}
-	return path
-}
-
-func runGateStep(command string) ([]byte, error) {
-	//#nosec G204 -- the project's own declared command, executed from its config
-	return exec.Command("/bin/sh", "-c", command).CombinedOutput()
-}
-
 func init() {
-	agentCmd.AddCommand(agentDoctorCmd, agentGateCmd)
-
-	agentGateCmd.Flags().Bool("record", false, "Append the run to the task file's `## Review` block (requires --plan; without it the gate writes nothing)")
-	agentGateCmd.Flags().String("base", "", "Comparison ref for delivery runners that support SDT_GATE_BASE")
-	agentGateCmd.Flags().String("plan", "", "Plan reference whose task file receives the record (required by --record)")
-	agentGateCmd.Flags().String("phase", "", "Plan phase whose task file receives the record (default: the plan's whole-plan file)")
+	agentCmd.AddCommand(agentDoctorCmd)
 }

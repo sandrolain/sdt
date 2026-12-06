@@ -48,7 +48,7 @@ type roleProjectFacts struct {
 var roleRepoAreaCandidates = map[string][]string{
 	roleSlugBackend:  {"cli", "internal"},
 	roleSlugFrontend: {"web"},
-	roleSlugQA:       {gateStepTest},
+	roleSlugQA:       {projectStepTest},
 	roleSlugDevops:   {".github", "scripts"},
 	cmdDocs:          {cmdDocs, ctxTypeWiki},
 }
@@ -57,8 +57,8 @@ var roleRepoAreaCandidates = map[string][]string{
 var projectBlockHeadings = map[string]string{
 	"Stack":         "stack",
 	"Build & Run":   "build",
-	"Test":          gateStepTest,
-	"Lint & Format": gateStepLint,
+	"Test":          projectStepTest,
+	"Lint & Format": projectStepLint,
 	"Conventions":   "conventions",
 }
 
@@ -73,8 +73,8 @@ func deriveRoleProjectFacts() roleProjectFacts {
 	proj := agentsProjectBlockSections()
 	f.Stack = cleanProjectSection(proj["stack"])
 	f.Build = cleanProjectSection(proj["build"])
-	f.Test = cleanProjectSection(proj[gateStepTest])
-	f.Lint = cleanProjectSection(proj[gateStepLint])
+	f.Test = cleanProjectSection(proj[projectStepTest])
+	f.Lint = cleanProjectSection(proj[projectStepLint])
 	f.Conventions = cleanProjectLines(proj["conventions"])
 
 	// Prefer the human-verified AGENTS.md block; fall back to the task system.
@@ -84,12 +84,12 @@ func deriveRoleProjectFacts() roleProjectFacts {
 		}
 	}
 	if f.Test == "" {
-		if c, ok := inferProjectCommand(gateStepTest); ok {
+		if c, ok := inferProjectCommand(projectStepTest); ok {
 			f.Test = c
 		}
 	}
 	if f.Lint == "" {
-		if c, ok := inferProjectCommand(gateStepLint); ok {
+		if c, ok := inferProjectCommand(projectStepLint); ok {
 			f.Lint = c
 		}
 	}

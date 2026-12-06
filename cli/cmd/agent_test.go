@@ -415,7 +415,7 @@ func TestAgentInit(t *testing.T) {
 			t.Errorf("expected %q in .sdt.yaml", want)
 		}
 	}
-	for _, want := range []string{"skipDirs: []", "gate: []", "instructions:", "research: []", "enabled: true", "arguments: false", "memory: true", "cpu: false", "delegation:", "semantic_build: true", "command: []", "log: \"\""} {
+	for _, want := range []string{"skipDirs: []", "instructions:", "research: []", "enabled: true", "arguments: false", "memory: true", "cpu: false", "delegation:", "semantic_build: true", "command: []", "log: \"\""} {
 		if !strings.Contains(string(cfg), want) {
 			t.Errorf("expected explicit config default %q in .sdt.yaml:\n%s", want, cfg)
 		}
@@ -1415,7 +1415,6 @@ func TestAgentInstructionsBlock(t *testing.T) {
 		"sdt edit",
 		"global final checks",
 		"Completion criteria",
-		"`### Gate`",
 		"context/",
 		"task file exists only to split",
 		"context/essentials.md",
@@ -2563,7 +2562,6 @@ func TestAgentPlanTemplateCoherence(t *testing.T) {
 		"A single file is not sufficient by itself",
 		"predictable multi-file rename",
 		"uncertain migration needs analysis",
-		"`### Gate`",
 		"instructions/tasks.md",
 	} {
 		if !strings.Contains(instrPlanTemplate, want) {
@@ -2917,9 +2915,9 @@ func TestFillPreservesADeclaredSkipDirs(t *testing.T) {
 func TestBuildProjectConfigContent(t *testing.T) {
 	content := buildProjectConfigContent(&ProjectConfig{Project: "myapp", Group: "grp"}, "")
 	for _, want := range []string{
-		"project: myapp", "group: grp", "skipDirs:", "gate:", "instructions:", "research:", "usage:", "delegation:", "search:", "agent:",
+		"project: myapp", "group: grp", "skipDirs:", "instructions:", "research:", "usage:", "delegation:", "search:", "agent:",
 		"profiles:", "frontmatter:", "enabled: true", "arguments: false", "memory: true", "cpu: false",
-		"max_attempts:", "max_duration:", "verify_on_result:", "trace: false", "groups:", "permission_policy:",
+		"max_attempts:", "max_duration:", "trace: false", "groups:", "permission_policy:",
 		"semantic: false", "semantic_build: true", "command: []", "models: []", "log: \"\"",
 	} {
 		if !strings.Contains(content, want) {
@@ -2930,7 +2928,7 @@ func TestBuildProjectConfigContent(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(content), &back); err != nil {
 		t.Fatalf("the rendered config does not parse: %v\n%s", err, content)
 	}
-	if len(back.SkipDirs) != 0 || len(back.Gate) != 0 || len(back.Research) != 0 || len(back.Delegation.Agents) != 0 || len(back.Agent.Command) != 0 {
+	if len(back.SkipDirs) != 0 || len(back.Research) != 0 || len(back.Delegation.Agents) != 0 || len(back.Agent.Command) != 0 {
 		t.Errorf("empty defaults changed behavior: %+v", back)
 	}
 	if strings.Join(back.Instructions.Profiles, ",") != strings.Join(agentProfileSlugs(), ",") || len(back.Instructions.Frontmatter) != 0 {
@@ -2957,7 +2955,6 @@ func TestProjectConfigRerunPreservesEverySupportedProperty(t *testing.T) {
 		Project:  "existing",
 		Group:    "platform",
 		SkipDirs: []string{"dist"},
-		Gate:     []GateStep{{Name: "build", Run: "go build ./cli", Exclude: "vendor/**"}},
 		Instructions: InstructionsConfig{
 			Profiles:    []string{"core", "ui"},
 			Frontmatter: []string{"maturity"},
@@ -2974,7 +2971,7 @@ func TestProjectConfigRerunPreservesEverySupportedProperty(t *testing.T) {
 				Roles: []string{"backend"}, Capabilities: []string{"file-read", "file-write"},
 				AvailabilityGroup: "provider", Concurrency: 2, Cooldown: "30s",
 			}},
-			VerifyOnResult: []string{"go test ./cli/cmd"}, MaxAttempts: 3, MaxDuration: "20m", Trace: true,
+			MaxAttempts: 3, MaxDuration: "20m", Trace: true,
 			Groups: []DelegationGroupConfig{{Name: "provider", Concurrency: 4}},
 			PermissionPolicy: []DelegationPermissionRule{{
 				Capability: "file-write", Operation: "write", Scope: "cli/cmd/**", Decision: "ask", ValidFor: "5m",
@@ -2993,21 +2990,6 @@ func TestProjectConfigRerunPreservesEverySupportedProperty(t *testing.T) {
 	got := loadProjectConfigFromString(t, rendered)
 	if !reflect.DeepEqual(got, existing) {
 		t.Fatalf("rerun changed existing supported properties:\nwant: %#v\n got: %#v\nrendered:\n%s", existing, got, rendered)
-	}
-}
-
-func TestBuildProjectConfigContentRendersTheDeclaredGate(t *testing.T) {
-	cfg := &ProjectConfig{Project: "p", Group: "g", Gate: []GateStep{
-		{Name: "build", Run: "npm run build"},
-		{Name: "test", Run: "npm test -- --ci"},
-	}}
-	rendered := buildProjectConfigContent(cfg, "")
-	var back ProjectConfig
-	if err := yaml.Unmarshal([]byte(rendered), &back); err != nil {
-		t.Fatalf("the rendered config does not parse: %v\n%s", err, rendered)
-	}
-	if len(back.Gate) != 2 || back.Gate[0].Name != "build" || back.Gate[1].Run != "npm test -- --ci" {
-		t.Fatalf("the gate does not round-trip: %+v\n%s", back.Gate, rendered)
 	}
 }
 

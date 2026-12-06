@@ -153,12 +153,11 @@ func TestAppendFindingItemsIdentityIsStable(t *testing.T) {
 	}
 }
 
-func TestAppendFindingItemsLandAboveTheGateRecord(t *testing.T) {
-	content := appendGateRecord("- [x] a\n", time.Date(2026, 10, 5, 9, 0, 0, 0, time.UTC), "",
-		[]gateStepResult{{Step: "build", Status: "pass"}})
+func TestAppendFindingItemsLandInExistingReview(t *testing.T) {
+	content := "## Review\n\n### Findings\n\n- an earlier finding\n"
 	got := appendFindingItems(content, []reviewFinding{{Claim: "vet is clean", Verdict: "CONFIRMED"}})
-	if strings.Index(got, "### Findings") > strings.Index(got, "### Gate") {
-		t.Fatalf("want the findings above the gate record:\n%s", got)
+	if strings.Index(got, "vet is clean") < strings.Index(got, "### Findings") {
+		t.Fatalf("want the new finding in the existing Review block:\n%s", got)
 	}
 }
 
