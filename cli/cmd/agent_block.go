@@ -189,6 +189,17 @@ func adoptGeneratedFrontmatter(content, templateBody string) string {
 // without the marker has no merge boundary, so it is rewritten wholesale.
 
 func agentWriteGeneratedFile(path, name, templateBody string, force bool) FileResult {
+	return agentWriteGeneratedFileWithFrontmatterPolicy(path, name, templateBody, force, true)
+}
+
+// agentWriteGeneratedFileExact owns every byte of the generated file. Use it
+// for surfaces whose frontmatter is static template metadata rather than
+// project state or user-authored metadata.
+func agentWriteGeneratedFileExact(path, name, templateBody string, force bool) FileResult {
+	return agentWriteGeneratedFileWithFrontmatterPolicy(path, name, templateBody, force, false)
+}
+
+func agentWriteGeneratedFileWithFrontmatterPolicy(path, name, templateBody string, force, preserveExistingFrontmatter bool) FileResult {
 	res := FileResult{Path: path}
 	data, err := os.ReadFile(path) //#nosec G304 -- fixed generated dir, user-chosen output
 	if err != nil && !os.IsNotExist(err) {
@@ -203,7 +214,7 @@ func agentWriteGeneratedFile(path, name, templateBody string, force bool) FileRe
 		return res
 	}
 	content := string(data)
-	if exists && force && hasSection(content, name) {
+	if exists && force && preserveExistingFrontmatter && hasSection(content, name) {
 		_, secBody := contextwiki.SplitFrontmatter(templateBody)
 		content = agentReplaceSection(content, name, strings.TrimSpace(secBody))
 		content = adoptGeneratedFrontmatter(content, templateBody)

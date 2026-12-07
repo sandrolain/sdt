@@ -64,7 +64,10 @@ func writeSkillFiles(profiles []string, force bool) []FileResult {
 	for _, f := range skillFilesFor(profiles) {
 		path := filepath.Join(sdtSkillsDir, f.dir, f.name)
 		marker := agentGeneratedMarkerName(scope+"/"+f.dir, f.name)
-		results = append(results, agentWriteGeneratedFile(path, marker, f.body, force))
+		// Skill frontmatter is static CLI-owned metadata, not project data.
+		// Refresh the complete file so a changed template description cannot
+		// linger behind an otherwise current generated body.
+		results = append(results, agentWriteGeneratedFileExact(path, marker, f.body, force))
 	}
 	return results
 }

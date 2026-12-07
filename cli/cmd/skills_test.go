@@ -25,6 +25,38 @@ func TestAgentInitGeneratesSkills(t *testing.T) {
 	}
 }
 
+func TestAgentInitForceRefreshesCompleteSkill(t *testing.T) {
+	dir := runInTempDir(t)
+	execute(t, agentInitCmd, nil, "--project", "p", "--group", "g", "--yes", "--gitignore", "work")
+
+	var verification skillFile
+	for _, f := range skillFiles() {
+		if f.dir == "sdt-verification" && f.name == "SKILL.md" {
+			verification = f
+			break
+		}
+	}
+	if verification.body == "" {
+		t.Fatal("sdt-verification template not found")
+	}
+
+	path := filepath.Join(dir, sdtSkillsDir, verification.dir, verification.name)
+	marker := agentGeneratedMarkerName(filepath.Base(sdtSkillsDir)+"/"+verification.dir, verification.name)
+	stale := "---\nname: sdt-verification\ndescription: stale local metadata\n---\n\n" + sectionBlock(marker, "stale body")
+	if err := os.WriteFile(path, []byte(stale), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	execute(t, agentInitCmd, nil, "--project", "p", "--group", "g", "--yes", "--gitignore", "work", "--force")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := string(data), agentRenderGenerated(marker, verification.body); got != want {
+		t.Fatalf("forced init did not replace the complete skill from its template:\n got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 // TestWriteSkillFilesIdempotent proves a second init neither rewrites an
 // unchanged skill nor drops it.
 func TestWriteSkillFilesIdempotent(t *testing.T) {
@@ -44,6 +76,48 @@ func TestWriteSkillFilesIdempotent(t *testing.T) {
 		if r.Status != statusSkipped {
 			t.Errorf("second run must skip an existing skill, got %s for %s", r.Status, r.Path)
 		}
+	}
+}
+
+func TestWriteSkillFilesRefreshReplacesWholeTemplate(t *testing.T) {
+	dir := runInTempDir(t)
+	var verification skillFile
+	for _, f := range skillFiles() {
+		if f.dir == "sdt-verification" && f.name == "SKILL.md" {
+			verification = f
+			break
+		}
+	}
+	if verification.body == "" {
+		t.Fatal("sdt-verification template not found")
+	}
+
+	path := filepath.Join(dir, sdtSkillsDir, verification.dir, verification.name)
+	marker := agentGeneratedMarkerName(filepath.Base(sdtSkillsDir)+"/"+verification.dir, verification.name)
+	stale := "---\nname: sdt-verification\ndescription: stale local metadata\n---\n\n" + sectionBlock(marker, "stale body")
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(stale), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	writeSkillFiles(nil, false)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != stale {
+		t.Fatal("non-forced init changed an existing skill")
+	}
+
+	writeSkillFiles(nil, true)
+	data, err = os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := string(data), agentRenderGenerated(marker, verification.body); got != want {
+		t.Fatalf("forced refresh did not replace the complete skill from its template:\n got:\n%s\nwant:\n%s", got, want)
 	}
 }
 

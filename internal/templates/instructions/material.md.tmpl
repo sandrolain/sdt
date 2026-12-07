@@ -113,7 +113,7 @@ image. If the image or its description cannot travel with the package, record th
 
 ## The binder
 
-The text is written without markers. After the draft, a binder pass:
+The binder adds draft markers:
 
 1. maps each sentence to a claim, stamping `<!-- claim=<page>#<id> digest=<sha> -->`;
 2. marks the lesson's example and transfer with `<!-- lesson=<page>#worked-example -->` and
@@ -145,7 +145,7 @@ Declare `privacy: none|personal|real` on artifacts and source assets; assets use
 - Check that every fact appears in the brief; if not, remove it or flag it.
 - Check that every selected source binding still resolves to the version named by the brief.
 - Check that a retrieval prompt or exercise serves the outcome and does not reveal its answer.
-- For each exercise step, match the answer's form to the requested output. If the step asks for a table, use one unless the prompt permits an alternative.
+- Use each step's requested answer form unless its prompt allows alternatives.
 - Check that required assets and their accessible descriptions resolve from the exported package.
 
 Deliver the files, then three things: the final lengths, the errors corrected in the existing
