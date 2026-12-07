@@ -208,9 +208,9 @@ and plan. Exploratory work investigates before implementation planning
 2. **Plan** — carries implementation, maps each objective
    and its observable acceptance criteria to its phases; global final checks
    belong in Completion criteria (`plan.md`).
- 3. **Execution** — the plan is the ledger: phases carry the checklist
-    (`sdt context check <plan> <id>`), and `## Review` the focused test
-    verdicts. A task file exists only to split across parallel agents
+3. **Execution** — the plan is the ledger: phases carry the checklist
+   (`sdt context check <plan> <id>`), and `## Review` the focused test
+   verdicts. A task file exists only to split across parallel agents
    (`tasks.md`).
 4. **Close** — run `sdt context close <plan>` with `--no-cascade` if intended
    outcomes remain unverified or required user acceptance is pending.
