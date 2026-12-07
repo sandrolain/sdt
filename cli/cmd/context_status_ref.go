@@ -365,10 +365,27 @@ func ctxFirstSegmentDir(path string) string {
 // other kind is flattened into one slug. Flattening a concept id would resolve
 // `<concept>/<name>` to a file that cannot exist.
 func ctxIdentitySlug(raw string, t ctxDocType) (string, error) {
+	if t.scheme == ctxSchemeDated {
+		raw = stripDatedContextSlugPrefix(raw)
+	}
 	if t.scheme != ctxSchemeSubpath || raw == "" {
 		return sanitizeSlug(raw), nil
 	}
 	return ctxCleanSlug(raw, true)
+}
+
+// stripDatedContextSlugPrefix accepts the generated timestamp that may be
+// copied from a dated filename into --slug, then leaves normal slug lookup to
+// retain its ambiguity check when several documents share that slug.
+func stripDatedContextSlugPrefix(raw string) string {
+	const stamp = "20060102-150405"
+	if len(raw) <= len(stamp) || raw[len(stamp)] != '-' {
+		return raw
+	}
+	if _, err := time.Parse(stamp, raw[:len(stamp)]); err != nil {
+		return raw
+	}
+	return raw[len(stamp)+1:]
 }
 
 func resolveContextDocIdentity(cmd *cobra.Command) (ctxResolvedDoc, error) {

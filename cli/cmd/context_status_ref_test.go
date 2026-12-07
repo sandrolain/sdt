@@ -91,6 +91,7 @@ func TestResolveContextDocIdentity(t *testing.T) {
 	fixtureDoc(t, "context/analysis/20260920-130000-backend.md", "analysis", "active", "")
 	fixtureDoc(t, "context/questions/20260920-100000-open-api.md", "questions", "active", "")
 	fixtureDoc(t, "context/architecture/config.md", "architecture", "draft", "")
+	fixtureDoc(t, "context/architecture/20260920-130000-config.md", "architecture", "draft", "")
 	fixtureDoc(t, "context/decisions/0001-auth.md", "decision", "proposed", "")
 	task := taskFileFor("1", "myplan")
 	fixtureDoc(t, task, "tasks", "pending", "")
@@ -105,11 +106,34 @@ func TestResolveContextDocIdentity(t *testing.T) {
 		}
 	})
 
+	t.Run("dated id supplied as slug", func(t *testing.T) {
+		doc, err := resolveContextDocIdentity(newTestCmd("--type", "analysis", "--slug", "20260920-130000-backend"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if doc.Type.kind != ctxTypeAnalysis || doc.Path != "context/analysis/20260920-130000-backend.md" {
+			t.Errorf("doc = %+v", doc)
+		}
+	})
+
 	t.Run("dated slug collision", func(t *testing.T) {
 		// a second file matching *-backend.md makes the resolution ambiguous
 		fixtureDoc(t, "context/analysis/20260920-120000-backend.md", "analysis", "active", "")
 		if _, err := resolveContextDocIdentity(newTestCmd("--type", "analysis", "--slug", "backend")); err == nil {
 			t.Error("ambiguous slug must error")
+		}
+		if _, err := resolveContextDocIdentity(newTestCmd("--type", "analysis", "--slug", "20260920-130000-backend")); err == nil {
+			t.Error("dated id must not bypass an ambiguous slug")
+		}
+	})
+
+	t.Run("timestamp-shaped slug on non-dated kind is preserved", func(t *testing.T) {
+		doc, err := resolveContextDocIdentity(newTestCmd("--type", "architecture", "--slug", "20260920-130000-config"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if doc.Path != "context/architecture/20260920-130000-config.md" {
+			t.Errorf("doc = %+v", doc)
 		}
 	})
 
