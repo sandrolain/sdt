@@ -36,19 +36,10 @@ func setupContextProject(t *testing.T) string {
 	return dir
 }
 
-// enableFrontmatterFamilies declares optional frontmatter families in the
-// project's .sdt.yaml, the way a project opts into an axis it actually uses. A
-// fresh `agent init` declares none, so the lint is silent about them.
+// enableFrontmatterFamilies is retained for older tests whose setup predates
+// unconditional family linting. Family checks no longer have project config.
 func enableFrontmatterFamilies(t *testing.T, families ...string) {
 	t.Helper()
-	cfg := loadProjectConfig(sdtConfigFile)
-	if cfg == nil {
-		t.Fatalf("no %s in %s: call setupContextProject first", sdtConfigFile, ".")
-	}
-	cfg.Instructions.Frontmatter = families
-	if err := os.WriteFile(sdtConfigFile, []byte(buildProjectConfigContent(cfg, "")), 0o600); err != nil { //#nosec G306 -- test fixture
-		t.Fatal(err)
-	}
 }
 
 func writeCtxDoc(t *testing.T, rel, frontmatter string) {

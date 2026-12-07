@@ -273,12 +273,11 @@ An agreed style, architecture or workflow goes back into the project block and
 - **Statuses** — per-type vocabularies (default, `draft`/`active`/`archived`
   semantics) live once in the type registry; `sdt context vocab` prints them with
   each kind's default and tier. Validate before setting.
-- **Optional frontmatter is declared, not assumed.** `maturity`, `warrant`,
-  `evidence_class`, `verified_at`/`verified_against`, `rigor` and the `objective`
-  key with its checklist are families a project turns on in `.sdt.yaml`
-  (`instructions.frontmatter`); an undeclared family produces no lint finding, so
-  "0 findings" keeps its meaning. Base keys (`kind`, `id`, `title`, `summary`,
-  `status`, `created`, `updated`) stay mandatory.
+- **Frontmatter lint families are always on.** `maturity`, `warrant`,
+  `evidence_class`, `verified_at`/`verified_against`, `rigor`, `objective`, lesson
+  `objectives`/`difficulty`/`minutes`, and `privacy` are checked for every project;
+  older `instructions.frontmatter` settings are ignored. Base keys (`kind`, `id`,
+  `title`, `summary`, `status`, `created`, `updated`) stay mandatory.
 - **Create with the CLI first** — `sdt context new --type <t>` (or
   `sdt context task`); timestamps come from `sdt time iso`. Hand-write only what
   the CLI lacks.

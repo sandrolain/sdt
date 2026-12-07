@@ -36,10 +36,6 @@ from the .sdt.yaml there, and it does not walk up to a parent project. Run
 			exitWithError(cmd, fmt.Errorf("no %s in this directory: run `sdt agent init` first", sdtConfigFile))
 			return
 		}
-		if err := validateFrontmatterFamilies(cfg.Instructions.Frontmatter); err != nil {
-			exitWithError(cmd, err)
-			return
-		}
 		var results []FileResult
 		if ignoreResult := refreshManagedGitIgnore(); ignoreResult != nil {
 			if ignoreResult.Status == statusError {

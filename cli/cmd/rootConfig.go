@@ -143,8 +143,6 @@ type ResearchProviderConfig struct {
 type InstructionsConfig struct {
 	// Profiles is the resolved generation selection, in register order.
 	Profiles []string `json:"profiles,omitempty" yaml:"profiles"`
-	// Frontmatter names the optional frontmatter families the lint checks.
-	Frontmatter []string `json:"frontmatter,omitempty" yaml:"frontmatter"`
 }
 
 // configOwnedKeys are the top-level keys buildProjectConfigContent renders
@@ -173,9 +171,6 @@ func buildProjectConfigContent(cfg *ProjectConfig, previous string) string {
 	}
 	if cfg.Instructions.Profiles == nil {
 		cfg.Instructions.Profiles = agentProfileSlugs()
-	}
-	if cfg.Instructions.Frontmatter == nil {
-		cfg.Instructions.Frontmatter = []string{}
 	}
 	if cfg.Research == nil {
 		cfg.Research = []ResearchProviderConfig{}

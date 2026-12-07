@@ -706,7 +706,7 @@ func lintDoc(path string) []ctxLintIssue {
 	// (sdt context set is free with respect to keys) but made visible so the
 	// schema stays discoverable without being closed.
 	issues = append(issues, lintUndeclaredFrontmatterKeys(path, content)...)
-	issues = append(issues, lintOptionalFrontmatterFamilies(path, content, kind, prio)...)
+	issues = append(issues, lintFrontmatterFamilies(path, content, kind, prio)...)
 	issues = append(issues, lintQuestionsDeferredReason(path, content, kind)...)
 	issues = append(issues, lintBriefing(path, content, kind)...)
 	issues = append(issues, lintCloseoutSignalReview(path, content, kind)...)
@@ -2048,10 +2048,6 @@ func collectContextLintIssues(cmd *cobra.Command, args []string, security bool, 
 	if fbErr := validateFeedbackRegister(); fbErr != nil {
 		issues = append(issues, ctxLintIssue{Path: feedback.File, Priority: ctxLintWarning, Message: fbErr.Error()})
 	}
-	// The frontmatter families are declared by hand in `.sdt.yaml`; an
-	// unknown name is one CRITICAL configuration finding rather than a
-	// silent no-op for the family the author meant to enable.
-	issues = append(issues, lintFrontmatterFamilyConfig()...)
 	if len(args) > 0 {
 		for _, ref := range args {
 			path, err := resolveContextLintPath(ref)
@@ -2137,9 +2133,7 @@ func collectContextLintIssues(cmd *cobra.Command, args []string, security bool, 
 		// Objective-to-phase traceability (B4): a plan phase claiming an
 		// objective its source analysis does not declare, and a declared
 		// objective no derived plan phase covers.
-		if currentFrontmatterFamilies()["objectives"] {
-			issues = append(issues, lintObjectivePhaseCoverage(planFiles, edges)...)
-		}
+		issues = append(issues, lintObjectivePhaseCoverage(planFiles, edges)...)
 		// Declared-vs-derived drift across the whole chain (task, plan,
 		// analysis) at advisory WARNING severity (analysis Q4).
 		issues = append(issues, lintCascadeDrift()...)
@@ -2159,38 +2153,21 @@ func collectContextLintIssues(cmd *cobra.Command, args []string, security bool, 
 
 // ── context status ──────────────────────────────────────────────────────────────
 
-// lintOptionalFrontmatterFamilies runs the family-gated checks: an axis the
-// project did not declare in `.sdt.yaml` produces no finding, while a value in a
-// declared axis is still validated.
-func lintOptionalFrontmatterFamilies(path, content, kind string, prio func(string) string) []ctxLintIssue {
-	families := currentFrontmatterFamilies()
+// lintFrontmatterFamilies runs every registered family check for each document.
+func lintFrontmatterFamilies(path, content, kind string, prio func(string) string) []ctxLintIssue {
 	var issues []ctxLintIssue
-	if families["objectives"] {
-		// WARNING on a non-kebab-case value, SUGGESTION on absence so the
-		// convention is adopted gradually; a plan's objective must match its
-		// analysis.
-		issues = append(issues, lintObjectiveField(path, content, kind, prio)...)
-		issues = append(issues, lintPlanObjectiveConsistency(path, content, kind, prio)...)
-		issues = append(issues, lintTaskObjectiveLegacy(path, content, kind)...)
-	}
-	if families["evidence"] {
-		issues = append(issues, lintEvidenceClass(path, content, kind)...)
-	}
-	if families["maturity"] {
-		issues = append(issues, lintMaturity(path, content, families["warrant"])...)
-	}
-	if families["verified"] {
-		issues = append(issues, lintVerifiedStamp(path, content)...)
-	}
-	if families["rigor"] {
-		issues = append(issues, lintWaveVocabulary(path, content)...)
-	}
-	if families["learning"] {
-		// A concept page's objectives block: absent is normal, present is checked.
-		issues = append(issues, lintLearningBlock(path, content, kind)...)
-	}
-	if families[ctxFrontmatterPrivacy] {
-		issues = append(issues, lintPrivacyDeclaration(path, content)...)
-	}
+	// WARNING on a non-kebab-case value, SUGGESTION on absence so the
+	// convention is adopted gradually; a plan's objective must match its
+	// analysis.
+	issues = append(issues, lintObjectiveField(path, content, kind, prio)...)
+	issues = append(issues, lintPlanObjectiveConsistency(path, content, kind, prio)...)
+	issues = append(issues, lintTaskObjectiveLegacy(path, content, kind)...)
+	issues = append(issues, lintEvidenceClass(path, content, kind)...)
+	issues = append(issues, lintMaturity(path, content, true)...)
+	issues = append(issues, lintVerifiedStamp(path, content)...)
+	issues = append(issues, lintWaveVocabulary(path, content)...)
+	// A concept page's objectives block: absent is normal, present is checked.
+	issues = append(issues, lintLearningBlock(path, content, kind)...)
+	issues = append(issues, lintPrivacyDeclaration(path, content)...)
 	return issues
 }

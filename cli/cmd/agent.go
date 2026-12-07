@@ -242,10 +242,6 @@ Examples:
 			return
 		}
 		cfg.Instructions.Profiles = profiles
-		if err := validateFrontmatterFamilies(cfg.Instructions.Frontmatter); err != nil {
-			exitWithError(cmd, err)
-			return
-		}
 		configResult := FileResult{Path: sdtConfigFile}
 		// Every supported block is rendered explicitly; blocks SDT does not know
 		// remain foreign and are carried through verbatim.
@@ -471,9 +467,6 @@ func (cfg *ProjectConfig) fill(existing *ProjectConfig) {
 	if existing.Instructions.Profiles != nil {
 		cfg.Instructions.Profiles = existing.Instructions.Profiles
 	}
-	if len(existing.Instructions.Frontmatter) > 0 {
-		cfg.Instructions.Frontmatter = existing.Instructions.Frontmatter
-	}
 	if len(existing.Research) > 0 {
 		cfg.Research = existing.Research
 	}
@@ -513,8 +506,7 @@ func defaultProjectConfig() *ProjectConfig {
 	return &ProjectConfig{
 		SkipDirs: []string{},
 		Instructions: InstructionsConfig{
-			Profiles:    agentProfileSlugs(),
-			Frontmatter: []string{},
+			Profiles: agentProfileSlugs(),
 		},
 		Research: []ResearchProviderConfig{},
 		Usage: UsageConfig{

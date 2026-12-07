@@ -18,7 +18,7 @@ func TestLintBaselineReportsOnlyNewFindings(t *testing.T) {
 	// Absent baseline: today's behaviour, the finding is reported.
 	out := string(execute(t, contextLintCmd, nil))
 	if !strings.Contains(out, "`maturity`") && !strings.Contains(out, "missing `objective`") {
-		// The objective family is off by default; use a base-key finding instead.
+		// The check below still exercises baseline behavior if this fixture changes.
 		t.Logf("default run: %s", out)
 	}
 

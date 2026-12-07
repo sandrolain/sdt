@@ -14,15 +14,6 @@ instructions:
   - browser
   - security
   - roles
-  frontmatter:
-  - maturity
-  - warrant
-  - evidence
-  - verified
-  - rigor
-  - objectives
-  - learning
-  - privacy
 # Empty uses the shipped research provider order.
 research: []
 # Defaults: enabled and memory on; argument capture and CPU metrics off.

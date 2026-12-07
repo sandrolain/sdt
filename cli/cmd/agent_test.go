@@ -2916,7 +2916,7 @@ func TestBuildProjectConfigContent(t *testing.T) {
 	content := buildProjectConfigContent(&ProjectConfig{Project: "myapp", Group: "grp"}, "")
 	for _, want := range []string{
 		"project: myapp", "group: grp", "skipDirs:", "instructions:", "research:", "usage:", "delegation:", "search:", "agent:",
-		"profiles:", "frontmatter:", "enabled: true", "arguments: false", "memory: true", "cpu: false",
+		"profiles:", "enabled: true", "arguments: false", "memory: true", "cpu: false",
 		"max_attempts:", "max_duration:", "trace: false", "groups:", "permission_policy:",
 		"semantic: false", "semantic_build: true", "command: []", "models: []", "log: \"\"",
 	} {
@@ -2931,8 +2931,11 @@ func TestBuildProjectConfigContent(t *testing.T) {
 	if len(back.SkipDirs) != 0 || len(back.Research) != 0 || len(back.Delegation.Agents) != 0 || len(back.Agent.Command) != 0 {
 		t.Errorf("empty defaults changed behavior: %+v", back)
 	}
-	if strings.Join(back.Instructions.Profiles, ",") != strings.Join(agentProfileSlugs(), ",") || len(back.Instructions.Frontmatter) != 0 {
+	if strings.Join(back.Instructions.Profiles, ",") != strings.Join(agentProfileSlugs(), ",") {
 		t.Errorf("instruction defaults = %+v", back.Instructions)
+	}
+	if strings.Contains(content, "frontmatter:") {
+		t.Errorf("generated config still exposes frontmatter family selection:\n%s", content)
 	}
 	if back.Usage.Enabled == nil || !*back.Usage.Enabled || back.Usage.Arguments || back.Usage.Memory == nil || !*back.Usage.Memory || back.Usage.CPU {
 		t.Errorf("usage defaults = %+v", back.Usage)
@@ -2956,8 +2959,7 @@ func TestProjectConfigRerunPreservesEverySupportedProperty(t *testing.T) {
 		Group:    "platform",
 		SkipDirs: []string{"dist"},
 		Instructions: InstructionsConfig{
-			Profiles:    []string{"core", "ui"},
-			Frontmatter: []string{"maturity"},
+			Profiles: []string{"core", "ui"},
 		},
 		Research: []ResearchProviderConfig{{
 			Provider: "exa", Endpoint: "https://research.example/api", Key: "existing-secret",

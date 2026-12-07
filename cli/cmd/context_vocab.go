@@ -71,11 +71,11 @@ func ctxVocabRenderText(rows []ctxVocabRow) string {
 		}
 	}
 	b.WriteString("\n  A type absent here carries no status field.\n")
-	b.WriteString("\noptional frontmatter families (declared in .sdt.yaml under instructions.frontmatter)\n\n")
+	b.WriteString("\nfrontmatter lint families (always on)\n\n")
 	for _, line := range frontmatterFamilyNotes() {
 		b.WriteString("  " + line + "\n")
 	}
-	b.WriteString("\n  A family that is off produces no lint finding; the base keys stay mandatory.\n")
+	b.WriteString("\n  All listed family checks run for every project; the base keys stay mandatory.\n")
 	return b.String()
 }
 

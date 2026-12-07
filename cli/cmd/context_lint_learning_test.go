@@ -21,16 +21,13 @@ minutes: 12
 x
 `
 
-// TestLearningFamilyIsRegistered proves the family is declared in one place: the
-// register the `.sdt.yaml` key is validated against.
+// TestLearningFamilyIsRegistered proves the always-on vocabulary exposes its
+// lesson metadata keys.
 func TestLearningFamilyIsRegistered(t *testing.T) {
-	fam, ok := frontmatterFamilyBySlug(ctxFrontmatterLearning)
-	if !ok {
-		t.Fatal("learning is not a registered frontmatter family")
-	}
-	for _, key := range []string{"objectives", "difficulty", "minutes"} {
-		if !containsItem(fam.Keys, key) {
-			t.Errorf("family keys = %v, want %q", fam.Keys, key)
+	joined := strings.Join(frontmatterFamilyNotes(), "\n")
+	for _, want := range []string{"learning [always on]", "`objectives`, `difficulty`, `minutes`"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("frontmatter family vocabulary missing %q: %s", want, joined)
 		}
 	}
 }
