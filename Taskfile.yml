@@ -87,6 +87,12 @@ tasks:
     cmds:
       - go build -ldflags="-s -w -X main.version={{.VERSION}} -X main.commit={{.COMMIT}} -X main.date={{.BUILD_DATE}}" -o {{.VIEWER_BINARY}} "./viewer"
 
+  serve-viewer:
+    desc: Build the viewer binary and serve it
+    deps: [build-viewer]
+    cmds:
+      - ./bin/sdtviewer serve
+
   install:
     desc: Install the CLI with version metadata from a clean Git checkout
     deps: [verify:vars]

@@ -48,7 +48,9 @@ function DocsRouteProbe() {
       <span data-testid="route">
         {location.pathname}
         {location.search}
+        {location.hash}
       </span>
+      <span data-testid="active-doc">{docs.state.active}</span>
     </>
   );
 }
@@ -65,6 +67,60 @@ afterEach(() => {
 });
 
 describe("DocumentsPage", () => {
+  it.each([
+    [
+      "/docs/wiki/a.md?view=full#section",
+      "/knowledge/docs/context/wiki/a.md?view=full#section",
+      "context/wiki/a.md",
+    ],
+    [
+      "/docs/context/wiki/a.md?view=full#section",
+      "/knowledge/docs/context/wiki/a.md?view=full#section",
+      "context/wiki/a.md",
+    ],
+    [
+      "/docs/analysis/a.md?view=full#section",
+      "/project/docs/context/analysis/a.md?view=full#section",
+      "context/analysis/a.md",
+    ],
+    [
+      "/docs/context/analysis/a.md?view=full#section",
+      "/project/docs/context/analysis/a.md?view=full#section",
+      "context/analysis/a.md",
+    ],
+  ])("canonicalizes legacy route %s", async (legacyRoute, canonicalRoute, documentPath) => {
+    mockFetch();
+    render(
+      <MemoryRouter initialEntries={[legacyRoute]}>
+        <OpenDocsProvider>
+          <DocsRouteProbe />
+        </OpenDocsProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId("route").textContent).toBe(canonicalRoute));
+    expect(screen.getByTestId("active-doc").textContent).toBe(documentPath);
+  });
+
+  it("replaces legacy history and settles unknown paths on the canonical route", async () => {
+    mockFetch();
+    render(
+      <MemoryRouter initialEntries={["/dashboard", "/docs/missing.md?view=full#section"]}>
+        <OpenDocsProvider>
+          <DocsRouteProbe />
+        </OpenDocsProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("route").textContent).toBe(
+        "/project/docs/context/missing.md?view=full#section",
+      ),
+    );
+    await userEvent.click(screen.getByText("Back"));
+    expect(screen.getByTestId("route").textContent).toBe("/dashboard");
+  });
+
   it("keeps each document scope through tab activation, close, back and forward", async () => {
     mockFetch();
     render(

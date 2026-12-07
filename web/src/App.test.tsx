@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HashRouter } from "react-router-dom";
 import { App } from "./App";
@@ -42,6 +42,18 @@ afterEach(() => {
 });
 
 describe("app shell", () => {
+  it.each([
+    ["/docs/map?view=compact#north", "#/project/map?view=compact#north"],
+    ["/docs/gallery?view=compact#north", "#/project/gallery?view=compact#north"],
+    ["/docs/timeline?view=compact#north", "#/project/timeline?view=compact#north"],
+    ["/docs/kanban?view=compact#north", "#/project/kanban?view=compact#north"],
+    ["/docs/dashboard?view=compact#north", "#/dashboard?view=compact#north"],
+  ])("keeps reserved legacy route %s", async (legacyPath, expectedHash) => {
+    globalThis.fetch = mockFetch as typeof fetch;
+    renderApp(legacyPath);
+    await waitFor(() => expect(window.location.hash).toBe(expectedHash));
+  });
+
   it("renders tabs and the tree", async () => {
     globalThis.fetch = mockFetch as typeof fetch;
     renderApp();

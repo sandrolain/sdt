@@ -51,9 +51,13 @@ export function OpenDocsProvider({ children }: { children: ReactNode }) {
     if (!location.pathname.startsWith(DOCS_PREFIX)) return;
     // Old standalone views redirect to their owning section and are not documents.
     if (LEGACY_VIEW_PATHS.has(location.pathname)) return;
-    const path = location.pathname.slice(DOCS_PREFIX.length);
-    if (path) dispatch({ type: "route", path });
-  }, [location.pathname]);
+    const legacyPath = location.pathname.slice(DOCS_PREFIX.length);
+    if (!legacyPath) return;
+    const path = legacyPath.startsWith("context/") ? legacyPath : `context/${legacyPath}`;
+    dispatch({ type: "route", path });
+    const route = documentRoute(path);
+    navigate(`${route}${location.search}${location.hash}`, { replace: true });
+  }, [location.hash, location.pathname, location.search, navigate]);
 
   // state → storage
   useEffect(() => {
