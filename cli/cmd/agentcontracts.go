@@ -117,5 +117,4 @@ func writeBullets(b *strings.Builder, items []string) {
 
 func init() {
 	agentContractsCmd.AddCommand(agentContractsListCmd, agentContractsShowCmd, agentContractsCapabilitiesCmd)
-	agentCmd.AddCommand(agentContractsCmd)
 }

@@ -234,7 +234,7 @@ func TestProjectTemplateIdentity(t *testing.T) {
 
 // TestGeneratedSetCitesNoProjectDoc pins the invariant behind the audit's L1:
 // `context/architecture/stack.md` is a document this repository happens to
-// carry, not a surface `sdt agent init` creates, so no generated module may
+// carry, not a surface `sdt init` creates, so no generated module may
 // point a recipient at it. The command that answers the same question is
 // `sdt context vocab`; the tier taxonomy is the type registry's own field.
 func TestGeneratedSetCitesNoProjectDoc(t *testing.T) {

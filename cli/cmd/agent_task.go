@@ -19,6 +19,8 @@ import (
 	"unicode"
 
 	"github.com/goccy/go-yaml"
+	"github.com/sandrolain/sdt/internal/agentcli"
+	"github.com/sandrolain/sdt/internal/agentconfig"
 	"github.com/sandrolain/sdt/internal/delegation"
 	"github.com/spf13/cobra"
 )
@@ -29,7 +31,7 @@ const agentTaskCommandName = "task"
 const (
 	delegationFieldTaskID = "task_id"
 	delegationFieldWorker = "worker"
-	permissionDecisionAsk = "ask"
+	permissionDecisionAsk = agentconfig.PermissionDecisionAsk
 	delegationWorkerEnv   = "SDT_DELEGATION_TASK_WORKER"
 )
 
@@ -88,7 +90,7 @@ var agentTaskStartCmd = &cobra.Command{
 
 The project must declare delegation.agents, max_attempts, and max_duration in
 .sdt.yaml. Candidates are tried in declaration order after role/capability
-filtering. Example: sdt agent task start --role reviewer --capability file-read --brief "Review this change".`,
+filtering. Example: sdtagent task start --role reviewer --capability file-read --brief "Review this change".`,
 	RunE: runAgentTaskStart,
 }
 
@@ -106,8 +108,7 @@ func init() {
 	agentTaskStartCmd.Flags().String("plan", "", "Project-relative plan reference to link")
 	agentTaskStartCmd.Flags().String("phase", "", "Plan phase or checklist id; omit to link the entire plan")
 
-	agentTaskCmd.AddCommand(agentTaskStartCmd, agentTaskListCmd, agentTaskStatusCmd, agentTaskWaitCmd, agentTaskResultCmd, agentTaskCancelCmd, agentTaskResumeCmd, agentTaskAcceptCmd, agentTaskCorrectCmd, agentTaskFailCmd, agentTaskDiscardCmd, agentTaskInboxCmd, agentTaskApplyCmd, agentTaskCleanupCmd, agentTaskWorkerCmd, agentTaskPermissionsCmd, agentTaskAvailabilityCmd, agentTaskMessageCmd, agentTaskEventsCmd)
-	agentCmd.AddCommand(agentTaskCmd)
+	agentTaskCmd.AddCommand(agentTaskStartCmd, agentTaskListCmd, agentTaskStatusCmd, agentTaskWaitCmd, agentTaskResultCmd, agentTaskCancelCmd, agentTaskResumeCmd, agentTaskAcceptCmd, agentTaskCorrectCmd, agentTaskFailCmd, agentTaskDiscardCmd, agentTaskInboxCmd, agentTaskApplyCmd, agentTaskCleanupCmd, agentTaskPermissionsCmd, agentTaskAvailabilityCmd, agentTaskMessageCmd)
 }
 
 func runAgentTaskStart(cmd *cobra.Command, _ []string) (runErr error) {
@@ -170,7 +171,7 @@ func runAgentTaskStart(cmd *cobra.Command, _ []string) (runErr error) {
 			_ = store.Update(taskID, "start_failed", "Task setup failed before a worker was launched: "+runErr.Error(), func(task *delegation.Task) error { task.Status = delegation.TaskInterventionRequired; return nil }) //nolint:errcheck // Preserve the original setup error returned to the caller.
 		}
 	}()
-	if _, err := ensureTaskBroker(root, store); err != nil {
+	if _, err := agentcli.EnsureLegacyTaskBroker(root, store); err != nil {
 		return err
 	}
 	workspace, err = prepareTaskWorkspace(cmd.Context(), root, taskID, workspace, existing, selected)
@@ -886,7 +887,7 @@ func runAgentTaskAccept(cmd *cobra.Command, args []string) error {
 	if err := store.AcceptResult(args[0], getStringFlag(cmd, "note", false)); err != nil {
 		return err
 	}
-	hint := "sdt agent task apply preview " + args[0]
+	hint := "sdtagent task apply preview " + args[0]
 	return outputAction(cmd, "Result accepted: "+args[0]+"\nNext: "+hint+"\n", map[string]string{delegationFieldTaskID: args[0], ctxMapStatus: string(delegation.TaskAccepted), "next_command": hint})
 }
 
@@ -1144,12 +1145,12 @@ func reconcileTaskRecoveryProbes(store *delegation.Store, taskID string, candida
 }
 
 func launchTaskWorker(store *delegation.Store, projectRoot, taskID, workspace, agent string) (delegation.ProcessIdentity, error) {
-	executable, err := os.Executable()
+	executable, err := agentcli.AgentExecutable()
 	if err != nil {
 		return delegation.ProcessIdentity{}, err
 	}
 	logPath := filepath.Join(store.Root(), "tasks", taskID, "artifacts", "worker.log")
-	identity, err := delegation.StartWorker(executable, projectRoot, logPath, "agent", "task", "worker", "--project-root", projectRoot, "--task", taskID, "--workspace", workspace, "--agent", agent)
+	identity, err := delegation.StartWorker(executable, projectRoot, logPath, "task", "worker", "--legacy-state", "--project-root", projectRoot, "--task", taskID, "--workspace", workspace, "--agent", agent)
 	if err != nil {
 		return delegation.ProcessIdentity{}, err
 	}
@@ -1565,225 +1566,6 @@ func runAgentTaskAvailabilityReset(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	return outputAction(cmd, "Availability exclusion reset: "+args[0]+"\n", map[string]string{"key": args[0], "status": "reset"})
-}
-
-var agentTaskWorkerCmd = &cobra.Command{Use: "worker", Hidden: true, RunE: runAgentTaskWorker}
-
-func init() {
-	agentTaskWorkerCmd.Flags().String("project-root", "", "Project root")
-	agentTaskWorkerCmd.Flags().String("task", "", "Task id")
-	agentTaskWorkerCmd.Flags().String("workspace", "", "Task workspace")
-	agentTaskWorkerCmd.Flags().String("agent", "", "Initial candidate")
-}
-
-//nolint:gocognit,gocyclo // This function preserves a multi-step state transition as one auditable unit.
-func runAgentTaskWorker(cmd *cobra.Command, args []string) error {
-	token := ""
-	for _, arg := range args {
-		if strings.HasPrefix(arg, "--sdt-delegation-worker=") {
-			token = strings.TrimPrefix(arg, "--sdt-delegation-worker=")
-		}
-	}
-	if token == "" {
-		return fmt.Errorf("worker identity token is missing")
-	}
-	workerTaskID := getStringFlag(cmd, "task", false)
-	if err := os.Setenv(delegationWorkerEnv, workerTaskID); err != nil {
-		return fmt.Errorf("mark delegated worker context: %w", err)
-	}
-	defer os.Unsetenv(delegationWorkerEnv) //nolint:errcheck // This is a dedicated worker process.
-	root := getStringFlag(cmd, "project-root", false)
-	taskID := getStringFlag(cmd, "task", false)
-	workspace := getStringFlag(cmd, "workspace", false)
-	cfg := loadProjectConfig(filepath.Join(root, sdtConfigFile))
-	if cfg == nil {
-		return fmt.Errorf("cannot load project delegation config")
-	}
-	store := delegation.NewStore(root)
-	identity := delegation.ProcessIdentity{PID: os.Getpid(), GroupID: os.Getpid(), StartToken: token}
-	var task delegation.Task
-	var err error
-	deadline := time.Now().Add(3 * time.Second)
-	for {
-		task, err = store.Read(taskID)
-		if err != nil {
-			return err
-		}
-		if task.Worker != nil && task.Worker.PID == identity.PID && task.Worker.StartToken == token {
-			break
-		}
-		if task.Worker != nil && task.Worker.StartToken != token {
-			probeCtx, cancel := context.WithTimeout(cmd.Context(), 250*time.Millisecond)
-			probeErr := store.ProbeWorker(probeCtx, taskID)
-			cancel()
-			if probeErr == nil || delegation.WorkerMatches(*task.Worker) {
-				return fmt.Errorf("task %s is owned by another live worker", taskID)
-			}
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("worker identity was not durably assigned to task %s", taskID)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	notifier, err := store.Listen(cmd.Context(), taskID, identity)
-	if err != nil {
-		updateErr := store.Update(taskID, "worker_control_unavailable", "Worker control socket could not be initialized: "+err.Error(), func(task *delegation.Task) error {
-			task.Status = delegation.TaskInterventionRequired
-			return nil
-		})
-		if updateErr != nil {
-			return fmt.Errorf("initialize worker control socket: %w (record intervention: %v)", err, updateErr)
-		}
-		return fmt.Errorf("initialize worker control socket: %w", err)
-	}
-	defer notifier.Close() //nolint:errcheck // Worker owns its subscription endpoint.
-	workerCtx, cancelWorker := context.WithCancel(cmd.Context())
-	defer cancelWorker()
-	go func() {
-		select {
-		case <-notifier.CancelRequests():
-			cancelWorker()
-		case <-workerCtx.Done():
-		}
-	}()
-	briefData, err := store.ReadArtifact(taskID, "brief.md")
-	if err != nil {
-		return err
-	}
-	if task.Correction != "" {
-		briefData = append(briefData, []byte("\n\n## Principal correction\n\n"+task.Correction+"\n")...)
-	}
-	var snap DelegationConfig
-	if err := json.Unmarshal(task.ConfigSnapshot, &snap); err != nil {
-		return err
-	}
-	selected := getStringFlag(cmd, "agent", false)
-	var initial *DelegationAgentConfig
-	for i := range snap.Agents {
-		if snap.Agents[i].Name == selected {
-			initial = &snap.Agents[i]
-			break
-		}
-	}
-	if initial == nil {
-		return fmt.Errorf("initial agent %q is absent from task config snapshot", selected)
-	}
-	defer store.ReleaseCapacity(taskID) //nolint:errcheck
-	policy := func(_ context.Context, capability, operation, scope string) (delegation.PermissionRule, error) {
-		live := loadProjectConfig(filepath.Join(root, sdtConfigFile))
-		if live == nil {
-			return delegation.PermissionRule{}, fmt.Errorf("current project permission policy is unavailable")
-		}
-		if err := validateDelegationConfig(live.Delegation); err != nil {
-			return delegation.PermissionRule{}, fmt.Errorf("current delegation policy is invalid: %w", err)
-		}
-		seen := map[string]bool{}
-		for _, rule := range live.Delegation.PermissionPolicy {
-			key := strings.Join([]string{rule.Capability, rule.Operation, rule.Scope}, "\x00")
-			if strings.TrimSpace(rule.Capability) == "" || seen[key] {
-				return delegation.PermissionRule{}, fmt.Errorf("current permission policy is invalid")
-			}
-			seen[key] = true
-			switch rule.Decision {
-			case "allow", "deny", permissionDecisionAsk:
-			default:
-				return delegation.PermissionRule{}, fmt.Errorf("current permission policy has invalid decision %q", rule.Decision)
-			}
-		}
-		data, err := json.Marshal(live.Delegation.PermissionPolicy)
-		if err != nil {
-			return delegation.PermissionRule{}, err
-		}
-		digest := sha256.Sum256(data)
-		version := hex.EncodeToString(digest[:])
-		task, err := store.Read(taskID)
-		if err != nil {
-			return delegation.PermissionRule{}, err
-		}
-		for i, rule := range live.Delegation.PermissionPolicy {
-			if rule.Capability == capability && rule.Operation == operation && rule.Scope == scope {
-				validFor, err := time.ParseDuration(rule.ValidFor)
-				if err != nil || validFor <= 0 {
-					return delegation.PermissionRule{}, fmt.Errorf("current permission mandate has invalid validity")
-				}
-				expiresAt := task.CreatedAt.Add(validFor)
-				if !task.Deadline.IsZero() && task.Deadline.Before(expiresAt) {
-					expiresAt = task.Deadline
-				}
-				decision := rule.Decision
-				if !expiresAt.After(time.Now()) {
-					decision = permissionDecisionAsk
-				}
-				return delegation.PermissionRule{Capability: capability, Operation: operation, Scope: scope, Decision: decision, Version: version, Mandate: fmt.Sprintf("delegation.permission_policy[%d]", i), ExpiresAt: expiresAt}, nil
-			}
-		}
-		return delegation.PermissionRule{Capability: capability, Operation: operation, Scope: scope, Decision: permissionDecisionAsk, Version: version}, nil
-	}
-	candidates := make([]delegation.ACPAgentCandidate, 0, len(snap.Agents))
-	for _, candidate := range snap.Agents {
-		groupConcurrency := 0
-		for _, group := range snap.Groups {
-			if group.Name == candidate.AvailabilityGroup {
-				groupConcurrency = group.Concurrency
-				break
-			}
-		}
-		candidates = append(candidates, delegation.ACPAgentCandidate{
-			Name: candidate.Name, Adapter: candidate.Adapter, ContractID: candidate.ContractID,
-			MutationScope: candidate.MutationScope, ProbeRoot: candidate.ProbeRoot,
-			Command: candidate.Command, Model: candidate.Model,
-			Roles: candidate.Roles, Capabilities: candidate.Capabilities,
-			AvailabilityGroup: candidate.AvailabilityGroup, Concurrency: candidate.Concurrency,
-			GroupConcurrency: groupConcurrency, Cooldown: candidate.Cooldown,
-		})
-	}
-	for {
-		task, err = store.Read(taskID)
-		if err != nil {
-			return err
-		}
-		if task.Status == delegation.TaskCancelling || task.Status == delegation.TaskCancelled {
-			return nil
-		}
-		runErr := delegation.RunACPTask(workerCtx, delegation.ACPTaskOptions{
-			Store: store, TaskID: taskID, Workspace: workspace, Brief: string(briefData),
-			Candidates: candidates, MaxAttempts: snap.MaxAttempts, Policy: policy, WorkerIdentity: identity, Trace: snap.Trace,
-			Notifier: notifier,
-		})
-		if errors.Is(workerCtx.Err(), context.Canceled) {
-			return nil
-		}
-		if !errors.Is(runErr, delegation.ErrWaitingAvailability) {
-			return runErr
-		}
-		task, err = store.Read(taskID)
-		if err != nil {
-			return err
-		}
-		if !task.Deadline.IsZero() && !task.Deadline.After(time.Now()) {
-			return nil
-		}
-		wait := time.Minute
-		if exclusions, err := store.Availability(time.Now()); err == nil {
-			for _, exclusion := range exclusions {
-				if until := time.Until(exclusion.Until); until > 0 && until < wait {
-					wait = until
-				}
-			}
-		}
-		if !task.Deadline.IsZero() {
-			if until := time.Until(task.Deadline); until > 0 && until < wait {
-				wait = until
-			}
-		}
-		timer := time.NewTimer(wait)
-		select {
-		case <-workerCtx.Done():
-			timer.Stop()
-			return cmd.Context().Err()
-		case <-timer.C:
-		}
-	}
 }
 
 var agentTaskWaitCmd = &cobra.Command{

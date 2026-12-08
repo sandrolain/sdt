@@ -5,13 +5,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sandrolain/sdt/internal/agentcli"
 	"github.com/sandrolain/sdt/internal/templates"
 	"github.com/spf13/cobra"
 )
 
-// findTopCommand returns the top-level command named name, or nil.
-func findTopCommand(name string) *cobra.Command {
-	for _, c := range rootCmd.Commands() {
+func findTopCommandIn(root *cobra.Command, name string) *cobra.Command {
+	for _, c := range root.Commands() {
 		if c.Name() == name {
 			return c
 		}
@@ -80,9 +80,9 @@ func checkToolboxPath(t *testing.T, manifest CommandManifest, row templates.Tool
 	}
 	joined := strings.Join(row.Path, " ")
 	if findManifestCommand(manifest, row.Path...) == nil {
-		t.Errorf("toolbox row %q: `sdt %s` is not in sdt manifest", row.Operation, joined)
+		t.Errorf("toolbox row %q: `%s %s` is not in command manifest", row.Operation, toolboxExecutable(row), joined)
 	}
-	current := findTopCommand(row.Path[0])
+	current := findTopCommandIn(toolboxRoot(row), row.Path[0])
 	for i, sub := range row.Path[1:] {
 		if current == nil {
 			break
@@ -95,14 +95,31 @@ func checkToolboxPath(t *testing.T, manifest CommandManifest, row templates.Tool
 			}
 		}
 		if next == nil {
-			t.Errorf("toolbox row %q: `sdt %s` has no subcommand %q", row.Operation, strings.Join(row.Path[:i+1], " "), sub)
+			t.Errorf("toolbox row %q: `%s %s` has no subcommand %q", row.Operation, toolboxExecutable(row), strings.Join(row.Path[:i+1], " "), sub)
 			break
 		}
 		current = next
 	}
-	if !strings.Contains(row.Display, "sdt "+joined) {
-		t.Errorf("toolbox row %q: display %q does not invoke `sdt %s`", row.Operation, row.Display, joined)
+	if !strings.Contains(row.Display, toolboxExecutable(row)+" "+joined) {
+		t.Errorf("toolbox row %q: display %q does not invoke `%s %s`", row.Operation, row.Display, toolboxExecutable(row), joined)
 	}
+}
+
+func toolboxRoot(row templates.ToolboxRow) *cobra.Command {
+	if row.Executable != "" {
+		return agentcli.NewRootCmd()
+	}
+	return rootCmd
+}
+
+func toolboxExecutable(row templates.ToolboxRow) string {
+	if row.Executable != "" {
+		return row.Executable
+	}
+	if row.Executable == "" {
+		return "sdt"
+	}
+	return row.Executable
 }
 
 // TestToolboxRowsExistInManifest is the gate behind the generated Toolbox
@@ -116,19 +133,19 @@ func TestToolboxRowsExistInManifest(t *testing.T) {
 		t.Fatalf("toolbox has %d rows; the shipped surface is at least 8", len(rows))
 	}
 
-	manifest := buildCommandManifest(rootCmd)
-
 	for _, row := range rows {
+		root := toolboxRoot(row)
+		manifest := buildCommandManifest(root)
 		// The manifest is what an agent discovers the CLI through: a verb
 		// missing there is invisible even if it runs.
 		m := findManifestCommand(manifest, row.Command)
 		if m == nil {
-			t.Errorf("toolbox row %q: %q is not in sdt manifest", row.Operation, row.Command)
+			t.Errorf("toolbox row %q: %q is not in %s manifest", row.Operation, row.Command, toolboxExecutable(row))
 			continue
 		}
 
 		// The cobra tree is what actually parses the invocation.
-		cmd := findTopCommand(row.Command)
+		cmd := findTopCommandIn(root, row.Command)
 		if cmd == nil {
 			t.Errorf("toolbox row %q: %q is not a command", row.Operation, row.Command)
 			continue
@@ -151,8 +168,8 @@ func TestToolboxRowsExistInManifest(t *testing.T) {
 
 		checkToolboxPath(t, manifest, row)
 
-		if !strings.Contains(row.Display, "sdt "+row.Command) {
-			t.Errorf("toolbox row %q: display %q does not invoke %q", row.Operation, row.Display, row.Command)
+		if !strings.Contains(row.Display, toolboxExecutable(row)+" "+row.Command) {
+			t.Errorf("toolbox row %q: display %q does not invoke %s %q", row.Operation, row.Display, toolboxExecutable(row), row.Command)
 		}
 
 		for _, name := range row.Flags {
@@ -174,7 +191,7 @@ func TestToolboxRowsExistInManifest(t *testing.T) {
 			if findManifestCommand(manifest, row.Into...) == nil {
 				t.Errorf("toolbox row %q: `sdt %s` is not in sdt manifest", row.Operation, into)
 			}
-			intoCmd := findTopCommand(row.Into[0])
+			intoCmd := findTopCommandIn(root, row.Into[0])
 			if intoCmd == nil {
 				t.Errorf("toolbox row %q: %q is not a command", row.Operation, row.Into[0])
 			} else {

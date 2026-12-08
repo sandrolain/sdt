@@ -150,8 +150,12 @@ func TestResolveRootExplicit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != dir {
-		t.Errorf("got %q want %q", got, dir)
+	want, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Errorf("got %q want canonical root %q", got, want)
 	}
 }
 
@@ -170,8 +174,12 @@ func TestResolveRootByConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != dir {
-		t.Errorf("got %q want %q", got, dir)
+	want, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Errorf("got %q want canonical root %q", got, want)
 	}
 }
 

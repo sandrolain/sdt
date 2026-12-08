@@ -54,5 +54,4 @@ No network, no key, no socket. It exists so a scripted conversation runs offline
 func init() {
 	agentFixtureCmd.Flags().String("script", "answer", `Scenario to play: answer, fail, ask, thought, empty, permission, models, reject-model or role-collision`)
 	agentFixtureCmd.Flags().Int("repeat", 1, "How many times the answer repeats (overflows the thread)")
-	agentCmd.AddCommand(agentFixtureCmd)
 }

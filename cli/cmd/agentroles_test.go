@@ -104,9 +104,9 @@ func TestAgentRolesShowFormats(t *testing.T) {
 
 func TestAgentRolesGroupRegistered(t *testing.T) {
 	runInTempDir(t)
-	// The group and its three subcommands are discoverable under `sdt agent roles`.
+	// The group and its three subcommands are discoverable under `sdt context roles`.
 	found := false
-	for _, c := range agentCmd.Commands() {
+	for _, c := range contextCmd.Commands() {
 		if c.Name() == "roles" {
 			found = true
 			names := map[string]bool{}
@@ -121,6 +121,6 @@ func TestAgentRolesGroupRegistered(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Error("roles group not registered under agentCmd")
+		t.Error("roles group not registered under contextCmd")
 	}
 }

@@ -5,21 +5,26 @@ package cmd
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 
+	"github.com/sandrolain/sdt/internal/agentcli"
 	"github.com/sandrolain/sdt/internal/delegation"
 )
 
 type coordinatorCommandRunner func(context.Context, string, string, []string) error
+type coordinatorExecutableResolver func() (string, error)
 
 func coordinatorTaskDispatcherWith(projectRoot string, run coordinatorCommandRunner) delegation.CoordinatorDispatch {
+	return coordinatorTaskDispatcherWithExecutable(projectRoot, agentcli.AgentExecutable, run)
+}
+
+func coordinatorTaskDispatcherWithExecutable(projectRoot string, resolve coordinatorExecutableResolver, run coordinatorCommandRunner) delegation.CoordinatorDispatch {
 	return func(ctx context.Context, taskID string, item delegation.CoordinatorWorkItem, role string) error {
 		root, err := filepath.Abs(projectRoot)
 		if err != nil {
 			return err
 		}
-		store := delegation.NewStore(root)
+		store := delegation.NewOrchestrationStore(root)
 		if existing, err := store.Read(taskID); err == nil {
 			if existing.Role != role || existing.Brief != item.Brief || existing.PlanReference != item.Plan || existing.PlanPhase != item.Phase || !sameStrings(existing.RequiredCapabilities, item.Capabilities) {
 				return fmt.Errorf("coordinator task replay %q conflicts with the existing task", taskID)
@@ -31,11 +36,14 @@ func coordinatorTaskDispatcherWith(projectRoot string, run coordinatorCommandRun
 		} else if err != delegation.ErrTaskNotFound {
 			return err
 		}
-		executable, err := os.Executable()
+		executable, err := resolve()
 		if err != nil {
 			return err
 		}
-		args := []string{"agent", agentTaskCommandName, ctxBudgetGroupStart, "--id", taskID, "--role", role, "--brief", item.Brief, "--plan", item.Plan, "--phase", item.Phase}
+		if err := run(ctx, root, executable, []string{agentTaskCommandName, "broker", "reload"}); err != nil {
+			return fmt.Errorf("reload ACP configuration before coordinator dispatch: %w", err)
+		}
+		args := []string{agentTaskCommandName, "start", "--id", taskID, "--role", role, "--brief", item.Brief, "--plan", item.Plan, "--phase", item.Phase}
 		for _, capability := range item.Capabilities {
 			args = append(args, "--capability", capability)
 		}

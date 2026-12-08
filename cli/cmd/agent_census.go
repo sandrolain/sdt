@@ -15,25 +15,25 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// agentCensusCmd is the repeatable adoption measurement: it reads a JSONL of
-// agent shell calls, classifies each command into the analysis's shapes and
-// prints the counts. The extractor that produces the JSONL is a project script,
-// so the verb never opens an agent's database.
+// agentCensusCmd is a repeatable shell-command measurement: it reads a JSONL,
+// classifies each command into the analysis's shapes and prints the counts.
+// The extractor that produces the JSONL is external, so the verb does not
+// depend on any caller's database or runtime.
 var agentCensusCmd = &cobra.Command{
 	Use:   "census",
-	Short: "Classify agent shell calls into the adoption shapes",
+	Short: "Classify shell commands by editing approach",
 	Long: `Read one JSON object per line — {"ts": "<RFC3339>", "command": "<shell>"} —
-classify each command into the adoption shapes, and print the counts and shares.
+classify each shell command by editing approach, and print the counts and shares.
 
-WHEN — re-running the fallback-shape measurement, or comparing a window before and
-after a verb shipped. The input comes from an extractor script, not from a
+WHEN — measuring shell-command editing approaches or comparing a window before
+and after a verb shipped. The input comes from an external extractor, not from a
 database this command knows about.
 
 RETURNS — a table by default, a {window, total, shapes} object with --format json.
 A malformed line is refused with its number; unknown fields are ignored.
 
-EXAMPLE — sdt agent census --file calls.jsonl --since 2026-10-01
-          sdt agent census --file - --until 2026-10-24 --format json`,
+EXAMPLE — sdt census --file calls.jsonl --since 2026-10-01
+          sdt census --file - --until 2026-10-24 --format json`,
 	Args: cobra.NoArgs,
 	Run:  runAgentCensus,
 }
@@ -187,5 +187,5 @@ func init() {
 	f.StringP("file", "f", "-", "JSONL extract (default: stdin; - for stdin)")
 	f.String("since", "", "Include calls on/after this RFC3339 instant or date")
 	f.String("until", "", "Include calls on/before this RFC3339 instant or date")
-	agentCmd.AddCommand(agentCensusCmd)
+	rootCmd.AddCommand(agentCensusCmd)
 }

@@ -20,20 +20,8 @@ func TestAgentTaskCommandContractAndBoundedStatus(t *testing.T) {
 			t.Errorf("task start is missing --%s", name)
 		}
 	}
-	for _, path := range [][]string{
-		{"agent", "task", "start"}, {"agent", "task", "status"}, {"agent", "task", "result"}, {"agent", "task", "wait"},
-		{"agent", "task", "cancel"}, {"agent", "task", "resume"},
-		{"agent", "task", "accept"}, {"agent", "task", "correct"}, {"agent", "task", "fail"}, {"agent", "task", "discard"},
-		{"agent", "task", "inbox", "list"},
-		{"agent", "task", "permissions", "resolve-batch"},
-		{"agent", "task", "apply", "preview"}, {"agent", "task", "apply", "execute"},
-		{"agent", "task", "cleanup", "preview"}, {"agent", "task", "cleanup", "execute"},
-		{"agent", "task", "permissions", "list"}, {"agent", "task", "permissions", "resolve"},
-		{"agent", "task", "availability", "list"}, {"agent", "task", "availability", "reset"},
-	} {
-		if _, _, err := rootCmd.Find(path); err != nil {
-			t.Fatalf("command %v not registered: %v", path, err)
-		}
+	if _, _, err := rootCmd.Find([]string{"agent", "task"}); err == nil {
+		t.Fatal("ACP task commands must not be registered in sdt")
 	}
 	t.Setenv(delegationWorkerEnv, "nested-parent")
 	if err := runAgentTaskStart(nil, nil); err == nil || !strings.Contains(err.Error(), "nested SDT task dispatch is disabled inside delegated task nested-parent") {

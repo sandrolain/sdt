@@ -1,10 +1,10 @@
-// Package census classifies the shell commands an agent ran into the shapes the
-// adoption analysis measured, so the measurement can be repeated from a file
-// instead of re-derived by hand.
+// Package census classifies shell commands into the editing shapes measured by
+// the adoption analysis, so the measurement can be repeated from a file instead
+// of re-derived by hand.
 //
 // It is pure: no I/O, no clock, no database. The caller supplies commands and a
 // window; the vocabulary below is the one the analysis's table uses, so a rerun
-// compares like with like.
+// compares like with like regardless of where the shell commands came from.
 package census
 
 import (

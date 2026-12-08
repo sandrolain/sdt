@@ -259,7 +259,7 @@ func agentArchiveGenerated(dir, name, reason string) FileResult {
 	if err != nil {
 		return FileResult{Path: path, Status: statusError, Reason: err.Error()}
 	}
-	header := fmt.Sprintf("# DEPRECATED — no longer generated\n\n*sdt agent init --force* moved this obsolete file to `%s` on %s: it no longer belongs to the generated set (%s). Run `sdt context clean --trash` when its history stops mattering.\n\n---\n\n",
+	header := fmt.Sprintf("# DEPRECATED — no longer generated\n\n*sdt init --force* moved this obsolete file to `%s` on %s: it no longer belongs to the generated set (%s). Run `sdt context clean --trash` when its history stops mattering.\n\n---\n\n",
 		sdtTrashDir, time.Now().Format(time.RFC3339), reason)
 	if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil { //#nosec G301
 		return FileResult{Path: path, Status: statusError, Reason: err.Error()}

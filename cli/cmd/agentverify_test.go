@@ -135,7 +135,7 @@ func TestAgentVerifyBlockMissingReference(t *testing.T) {
 // generated-set convention. The gate is the template test, which travels with the
 // templates; this check is the WARNING an already-installed project sees, and it
 // must not fail the command: an installed copy that predates the template has to
-// survive a binary upgrade, and the remedy it names — re-run `sdt agent init
+// survive a binary upgrade, and the remedy it names — re-run `sdt init
 // --force` — is the same one the obsolete-file check names.
 func TestAgentVerifyFlagsAModuleWithAnH1Title(t *testing.T) {
 	runInTempDir(t)
@@ -155,7 +155,7 @@ func TestAgentVerifyFlagsAModuleWithAnH1Title(t *testing.T) {
 	if !strings.Contains(string(out), "markdown H1") {
 		t.Errorf("an H1 in a generated module must be reported: %s", out)
 	}
-	if !strings.Contains(string(out), "sdt agent init --force") {
+	if !strings.Contains(string(out), "sdt init --force") {
 		t.Errorf("the finding must name the remedy: %s", out)
 	}
 	// It is a WARNING: the command exits 0, so an installed project is told and

@@ -1,4 +1,6 @@
-package cmd
+//go:build unix
+
+package agentcli
 
 import (
 	"fmt"
@@ -8,15 +10,17 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var agentTaskEventsCmd = &cobra.Command{Use: "events", Short: "Inspect durable internal task events"}
-var agentTaskEventsListCmd = &cobra.Command{Use: useList, Args: cobra.NoArgs, RunE: runAgentTaskEventsList}
-
-func init() {
-	agentTaskEventsCmd.AddCommand(agentTaskEventsListCmd)
+// NewTaskEventsCommand builds the durable internal-task event reader.
+func NewTaskEventsCommand() *cobra.Command {
+	events := &cobra.Command{Use: "events", Short: "Inspect durable internal task events"}
+	events.AddCommand(&cobra.Command{Use: "list", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+		return runTaskEventsList(cmd)
+	}})
+	return events
 }
 
-func runAgentTaskEventsList(cmd *cobra.Command, _ []string) error {
-	_, _, store, err := coordinatorProject()
+func runTaskEventsList(cmd *cobra.Command) error {
+	store, _, err := taskStore(false)
 	if err != nil {
 		return err
 	}
@@ -42,8 +46,8 @@ func runAgentTaskEventsList(cmd *cobra.Command, _ []string) error {
 			}
 			output.WriteByte('\n')
 		}
-		outputString(cmd, output.String())
-		return nil
+		_, err := fmt.Fprint(cmd.OutOrStdout(), output.String())
+		return err
 	}
-	return outputTask(cmd, rows)
+	return outputValue(cmd, rows)
 }

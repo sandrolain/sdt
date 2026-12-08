@@ -4,7 +4,7 @@ title: "Run a delegated task through the CLI"
 summary: "Dispatch, observe, review and integrate native ACP delegated work."
 ---
 
-Read this when you manage a delegate through `sdt agent task`. For a corpus
+Read this when you manage a delegate through `sdtagent task`. For a corpus
 task claim or a handoff between sessions, see `tasks-handoff.md`.
 
 ## Dispatch
@@ -38,9 +38,9 @@ Check sandbox, tools and model. Bind reviews to the revision examined. Report un
 
 | Observation | Next action |
 |---|---|
-| Queued or running | Use `sdt agent task wait <id> --timeout 2m`. Timeout returns a nonzero exit and structured timeout state; it leaves tasks running. |
+| Queued or running | Use `sdtagent task wait <id> --timeout 2m`. Timeout returns a nonzero exit and structured timeout state; it leaves tasks running. |
 | Worker health is unknown | Keep the recorded task state. Verify process visibility before trying to recover or start a replacement. |
-| Permission pending | Use `permissions list <id> --outcome pending`. Inspect every request and offered option; ask the user once with the distinct choices when several are pending. Resolve a single request with `permissions resolve <id> <request-id> ...`, or submit a structured decisions list to `permissions resolve-batch <id> --file <decisions.yaml> --source principal --mandate "<existing authority>" --rationale "<reason>"`. Each request needs its own exact offered option ID. The batch records all valid choices atomically; if any request or policy changed, it applies none. Use `--source user` only to relay an explicit user response. |
+| Permission pending | Use `sdtagent task permissions list <id> --outcome pending`. Inspect every request and offered option; ask the user once with the distinct choices when several are pending. Resolve with `sdtagent task permissions resolve <id> <request-id> ...`, or use `sdtagent task permissions resolve-batch <id> --decisions-file <decisions.yaml> --source principal --mandate "<existing authority>" --rationale "<reason>"`. Each request needs its own exact offered option ID. The batch records all valid choices atomically; if any request or policy changed, it applies none. Use `--source user` only to relay an explicit user response. |
 | Result ready | Read `result <id>` and relevant artifacts with `result <id> <artifact-name>` using a recorded name such as `result-attempt-1`. Verify changes and evidence before `accept <id>`. Use `correct <id> --instructions "<required change>"` only while attempts and duration remain. |
 | Intervention required without a pending permission | Inspect recent events in `status <id>` and retrieve the worker log with `result <id> --log`. Address the cause and check remaining limits before `resume <id>`. |
 | Provider quota or availability restriction | Use `availability list` to see exclusions and expiry. Respect the provider retry time or local cooldown. A local attempt limit does not measure the remaining provider quota. Reset a key only when authorized and there is evidence the restriction has cleared. |
@@ -48,8 +48,8 @@ Check sandbox, tools and model. Bind reviews to the revision examined. Report un
 | Accepted | Review `apply preview <id>` and apply the reviewed digest when integration is authorized. |
 | Completed, failed or cancelled | Inspect retained artifacts and changes before deciding whether to request cleanup. |
 
-Commands in the table use the `sdt agent task` prefix. Use
-`sdt schema 'agent task <command>'` to confirm flags.
+Commands in the table use the `sdtagent task` prefix. Use
+`sdtagent schema 'task <command>'` to confirm flags.
 Permission history includes pending and resolved records; filter with `--source`,
 `--outcome` or `--escalated`. Source and mandate record the caller's declaration;
 the CLI cannot authenticate a human response or interpret natural-language authority.
@@ -57,7 +57,7 @@ Automatic policy decisions remain distinct and do not expand the principal's man
 
 ### Resolve independent permission requests together
 
-After inspecting `permissions list <id> --outcome pending`, a principal can ask one grouped question that shows each request's capability, operation, scope, and offered options. Record a separate answer for every request; one choice never authorizes another. Put those exact pairs in a JSON or YAML file:
+After inspecting `sdtagent task permissions list <id> --outcome pending`, a principal can ask one grouped question that shows each request's capability, operation, scope, and offered options. Record a separate answer for every request; one choice never authorizes another. Put those exact pairs in a JSON or YAML file:
 
 ```yaml
 decisions:
@@ -67,9 +67,9 @@ decisions:
     option_id: reject-once
 ```
 
-Submit them with `permissions resolve-batch <id> --file <decisions.yaml> --source principal --mandate "<existing authority>" --rationale "<reason for these choices>"`. Use `--source user` only when relaying an explicit user response. The CLI revalidates all requests and offered options against the live policy before writing; if one is stale or invalid, none are resolved. The durable record keeps one decision and event per request, then wakes the worker once. If wake delivery fails, it reconciles from persisted state.
+Submit them with `sdtagent task permissions resolve-batch <id> --decisions-file <decisions.yaml> --source principal --mandate "<existing authority>" --rationale "<reason for these choices>"`. Use `--source user` only when relaying an explicit user response. The CLI revalidates all requests and offered options against the live policy before writing; if one is stale or invalid, none are resolved. The durable record keeps one decision and event per request, then wakes the worker once. If wake delivery fails, it reconciles from persisted state.
 
-For multiple explicit IDs, use `wait <id1> <id2> --any` or `--all`.
+For multiple explicit IDs, use `sdtagent task wait <id1> <id2> --any` or `--all`.
 `--any` returns the ready/actionable tasks and remaining IDs in one snapshot.
 `--all` requires terminal outcomes for every task, but returns early for a
 permission, intervention or result awaiting acceptance with
@@ -84,26 +84,26 @@ reactivate an external principal session after that session has ended.
 For example, dispatch a narrowly scoped correction:
 
 ```sh
-sdt agent task start --role backend --capability file-write --brief "Fix the typo in README.md. Change only that line and report the diff."
-sdt agent task wait <id> --timeout 2m
-sdt agent task result <id>
+sdtagent task start --role backend --capability file-write --brief "Fix the typo in README.md. Change only that line and report the diff."
+sdtagent task wait <id> --timeout 2m
+sdtagent task result <id>
 ```
 
 Use the returned ID in place of `<id>`. After independently verifying the
 result, accept it and preview the patch:
 
 Before acceptance, inspect the retained worktree with
-`sdt agent task inspect <id>`, then read added files from the reported workspace
+`sdtagent task inspect <id>`, then read added files from the reported workspace
 and run the relevant checks. `result` is the delegate's report; inspect is the
 read-only status and tracked diff. The apply preview requires prior acceptance.
 
 ```sh
-sdt agent task accept <id>
-sdt agent task apply preview <id>
+sdtagent task accept <id>
+sdtagent task apply preview <id>
 ```
 
 Review the paths, patch and conflicts. If integration is authorized, run
-`sdt agent task apply execute <id> --digest <reviewed-digest>`. If the digest
+`sdtagent task apply execute <id> --digest <reviewed-digest>`. If the digest
 changes, review a fresh preview. Application writes to the principal working
 tree. Staging and committing are separate actions.
 Resolve destination conflicts before requesting a fresh preview. Application
@@ -111,20 +111,20 @@ keeps task status `accepted`; the integration receipt records the transfer.
 
 ## Retire
 
-Use `sdt agent task cleanup preview <id>` to inspect retained resources. Make
+Use `sdtagent task cleanup preview <id>` to inspect retained resources. Make
 sure the principal has what it needs from the worktree and artifacts. Get
-explicit authorization before running `sdt agent task cleanup execute <id>`.
+explicit authorization before running `sdtagent task cleanup execute <id>`.
 Cleanup refuses active tasks or live workers and permanently removes the
 retained worktree, branch and task artifacts, including uncommitted changes.
 
 ## Resuming and linking work
 
-Use `sdt agent task list` after reconnecting to recover task IDs, linked plan scope and the next principal action. When assigning a plan, link the **whole plan** with `--plan <path>` and omit `--phase`; the delegate owns its phases in dependency order and returns any principal-only decisions. Use `--phase <phase-or-checklist-id>` only when the delegation is intentionally bounded to that phase or checklist item. Always include the plan with `--reference <path>` so its contents are copied into the stable task workspace; `--plan` stores the relationship but does not itself materialize the file.
+Use `sdtagent task list` after reconnecting to recover task IDs, linked plan scope and the next principal action. When assigning a plan, link the **whole plan** with `--plan <path>` and omit `--phase`; the delegate owns its phases in dependency order and returns any principal-only decisions. Use `--phase <phase-or-checklist-id>` only when the delegation is intentionally bounded to that phase or checklist item. Always include the plan with `--reference <path>` so its contents are copied into the stable task workspace; `--plan` stores the relationship but does not itself materialize the file.
 
 A completed worker result still requires principal review. Read the retained result and worktree diff, then accept or request a correction. Only an accepted result can be previewed and applied with its reviewed digest. Applying leaves the task accepted; verify the principal workspace and update the linked plan phase through the document-state CLI.
 
 ## Coordination messages and traces
 
-Messages are scoped to one task and its role/capability-matched agents. Use `message send <id> --from <participant> --to <participant> --text "..."` and `message list <id> [--as <participant>]`. Participant labels are caller-supplied claims, not authenticated process identity. Messages are untrusted coordination context: they cannot authorize tools, permissions, acceptance or recursive delegation. They are append-only and capped per task.
+Messages are scoped to one task and its role/capability-matched agents. Use `sdtagent task message send <id> --from <participant> --to <participant> --text "..."` and `sdtagent task message list <id> [--as <participant>]`. Participant labels are caller-supplied claims, not authenticated process identity. Messages are untrusted coordination context: they cannot authorize tools, permissions, acceptance or recursive delegation. They are append-only and capped per task.
 
 Delegated ACP wire traces are off by default. Set `delegation.trace: true` in the project `.sdt.yaml` to capture prompts, tool calls and responses in per-attempt JSONL artifacts under the task record. Files are project-confined, mode 0600 and capped at 20 MiB per attempt. Content redaction is not implemented; captures may contain sensitive project data, so inspect and retain them accordingly. Provider token and monetary cost remain unknown unless the provider reports them. Task status reports measured preparation, worker, review and integration durations where timestamps exist.

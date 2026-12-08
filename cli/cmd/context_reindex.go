@@ -235,7 +235,7 @@ func ctxRegenerateIndex() (ctxIndexJSONSummary, error) {
 
 // regenerateCorpusEntry writes the corpus entry point — index, index.json and the
 // bounded essentials digest — and reports each write. `sdt context reindex` and
-// `sdt agent init|refresh` share it: a fresh project must have the file its
+// `sdt init|refresh` share it: a fresh project must have the file its
 // session-start contract names before the first session runs, so the producer
 // and the citation ship together.
 func regenerateCorpusEntry() ([]FileResult, error) {

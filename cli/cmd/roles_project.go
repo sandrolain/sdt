@@ -109,7 +109,7 @@ func deriveRoleProjectFacts() roleProjectFacts {
 
 // roleLayoutIgnoredDirs are top-level directories that are SDT-managed, build
 // artifacts or tooling, not repo layout facts for a role profile — and that
-// `sdt agent roles init` itself creates (context/), which would otherwise make
+// `sdt context roles init` itself creates (context/), which would otherwise make
 // the layout scan non-deterministic between runs.
 var roleLayoutIgnoredDirs = map[string]bool{
 	gitIgnoreModeContext: true, // SDT workspace, created by this command

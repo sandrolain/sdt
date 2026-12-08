@@ -12,7 +12,7 @@ import (
 	"github.com/sandrolain/sdt/internal/templates"
 )
 
-// TestAgentInitGeneratesSkills proves sdt agent init renders the Agent Skills in
+// TestAgentInitGeneratesSkills proves sdt init renders the Agent Skills in
 // the open .agents/skills/<name>/SKILL.md layout, prefixed sdt-.
 func TestAgentInitGeneratesSkills(t *testing.T) {
 	dir := runInTempDir(t)
@@ -197,7 +197,7 @@ func TestSkillViewerFree(t *testing.T) {
 }
 
 // TestGeneratedSkillsMatchTemplates guards against drift between the skill
-// templates and the locally generated .agents/skills/. `sdt agent init` writes
+// templates and the locally generated .agents/skills/. `sdt init` writes
 // both the skills and context/, and both are gitignored, so a fresh checkout
 // carries neither and the guard skips there, exactly as
 // TestGeneratedRolesMatchTemplates does.
@@ -217,7 +217,7 @@ func TestGeneratedSkillsMatchTemplates(t *testing.T) {
 		}
 		marker := agentGeneratedMarkerName(filepath.Base(sdtSkillsDir)+"/"+f.dir, f.name)
 		if string(data) != agentRenderGenerated(marker, f.body) {
-			t.Errorf("drift in %s: run sdt agent init --force", path)
+			t.Errorf("drift in %s: run sdt init --force", path)
 		}
 	}
 }

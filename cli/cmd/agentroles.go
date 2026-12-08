@@ -48,7 +48,7 @@ var roleRegister = []roleDescriptor{
 	{Slug: roleSlugReviewer, Title: "Reviewer", CostTier: roleCostExpensive, Owned: []string{"context/proposals", "context/questions"}},
 	{Slug: roleSlugQA, Title: "Quality assurance", CostTier: roleCostCheap},
 	{Slug: roleSlugDevops, Title: "DevOps engineer", CostTier: roleCostCheap},
-	{Slug: cmdDocs, Title: "Documentation engineer", CostTier: roleCostCheap, Owned: []string{"context/wiki", "context/instructions", "context/research"}},
+	{Slug: roleSlugDocs, Title: "Documentation engineer", CostTier: roleCostCheap, Owned: []string{"context/wiki", "context/instructions", "context/research"}},
 	{Slug: roleSlugEditor, Title: "Editorial writer", CostTier: roleCostExpensive, Owned: []string{"context/renders/materials", "context/learning/practice"}},
 }
 
@@ -149,10 +149,10 @@ the ≤3 non-derivable role facts interactively. Project identity comes from
 generation refreshes its generated-file entries while preserving its scope.
 
 Examples:
-  sdt agent roles init
-  sdt agent roles init --force
-  sdt agent roles init --ask
-  sdt agent roles init --project myapp --force`,
+  sdt context roles init
+  sdt context roles init --force
+  sdt context roles init --ask
+  sdt context roles init --project myapp --force`,
 	Args: cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
 		force := getBoolFlag(cmd, "force", false)
@@ -186,7 +186,7 @@ func init() {
 	agentRolesInitCmd.Flags().String("project", "", "Project id (default: from .sdt.yaml)")
 
 	agentRolesCmd.AddCommand(agentRolesShowCmd, agentRolesInitCmd, agentRolesCheckCmd)
-	agentCmd.AddCommand(agentRolesCmd)
+	contextCmd.AddCommand(agentRolesCmd)
 }
 
 // runRoleQuestionnaire collects non-derivable role facts from the user (bounded

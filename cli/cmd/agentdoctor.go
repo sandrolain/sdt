@@ -32,12 +32,12 @@ var agentDoctorCmd = &cobra.Command{
 and its instruction block, the generated instruction files (missing/obsolete),
 the working directories, the .sdt.yaml project identity, the config file, the derived search cache and the corpus exclusions.
 
-Unlike 'sdt agent verify' (which fails on CRITICAL issues), doctor always exits
+Unlike 'sdt context verify' (which fails on CRITICAL issues), doctor always exits
 0 and prints a per-check report with a remediation hint.
 
 Examples:
-  sdt agent doctor
-  sdt agent doctor --format json`,
+  sdt context doctor
+  sdt context doctor --format json`,
 	Args: cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
 		checks := agentDoctorChecks()
@@ -85,11 +85,11 @@ func agentDoctorChecks() []doctorCheck {
 	agents, err := os.ReadFile(agentTargetDefault) //#nosec G304 -- fixed repo-path check
 	switch {
 	case os.IsNotExist(err):
-		add("agents.md", doctorStatusFail, "AGENTS.md not found", "run `sdt agent init`")
+		add("agents.md", doctorStatusFail, "AGENTS.md not found", "run `sdt init`")
 	case err != nil:
 		add("agents.md", doctorStatusFail, err.Error(), "check file permissions")
 	case !hasSection(string(agents), agentSectionNameInstructions):
-		add("agents.md", doctorStatusFail, "missing instructions block", "run `sdt agent init`")
+		add("agents.md", doctorStatusFail, "missing instructions block", "run `sdt init`")
 	default:
 		add("agents.md", doctorStatusOK, "present with instructions block", "")
 	}
@@ -97,7 +97,7 @@ func agentDoctorChecks() []doctorCheck {
 	// Generated instruction files: missing and obsolete. Only the selected
 	// profiles count: an unselected domain is neither missing nor obsolete.
 	profiles := currentProfiles()
-	add("profiles", doctorStatusOK, agentProfileSummary(profiles), "add one with `sdt agent init --with <profile>` or `sdt agent refresh --with <profile>`")
+	add("profiles", doctorStatusOK, agentProfileSummary(profiles), "add one with `sdt init --with <profile>` or `sdt context refresh --with <profile>`")
 	missing, obsolete := 0, 0
 	for _, f := range instructionFilesFor(profiles, "", "") {
 		if _, err := os.Stat(filepath.Join(sdtInstrDir, f.name)); os.IsNotExist(err) {
@@ -110,12 +110,12 @@ func agentDoctorChecks() []doctorCheck {
 		}
 	}
 	if missing > 0 {
-		add("instructions", doctorStatusFail, fmt.Sprintf("%d missing generated file(s)", missing), "run `sdt agent init --force`")
+		add("instructions", doctorStatusFail, fmt.Sprintf("%d missing generated file(s)", missing), "run `sdt init --force`")
 	} else {
 		add("instructions", doctorStatusOK, "all generated files present", "")
 	}
 	if obsolete > 0 {
-		add("obsolete", doctorStatusWarn, fmt.Sprintf("%d obsolete file(s)", obsolete), "run `sdt agent init --force` to move them to context/trash/")
+		add("obsolete", doctorStatusWarn, fmt.Sprintf("%d obsolete file(s)", obsolete), "run `sdt init --force` to move them to context/trash/")
 	} else {
 		add("obsolete", doctorStatusOK, "no obsolete files", "")
 	}
@@ -131,7 +131,7 @@ func agentDoctorChecks() []doctorCheck {
 
 	// .sdt.yaml project identity.
 	if cfg, err := findProjectConfig(); err != nil || cfg == nil {
-		add("project-config", doctorStatusFail, ".sdt.yaml not found", "run `sdt agent init --project <p> --group <g> --yes`")
+		add("project-config", doctorStatusFail, ".sdt.yaml not found", "run `sdt init --project <p> --group <g> --yes`")
 	} else if cfg.Project == "" {
 		add("project-config", doctorStatusWarn, ".sdt.yaml has no project id", "set `project:` in .sdt.yaml")
 	} else {
@@ -176,7 +176,7 @@ func workDirsDoctorCheck() doctorCheck {
 		}
 	}
 	if len(missing) > 0 {
-		return doctorCheck{Name: "work-dirs", Status: doctorStatusWarn, Detail: "missing: " + strings.Join(missing, ", "), Hint: "run `sdt agent init`"}
+		return doctorCheck{Name: "work-dirs", Status: doctorStatusWarn, Detail: "missing: " + strings.Join(missing, ", "), Hint: "run `sdt init`"}
 	}
 	return doctorCheck{Name: "work-dirs", Status: doctorStatusOK, Detail: "all present"}
 }
@@ -186,7 +186,7 @@ func workDirsDoctorCheck() doctorCheck {
 // without ever failing the shell.
 func roleDoctorCheck(profiles []string) doctorCheck {
 	if !profileSelected(profiles, "roles") {
-		return doctorCheck{Name: doctorNameRoles, Status: doctorStatusOK, Detail: "not selected", Hint: "add the profile with `sdt agent init --with roles`"}
+		return doctorCheck{Name: doctorNameRoles, Status: doctorStatusOK, Detail: "not selected", Hint: "add the profile with `sdt init --with roles`"}
 	}
 	findings := roleCheckFindings()
 	critical, warns := 0, 0
@@ -200,9 +200,9 @@ func roleDoctorCheck(profiles []string) doctorCheck {
 	}
 	switch {
 	case critical > 0:
-		return doctorCheck{Name: doctorNameRoles, Status: doctorStatusFail, Detail: fmt.Sprintf("%d role check finding(s)", critical), Hint: "run `sdt agent roles check` and fix the profile set/drift"}
+		return doctorCheck{Name: doctorNameRoles, Status: doctorStatusFail, Detail: fmt.Sprintf("%d role check finding(s)", critical), Hint: "run `sdt context roles check` and fix the profile set/drift"}
 	case warns > 0:
-		return doctorCheck{Name: doctorNameRoles, Status: doctorStatusWarn, Detail: fmt.Sprintf("%d role check warning(s)", warns), Hint: "run `sdt agent roles check` and review the flagged profiles"}
+		return doctorCheck{Name: doctorNameRoles, Status: doctorStatusWarn, Detail: fmt.Sprintf("%d role check warning(s)", warns), Hint: "run `sdt context roles check` and review the flagged profiles"}
 	default:
 		return doctorCheck{Name: doctorNameRoles, Status: doctorStatusOK, Detail: "profile set, drift and owned paths clean"}
 	}
@@ -279,7 +279,7 @@ func contextBaselineCheck() doctorCheck {
 	}
 	detail := strings.Join(parts, " · ")
 	if missing {
-		return doctorCheck{Name: "agent-surface", Status: doctorStatusWarn, Detail: detail, Hint: "run `sdt agent init` to restore the missing surface"}
+		return doctorCheck{Name: "agent-surface", Status: doctorStatusWarn, Detail: detail, Hint: "run `sdt init` to restore the missing surface"}
 	}
 	return doctorCheck{Name: "agent-surface", Status: doctorStatusOK, Detail: detail}
 }
@@ -295,7 +295,7 @@ func sessionStartCheck() doctorCheck {
 			Name:   "session-start",
 			Status: doctorStatusWarn,
 			Detail: sdtEssentialsFile + " missing",
-			Hint:   "run `sdt context reindex` (or `sdt agent init`)",
+			Hint:   "run `sdt context reindex` (or `sdt init`)",
 		}
 	}
 	words := len(strings.Fields(string(data)))
@@ -318,5 +318,5 @@ const (
 )
 
 func init() {
-	agentCmd.AddCommand(agentDoctorCmd)
+	contextCmd.AddCommand(agentDoctorCmd)
 }

@@ -1,17 +1,19 @@
 //go:build unix
 
-package cmd
+package agentcli
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/sandrolain/sdt/internal/delegation"
+	"github.com/spf13/cobra"
 )
 
 func TestRecordBrokerObservationPersistsRevisionCursorAndDeduplicates(t *testing.T) {
 	root := t.TempDir()
-	store := delegation.NewStore(root)
+	store := delegation.NewOrchestrationStore(root)
 	if err := store.Create(delegation.Task{ID: "observed", Role: "reviewer"}); err != nil {
 		t.Fatal(err)
 	}
@@ -51,17 +53,9 @@ func TestRecordBrokerObservationPersistsRevisionCursorAndDeduplicates(t *testing
 	}
 }
 
-func TestAgentTaskBrokerCommandsAreRegistered(t *testing.T) {
-	for _, path := range [][]string{{"agent", "task", "broker", "start"}, {"agent", "task", "broker", "stop"}, {"agent", "task", "broker", "status"}, {"agent", "task", "events", "list"}} {
-		if _, _, err := rootCmd.Find(path); err != nil {
-			t.Fatalf("command %v not registered: %v", path, err)
-		}
-	}
-}
-
 func TestBrokerReconcilesLostWorkerWithoutWaitClient(t *testing.T) {
 	root := t.TempDir()
-	store := delegation.NewStore(root)
+	store := delegation.NewOrchestrationStore(root)
 	if err := store.Create(delegation.Task{ID: "lost-worker", Role: "reviewer"}); err != nil {
 		t.Fatal(err)
 	}
@@ -89,5 +83,49 @@ func TestBrokerReconcilesLostWorkerWithoutWaitClient(t *testing.T) {
 	state, err := store.ReadBrokerState()
 	if err != nil || state.Attention != 1 || state.Revisions["lost-worker"] != task.Revision {
 		t.Fatalf("broker cursor missed its recovery action: %+v, %v", state, err)
+	}
+}
+
+func TestRootRegistersTaskBrokerCommands(t *testing.T) {
+	root := NewRootCmd()
+	for _, path := range [][]string{{"task", "broker", "start"}, {"task", "broker", "stop"}, {"task", "broker", "status"}, {"task", "broker", "run"}, {"task", "events", "list"}} {
+		command, _, err := root.Find(path)
+		if err != nil {
+			t.Fatalf("command %v not registered: %v", path, err)
+		}
+		if path[len(path)-1] == "run" && !command.Hidden {
+			t.Fatalf("worker command %v is not hidden", path)
+		}
+	}
+	if _, _, err := root.Find([]string{"context"}); err == nil {
+		t.Fatal("agent root unexpectedly exposes a document command")
+	}
+}
+
+func TestBrokerWorkerArgsMatchCommandRootAndStateNamespace(t *testing.T) {
+	got := brokerWorkerArgs([]string{"task", "broker"}, "/project", false)
+	want := []string{"task", "broker", "run", "--project-root", "/project"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("new worker args = %v, want %v", got, want)
+	}
+	got = brokerWorkerArgs([]string{"agent", "task", "broker"}, "/project", true)
+	want = []string{"agent", "task", "broker", "run", "--project-root", "/project", "--legacy-state"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("legacy worker args = %v, want %v", got, want)
+	}
+}
+
+func TestOutputActionJSON(t *testing.T) {
+	root := &cobra.Command{Use: "sdtagent"}
+	root.PersistentFlags().String("format", formatJSON, "")
+	cmd := &cobra.Command{Use: "probe"}
+	root.AddCommand(cmd)
+	var output strings.Builder
+	cmd.SetOut(&output)
+	if err := outputAction(cmd, "unused", brokerStatusView{Attention: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output.String(), `"attention_count":2`) {
+		t.Fatalf("JSON output missing broker count: %s", output.String())
 	}
 }

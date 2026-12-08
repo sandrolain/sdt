@@ -274,7 +274,7 @@ func TestAgentRolesInitForcePreservesPreferences(t *testing.T) {
 // profile per register slug). For the profiles, the generated core/project
 // layers must equal a fresh render for the same project/created timestamp; the
 // user-owned preferences scope is deliberately excluded, exactly as the check
-// does. A failure means a template changed without `sdt agent roles init --force`.
+// does. A failure means a template changed without `sdt context roles init --force`.
 //
 // context/ is gitignored (the repo tracks code only), so the generated
 // workspace is absent on a fresh CI checkout; the guard is local-only and
@@ -285,7 +285,7 @@ func TestGeneratedRolesMatchTemplates(t *testing.T) {
 		t.Skipf("%s not present (context/ is gitignored); drift guard is local-only", sdtRolesDir)
 	}
 	// Fact derivation scans the current directory (repo evidence), so the guard
-	// must run from the repo root exactly like `sdt agent roles check`.
+	// must run from the repo root exactly like `sdt context roles check`.
 	t.Chdir(root)
 
 	// Shared rules file: single-marker generated body.
@@ -296,7 +296,7 @@ func TestGeneratedRolesMatchTemplates(t *testing.T) {
 	}
 	name := agentGeneratedMarkerName(filepath.Base(sdtRolesDir), sdtRolesSharedFile)
 	if string(data) != agentRenderGenerated(name, instrRoleSharedTemplate()) {
-		t.Errorf("drift in %s: template differs from the committed generated file (run sdt agent roles init --force)", sharedPath)
+		t.Errorf("drift in %s: template differs from the committed generated file (run sdt context roles init --force)", sharedPath)
 	}
 
 	// Role profiles: generated core/project layers must match a fresh render.
@@ -329,7 +329,7 @@ func TestGeneratedRolesMatchTemplates(t *testing.T) {
 				continue
 			}
 			if wantBody, wantOK := sectionBody(want, name); !wantOK || gotBody != wantBody {
-				t.Errorf("drift in %s: %s layer differs from the template (run sdt agent roles init --force)", path, layer)
+				t.Errorf("drift in %s: %s layer differs from the template (run sdt context roles init --force)", path, layer)
 			}
 		}
 	}

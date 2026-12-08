@@ -47,7 +47,7 @@ project: myapp_7f2b39e1
 group: platform
 ```
 
-Create it with `sdt agent init --project myapp --group platform` or
+Create it with `sdt init --project myapp --group platform` or
 `sdt config init --project myapp`; inspect with `sdt config show`.
 
 ## Context knowledge
@@ -57,13 +57,13 @@ instructions and templates in `context/instructions/` (project, analysis, plan,
 tasks, decision, architecture, worklog, notes, questions, proposal, prompts,
 research, ingestion, reference, cli, scripts, wiki, development). Role profiles
 under `context/roles/` (shared rules + one profile per role) are generated and
-validated with `sdt agent roles init|check`. Index and checks:
+validated with `sdt context roles init|check`. Index and checks:
 `sdt context reindex` / `sdt context lint [path...]` /
 `sdt context wiki lint` / `sdt context status` /
 `sdt context template --type <type>`. `context lint` without paths scans the
 corpus; with paths, it checks only those documents in the same top-level lint
 directories (wiki pages use `sdt context wiki lint`). Agent instruction contract:
-`sdt agent verify`. Utility scripts live in `context/scripts/`
+`sdt context verify`. Utility scripts live in `context/scripts/`
 (usage conventions in `instructions/scripts.md`, inventory in
 `scripts/index.md`; executed on demand, never read into context).
 Document state is mutated through the CLI, never by hand: `sdt context status

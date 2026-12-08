@@ -8,7 +8,7 @@ import (
 )
 
 // refreshProject prepares a temporary project and renders the generated set
-// once, so each test starts from a project `sdt agent refresh` can act on.
+// once, so each test starts from a project `sdt context refresh` can act on.
 func refreshProject(t *testing.T) *ProjectConfig {
 	t.Helper()
 	runInTempDir(t)
@@ -198,7 +198,7 @@ func TestAgentRefreshCommandRunRefreshes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(data), "# STALE") {
-		t.Error("sdt agent refresh did not refresh the drifted generated file")
+		t.Error("sdt context refresh did not refresh the drifted generated file")
 	}
 }
 
@@ -220,15 +220,15 @@ func TestAgentRefreshDoesNotRunTheSeedStep(t *testing.T) {
 	}
 }
 
-func TestAgentRefreshCommandRegisteredUnderAgent(t *testing.T) {
+func TestAgentRefreshCommandRegisteredUnderContext(t *testing.T) {
 	var found bool
-	for _, c := range agentCmd.Commands() {
+	for _, c := range contextCmd.Commands() {
 		if c.Name() == "refresh" {
 			found = true
 		}
 	}
 	if !found {
-		t.Error("sdt agent refresh is not registered under the agent command")
+		t.Error("sdt context refresh is not registered under the context command")
 	}
 	for _, surface := range []string{"context/instructions/", ".agents/skills/"} {
 		if !strings.Contains(agentRefreshCmd.Long, surface) {

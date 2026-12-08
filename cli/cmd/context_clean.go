@@ -187,7 +187,7 @@ this command is run.
 
 WHEN — the discard areas have served their purpose: the work you might have
 wanted back is behind you, and the scratch from a finished task is noise. Run it
-alone or per directory as the argument to ` + "`sdt agent init --force`" + `, whose obsolete
+alone or per directory as the argument to ` + "`sdt init --force`" + `, whose obsolete
 files land in the same trash.
 
 WHEN NOT — something might still be needed: ` + "`--dry-run`" + ` lists exactly what would

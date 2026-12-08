@@ -3,12 +3,11 @@ package main
 import (
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 
-	"github.com/goccy/go-yaml"
+	"github.com/sandrolain/sdt/internal/projectconfig"
 )
 
 // errConfiguredCommand is the refusal of a configured agent command the viewer
@@ -136,12 +135,8 @@ func (c viewerConfig) delegationRoles() []string {
 // malformed file yields the zero value (no search branch, no agent) without
 // error, so a broken config never keeps the viewer from serving the corpus.
 func loadViewerConfig(root string) viewerConfig {
-	data, err := os.ReadFile(filepath.Join(root, sdtConfigFile)) //#nosec G304 -- user project config
-	if err != nil {
-		return viewerConfig{}
-	}
 	var cfg viewerConfig
-	if err := yaml.Unmarshal(data, &cfg); err != nil {
+	if err := projectconfig.Load(root, &cfg); err != nil {
 		return viewerConfig{}
 	}
 	return cfg

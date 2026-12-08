@@ -74,7 +74,7 @@ func parseBlockIdentity(body string) (project, group string) {
 // agents/instructions.md.tmpl template and the committed AGENTS.md instructions
 // block — the only machine-refreshable AGENTS.md surface. AGENTS.md is tracked
 // by the repo, so unlike the context/-based guards this one also runs on CI. A
-// failure means a template changed without `sdt agent init --force`.
+// failure means a template changed without `sdt init --force`.
 //
 // The project block is deliberately NOT byte-compared: it is write-once and
 // user-owned (rule 5 fills its sections from project evidence), so the seed
@@ -103,7 +103,7 @@ func TestGeneratedAGENTSBlocksMatchTemplates(t *testing.T) {
 	project, group := parseBlockIdentity(body)
 	want := sectionBlock(agentSectionNameInstructions, agentBlockInstructions(project, group))
 	if strings.TrimSpace(raw) != strings.TrimSpace(want) {
-		t.Errorf("AGENTS.md instructions block drifted from the template (run sdt agent init --force)")
+		t.Errorf("AGENTS.md instructions block drifted from the template (run sdt init --force)")
 	}
 
 	// The project block must still be present (user-owned content may differ).

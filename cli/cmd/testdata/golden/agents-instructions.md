@@ -29,12 +29,12 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
 | literal, pattern, batch or block | `sdt edit --old/--new [--regex] [--lines a:b] [--from-marker/--to-marker]` | `python3`/`sed -i` |
 | document state | `sdt context check/status/close` | none |
 | what SDT actually did | `sdt gain` | guesswork |
-| track delegated work | `sdt agent task start --role <role> --brief <goal> --plan <ref> --phase <phase>` | manual agent handoffs and status polling |
-| resume delegated work | `sdt agent task list` | manual task-state reconstruction |
-| delegated worktree review | `sdt agent task inspect <id>` | Git status/diff |
+| track delegated work | `sdtagent task start --role <role> --brief <goal> --plan <ref> --phase <phase>` | manual agent handoffs and status polling |
+| resume delegated work | `sdtagent task list` | manual task-state reconstruction |
+| delegated worktree review | `sdtagent task inspect <id>` | Git status/diff |
 | repository Git workflows | `sdt repo` | ad hoc Git |
-| coordinate delegated work | `sdt agent task message send|list <task-id>` | untracked agent handoffs |
-| apply accepted delegated changes | `sdt agent task apply preview|execute <task-id>` | manual worktree patch transfer |
+| coordinate delegated work | `sdtagent task message send|list <task-id>` | untracked agent handoffs |
+| apply accepted delegated changes | `sdtagent task apply preview|execute <task-id>` | manual worktree patch transfer |
 | parallel commands | `sdt parallel --cmd '<json argv>'` | shell job control |
 | colour contrast | `sdt color contrast <fg> <bg>` | a calculator |
 | image size and pixel diff | `sdt image inspect|diff` | `magick`/`sharp` |

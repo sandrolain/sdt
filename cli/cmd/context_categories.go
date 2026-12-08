@@ -11,7 +11,7 @@ import (
 // Controlled vocabulary for the `categories` frontmatter field: the kind of
 // work an analysis is (bug, issue, new feature, ...), distinct from `topics`
 // (its subject) and `objective` (the initiative). The canonical list lives in
-// context/categories.yaml, emitted by `sdt agent init`; lint canonicalizes
+// context/categories.yaml, emitted by `sdt init`; lint canonicalizes
 // aliases and reports unknown values as advisory SUGGESTIONs.
 
 // ctxCategoriesFilePath is the on-disk controlled register.

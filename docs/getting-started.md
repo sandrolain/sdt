@@ -7,7 +7,7 @@ Install SDT with Go 1.27 or later. Run the setup from the directory you want to 
 ```sh
 go install github.com/sandrolain/sdt@latest
 cd your-project
-sdt agent init --project my-project --group my-project --yes
+sdt init --project my-project --group my-project --yes
 ```
 
 The setup creates `.sdt.yaml`, `AGENTS.md`, and the `context/` directory. Review the generated instructions before using them with an agent.

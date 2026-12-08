@@ -14,7 +14,7 @@ const ctxProfileMindmap = "mindmap"
 
 // Generation profiles.
 //
-// `sdt agent init` selects every registered profile by default. Users may choose
+// `sdt init` selects every registered profile by default. Users may choose
 // a smaller set interactively or with `--with`; the stored selection is reused
 // on reruns and by `refresh`.
 //

@@ -50,11 +50,11 @@ func agentVerifyChecks() []ctxLintIssue {
 	agents, err := os.ReadFile(agentTargetDefault) //#nosec G304 -- fixed repo-path check
 	block := ""
 	if err != nil {
-		issues = append(issues, ctxLintIssue{Path: agentTargetDefault, Priority: ctxLintCritical, Message: "AGENTS.md not found (run sdt agent init)"})
+		issues = append(issues, ctxLintIssue{Path: agentTargetDefault, Priority: ctxLintCritical, Message: "AGENTS.md not found (run sdt init)"})
 	} else {
 		block = string(agents)
 		if !hasSection(block, agentSectionNameInstructions) {
-			issues = append(issues, ctxLintIssue{Path: agentTargetDefault, Priority: ctxLintCritical, Message: "missing instructions block (run sdt agent init)"})
+			issues = append(issues, ctxLintIssue{Path: agentTargetDefault, Priority: ctxLintCritical, Message: "missing instructions block (run sdt init)"})
 		}
 	}
 
@@ -66,7 +66,7 @@ func agentVerifyChecks() []ctxLintIssue {
 	for _, d := range agentVerifyWorkDirs {
 		fi, err := os.Stat(d)
 		if os.IsNotExist(err) {
-			issues = append(issues, ctxLintIssue{Path: d, Priority: ctxLintWarning, Message: "missing work directory (run sdt agent init)"})
+			issues = append(issues, ctxLintIssue{Path: d, Priority: ctxLintWarning, Message: "missing work directory (run sdt init)"})
 		} else if err != nil {
 			issues = append(issues, ctxLintIssue{Path: d, Priority: ctxLintWarning, Message: err.Error()})
 		} else if !fi.IsDir() {
@@ -96,7 +96,7 @@ func agentVerifyInstructionFiles(issues []ctxLintIssue, profiles []string) []ctx
 	for _, f := range instructionFilesFor(profiles, "", "") {
 		path := filepath.Join(sdtInstrDir, f.name)
 		if _, err := os.Stat(path); os.IsNotExist(err) {
-			issues = append(issues, ctxLintIssue{Path: path, Priority: ctxLintCritical, Message: "missing instruction file (run sdt agent init)"})
+			issues = append(issues, ctxLintIssue{Path: path, Priority: ctxLintCritical, Message: "missing instruction file (run sdt init)"})
 		} else if err != nil {
 			issues = append(issues, ctxLintIssue{Path: path, Priority: ctxLintCritical, Message: err.Error()})
 		} else if data, rerr := os.ReadFile(path); rerr == nil { //#nosec G304 -- fixed corpus path
@@ -105,7 +105,7 @@ func agentVerifyInstructionFiles(issues []ctxLintIssue, profiles []string) []ctx
 			// twice. Surfaced as a WARNING, not a CRITICAL: this command fails on
 			// CRITICALs alone, and an installed project whose generated copy predates
 			// the template must not start failing a check merely by upgrading the
-			// binary — the remedy is the same `sdt agent init --force` the obsolete
+			// binary — the remedy is the same `sdt init --force` the obsolete
 			// check names. Only the H1 finding is carried; a fenced-block defect in a
 			// module is a template bug reported by the suite, not a state this
 			// command should fail an installed project for.
@@ -114,7 +114,7 @@ func agentVerifyInstructionFiles(issues []ctxLintIssue, profiles []string) []ctx
 					continue
 				}
 				issue.Priority = ctxLintWarning
-				issue.Message += " (generated module: fix the template, then re-run `sdt agent init --force`)"
+				issue.Message += " (generated module: fix the template, then re-run `sdt init --force`)"
 				issues = append(issues, issue)
 			}
 		}
@@ -123,7 +123,7 @@ func agentVerifyInstructionFiles(issues []ctxLintIssue, profiles []string) []ctx
 	for _, name := range obsoleteInstructionFiles(profiles) {
 		path := filepath.Join(sdtInstrDir, name)
 		if _, err := os.Stat(path); err == nil {
-			issues = append(issues, ctxLintIssue{Path: path, Priority: ctxLintWarning, Message: "obsolete instruction file (use sdt agent init --force to remove)"})
+			issues = append(issues, ctxLintIssue{Path: path, Priority: ctxLintWarning, Message: "obsolete instruction file (use sdt init --force to remove)"})
 		}
 	}
 
@@ -163,8 +163,8 @@ instruction files:
 Exits non-zero when CRITICAL issues are found.
 
 Examples:
-  sdt agent verify
-  sdt agent verify --format json`,
+  sdt context verify
+  sdt context verify --format json`,
 	Args: cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
 		issues := agentVerifyChecks()

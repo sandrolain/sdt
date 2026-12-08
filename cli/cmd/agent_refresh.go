@@ -17,7 +17,7 @@ var agentRefreshCmd = &cobra.Command{
   agent refresh    refresh context/instructions/, .agents/skills/ and the
                    AGENTS.md instructions block
 
-It is the narrow alternative to ` + "`sdt agent init --force`" + `: it never asks
+It is the narrow alternative to ` + "`sdt init --force`" + `: it never asks
 questions or rewrites the project identity. When an SDT-managed .gitignore block
 exists, it refreshes that block's generated-file entries while preserving the
 stored scope and all content outside the block. It never creates an ignore block
@@ -27,13 +27,13 @@ for a project that has none. It does not touch the write-once
 briefing/onboarding.md). The one key it writes is ` + "`instructions.profiles`" + `, and only
 when ` + "`--with`" + ` names a selection to store.
 
-Like ` + "`sdt agent init`" + `, it acts on the **current directory**: identity comes
+Like ` + "`sdt init`" + `, it acts on the **current directory**: identity comes
 from the .sdt.yaml there, and it does not walk up to a parent project. Run
-` + "`sdt agent init`" + ` in a directory that has none.`,
+` + "`sdt init`" + ` in a directory that has none.`,
 	Run: func(cmd *cobra.Command, args []string) {
 		cfg := loadProjectConfig(sdtConfigFile)
 		if cfg == nil {
-			exitWithError(cmd, fmt.Errorf("no %s in this directory: run `sdt agent init` first", sdtConfigFile))
+			exitWithError(cmd, fmt.Errorf("no %s in this directory: run `sdt init` first", sdtConfigFile))
 			return
 		}
 		var results []FileResult
@@ -77,5 +77,5 @@ from the .sdt.yaml there, and it does not walk up to a parent project. Run
 func init() {
 	agentRefreshCmd.Flags().String("target", agentTargetDefault, "Output instruction file")
 	agentRefreshCmd.Flags().StringArray("with", nil, "Optional generation profile to add (repeatable): "+strings.Join(agentProfileSlugs()[1:], ", "))
-	agentCmd.AddCommand(agentRefreshCmd)
+	contextCmd.AddCommand(agentRefreshCmd)
 }

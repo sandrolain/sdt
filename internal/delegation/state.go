@@ -59,6 +59,10 @@ type Task struct {
 	SchemaVersion            int                       `json:"schema_version"`
 	ID                       string                    `json:"id"`
 	Brief                    string                    `json:"brief,omitempty"`
+	TaskSetRevision          uint64                    `json:"task_set_revision,omitempty"`
+	TaskSetDigest            string                    `json:"task_set_digest,omitempty"`
+	TaskSetTaskID            string                    `json:"task_set_task_id,omitempty"`
+	TaskSetTaskDigest        string                    `json:"task_set_task_digest,omitempty"`
 	Status                   TaskStatus                `json:"status"`
 	Role                     string                    `json:"role"`
 	PlanReference            string                    `json:"plan_reference,omitempty"`
@@ -235,6 +239,11 @@ func NewStore(projectRoot string) *Store {
 	return &Store{root: filepath.Join(projectRoot, ".sdt", "delegation")}
 }
 
+// NewOrchestrationStore keeps first-release agent state separate from legacy delegation records.
+func NewOrchestrationStore(projectRoot string) *Store {
+	return &Store{root: filepath.Join(projectRoot, ".sdt", "agent")}
+}
+
 func (s *Store) Root() string { return s.root }
 
 func (s *Store) Create(task Task) error {
@@ -311,6 +320,10 @@ func (s *Store) Inbox() ([]InboxItem, error) {
 	if err != nil {
 		return nil, err
 	}
+	return inboxForTasks(tasks), nil
+}
+
+func inboxForTasks(tasks []Task) []InboxItem {
 	items := make([]InboxItem, 0)
 	for _, task := range tasks {
 		item := InboxItem{TaskID: task.ID, Status: task.Status, Revision: task.Revision, UpdatedAt: task.UpdatedAt}
@@ -337,7 +350,7 @@ func (s *Store) Inbox() ([]InboxItem, error) {
 		items = append(items, item)
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].UpdatedAt.After(items[j].UpdatedAt) })
-	return items, nil
+	return items
 }
 
 func (s *Store) ReadBrokerState() (BrokerState, error) {
@@ -1213,7 +1226,10 @@ func (s *Store) write(task Task) error {
 	if err != nil {
 		return err
 	}
-	return atomicWrite(s.statePath(task.ID), append(data, '\n'))
+	if err := atomicWrite(s.statePath(task.ID), append(data, '\n')); err != nil {
+		return err
+	}
+	return s.appendTaskEvents(task)
 }
 
 func atomicWrite(path string, data []byte) error {

@@ -157,7 +157,7 @@ func TestRoleProjectLayerAssumptionFooter(t *testing.T) {
 		"### Open assumptions",
 		"never left as silent rules",
 		"context/instructions/project.md",
-		"sdt agent roles init --force",
+		"sdt context roles init --force",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("project layer missing %q:\n%s", want, body)

@@ -17,9 +17,9 @@ instruction files and temporary files for this project.
 - `notes/` — free-form annotations
 - `questions/` — open questions / points awaiting user decision (`sources` link back to origin)
 - `tasks/` — task checklists (one file per plan by default, phases as `## Phase` sections)
-- `trash/` — obsolete generated files moved by `sdt agent init --force` (history)
+- `trash/` — obsolete generated files moved by `sdt init --force` (history)
 - `instructions/` — agent instruction files (referenced by AGENTS.md)
-- `roles/` — generated role profiles (`<slug>.md`) + `shared.md` (see `sdt agent roles`)
+- `roles/` — generated role profiles (`<slug>.md`) + `shared.md` (see `sdt context roles`)
 - `scripts/` — reusable utility scripts (`index.md` lists them; see `instructions/scripts.md`)
 - `index.md` — generated knowledge index (reindex/lint)
 - `tmp/` — temporary and scratch files (never outside this project)
@@ -33,7 +33,7 @@ instruction files and temporary files for this project.
   - `context/notes/<YYYYMMDD-HHMMSS>-<slug>.md`
   - `context/tasks/<YYYYMMDD-HHMMSS>-<slug-plan>.md` — task checklist, phases as sections (`-<stream>.md` on a split)
   - `context/trash/<relative path>` — what `sdt context rm` discarded, and the
-    obsolete generated files `sdt agent init --force` moves aside
+    obsolete generated files `sdt init --force` moves aside
 - `architecture/` files are living documents without a date; decisions are
   append-only and numbered (`decisions/0001-<slug>.md`).
 - `context/` files use concise technical language. Cut fluff,

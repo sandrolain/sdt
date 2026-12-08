@@ -41,7 +41,7 @@ Alternatively, install the CLI directly with Go:
 ```bash
 go install github.com/sandrolain/sdt@latest
 cd your-project
-sdt agent init --project my-project --group my-project --yes
+sdt init --project my-project --group my-project --yes
 ```
 
 Bootstrap writes `.sdt.yaml`, `AGENTS.md` and the `context/` skeleton — conventions agents read first (`--project`/`--group` name the project and its grouping scope; `--yes` takes the defaults). Requires Go 1.27+. Then put one real question in:
@@ -186,7 +186,7 @@ The viewer speaks ACP over the agent's stdio, asks for your approval on every to
 
 - **Typed document registry** — create, list, search, reindex and lint the corpus through one uniform CLI (`sdt context …`); statuses are validated per kind, and 18 document kinds cover analyses, plans, decisions, wiki, research, worklog and more (`sdt context status vocab`).
 - **Search that reaches meaning** — ranked section-level search fusing a lexical index with semantic embeddings (RRF) from built-in pure-Go models: no downloads, no network (`sdt context search --semantic`).
-- **Agent instructions as generated artefacts** — `AGENTS.md`, per-command docs, instruction files and role profiles are generated from templates and verified against the binary (`sdt agent verify`, `sdt agent doctor`).
+- **Agent instructions as generated artefacts** — `AGENTS.md`, per-command docs, instruction files and role profiles are generated from templates and verified against the binary (`sdt context verify`, `sdt context doctor`).
 - **Wiki pipeline** — ingestion converts sources (docling / markitdown / OCR) into wiki pages with checked relations; `refs/` keeps the immutable evidence (`sdt context ingest`, `sdt context wiki lint`).
 - **A developer toolbox on the side** — deterministic commands for encoding, hashing and cryptography, JWT handling, conversions, templating and network diagnostics, all pipe-friendly with machine-readable output.
 - **Zero CGO, cross-platform** — pure Go; Linux, macOS, Windows.

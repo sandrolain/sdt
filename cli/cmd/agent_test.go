@@ -1462,7 +1462,7 @@ func TestAgentInstructionsBlock(t *testing.T) {
 	}
 
 	ref, _ := os.ReadFile(filepath.Join(dir, "context/instructions/reference.md"))
-	if !strings.Contains(string(ref), "sdt agent init") {
+	if !strings.Contains(string(ref), "sdt init") {
 		t.Errorf("expected reference.md to cover agent init:\n%s", ref)
 	}
 	if !strings.Contains(string(ref), "sdt manifest --format json") {
@@ -1501,7 +1501,7 @@ func TestAgentInstructionsBlock(t *testing.T) {
 	// tool verbs are delegated to `sdt schema`, so the file stays a page an agent
 	// reads on demand rather than a reference it drowns in.
 	cli, _ := os.ReadFile(filepath.Join(dir, "context/instructions/cli.md"))
-	for _, want := range []string{"sdt context new|path|list", "sdt read -p", "sdt context check", "sdt grep", "sdt agent doctor|verify|gate|refresh", "`sdt schema`", "context/instructions/reference.md"} {
+	for _, want := range []string{"sdt context new|path|list", "sdt read -p", "sdt context check", "sdt grep", "sdt context doctor|verify|refresh", "`sdt schema`", "context/instructions/reference.md"} {
 		if !strings.Contains(string(cli), want) {
 			t.Errorf("expected %q in cli.md:\n%s", want, cli)
 		}
@@ -2669,7 +2669,7 @@ func TestAgentAnalysisTemplateCoherence(t *testing.T) {
 // template and its generated file: context/instructions/<name>.md must equal
 // the template body rendered with markers. project.md is excluded (it
 // substitutes project/group identity). A failure means a template changed
-// without `sdt agent init --force`.
+// without `sdt init --force`.
 //
 // context/ is gitignored (the repo tracks code only), so the generated
 // workspace is absent on a fresh CI checkout; the guard is local-only and
@@ -2690,7 +2690,7 @@ func TestGeneratedInstructionsMatchTemplates(t *testing.T) {
 		}
 		name := agentGeneratedMarkerName(filepath.Base(sdtInstrDir), f.name)
 		if string(data) != agentRenderGenerated(name, f.body) {
-			t.Errorf("drift in %s: template differs from the committed generated file (run sdt agent init --force)", path)
+			t.Errorf("drift in %s: template differs from the committed generated file (run sdt init --force)", path)
 		}
 	}
 }

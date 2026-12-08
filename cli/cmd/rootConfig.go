@@ -4,13 +4,15 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/goccy/go-yaml"
+	"github.com/sandrolain/sdt/internal/agentconfig"
+	"github.com/sandrolain/sdt/internal/projectconfig"
 	"github.com/sandrolain/sdt/internal/usage"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -79,45 +81,10 @@ type ProjectAgentConfig struct {
 }
 
 // DelegationConfig is the project's ordered ACP agent pool and task limits.
-type DelegationConfig struct {
-	Agents           []DelegationAgentConfig    `json:"agents,omitempty" yaml:"agents"`
-	MaxAttempts      int                        `json:"max_attempts,omitempty" yaml:"max_attempts"`
-	MaxDuration      string                     `json:"max_duration,omitempty" yaml:"max_duration"`
-	Trace            bool                       `json:"trace,omitempty" yaml:"trace"`
-	Groups           []DelegationGroupConfig    `json:"groups,omitempty" yaml:"groups"`
-	PermissionPolicy []DelegationPermissionRule `json:"permission_policy,omitempty" yaml:"permission_policy"`
-}
-
-// DelegationAgentConfig is one ordered candidate in delegation.agents.
-type DelegationAgentConfig struct {
-	Name              string   `json:"name" yaml:"name"`
-	Adapter           string   `json:"adapter,omitempty" yaml:"adapter"`
-	ContractID        string   `json:"contract,omitempty" yaml:"contract"`
-	MutationScope     []string `json:"mutation_scope,omitempty" yaml:"mutation_scope"`
-	ProbeRoot         string   `json:"probe_root,omitempty" yaml:"probe_root"`
-	Command           []string `json:"command" yaml:"command"`
-	Model             string   `json:"model" yaml:"model"`
-	Roles             []string `json:"roles" yaml:"roles"`
-	Capabilities      []string `json:"capabilities,omitempty" yaml:"capabilities"`
-	AvailabilityGroup string   `json:"availability_group,omitempty" yaml:"availability_group"`
-	Concurrency       int      `json:"concurrency,omitempty" yaml:"concurrency"`
-	Cooldown          string   `json:"cooldown,omitempty" yaml:"cooldown"`
-}
-
-// DelegationGroupConfig configures a shared provider/account capacity group.
-type DelegationGroupConfig struct {
-	Name        string `json:"name" yaml:"name"`
-	Concurrency int    `json:"concurrency" yaml:"concurrency"`
-}
-
-// DelegationPermissionRule maps a request capability to allow, deny, or ask.
-type DelegationPermissionRule struct {
-	Capability string `json:"capability" yaml:"capability"`
-	Operation  string `json:"operation,omitempty" yaml:"operation"`
-	Scope      string `json:"scope,omitempty" yaml:"scope"`
-	Decision   string `json:"decision" yaml:"decision"`
-	ValidFor   string `json:"valid_for,omitempty" yaml:"valid_for"`
-}
+type DelegationConfig = agentconfig.DelegationConfig
+type DelegationAgentConfig = agentconfig.DelegationAgentConfig
+type DelegationGroupConfig = agentconfig.DelegationGroupConfig
+type DelegationPermissionRule = agentconfig.DelegationPermissionRule
 
 // UsageConfig is the `usage:` block. Arguments and CPU default off; Enabled and
 // Memory are pointers so absent keys preserve their default-on behavior.
@@ -346,26 +313,22 @@ func findProjectConfigAt() (*ProjectConfig, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	for {
-		path := filepath.Join(dir, ".sdt.yaml")
-		data, err := os.ReadFile(path) //#nosec G304 -- user-controlled project root
-		if err == nil {
-			var cfg ProjectConfig
-			if uerr := yaml.Unmarshal(data, &cfg); uerr == nil {
-				return &cfg, dir, nil
-			}
-		}
-		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
-			// A nested repository must not silently inherit an unrelated parent project's config.
-			break
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			break
-		}
-		dir = parent
+	dir, err = projectconfig.FindRoot(dir)
+	if errors.Is(err, projectconfig.ErrNotFound) {
+		return nil, "", nil
 	}
-	return nil, "", nil
+	if err != nil {
+		return nil, "", err
+	}
+	var cfg ProjectConfig
+	if err := projectconfig.Load(dir, &cfg); err != nil {
+		// Preserve the current CLI behavior for malformed project configuration.
+		if errors.Is(err, projectconfig.ErrMalformed) {
+			return nil, "", nil
+		}
+		return nil, "", err
+	}
+	return &cfg, dir, nil
 }
 
 // usageRoot resolves where the counted log lives, or "" when it is off: the

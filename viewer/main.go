@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -9,12 +10,12 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"path/filepath"
 	"runtime"
 	"strconv"
 	"syscall"
 	"time"
 
+	"github.com/sandrolain/sdt/internal/projectconfig"
 	"github.com/spf13/cobra"
 
 	"github.com/sandrolain/sdt/internal/logging"
@@ -28,7 +29,7 @@ var (
 )
 
 // sdtConfigFile is the project marker file used for discovery.
-const sdtConfigFile = ".sdt.yaml"
+const sdtConfigFile = projectconfig.Filename
 
 var (
 	// listen is the HTTP serve entry (timeout-guarded per gosec G114);
@@ -239,41 +240,20 @@ func watchForShutdown(s *server) {
 // passed explicitly for tests; "" resolves to os.Getwd().
 func resolveRoot(rootFlag, cwd string) (string, error) {
 	if rootFlag != "" {
-		abs, err := filepath.Abs(rootFlag)
-		if err != nil {
-			return "", err
-		}
-		info, err := os.Stat(abs)
+		root, err := projectconfig.CanonicalRoot(rootFlag)
 		if err != nil {
 			return "", fmt.Errorf("resolve --root: %w", err)
 		}
-		if !info.IsDir() {
-			return "", fmt.Errorf("resolve --root: %s is not a directory", abs)
-		}
-		return abs, nil
+		return root, nil
 	}
-	if cwd == "" {
-		var err error
-		cwd, err = os.Getwd()
-		if err != nil {
-			return "", err
+	root, err := projectconfig.FindRoot(cwd)
+	if err != nil {
+		if errors.Is(err, projectconfig.ErrNotFound) {
+			return "", fmt.Errorf("no %s found upward from %s and no --root given; use --root <dir> or run inside a project", sdtConfigFile, cwd)
 		}
+		return "", err
 	}
-	dir := cwd
-	for {
-		if _, err := os.Stat(filepath.Join(dir, sdtConfigFile)); err == nil {
-			return dir, nil
-		}
-		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
-			break
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			break
-		}
-		dir = parent
-	}
-	return "", fmt.Errorf("no %s found upward from %s and no --root given; use --root <dir> or run inside a project", sdtConfigFile, cwd)
+	return root, nil
 }
 
 // browserCmd returns the launcher command for the given OS and URL.

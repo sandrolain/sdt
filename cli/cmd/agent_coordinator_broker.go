@@ -817,7 +817,7 @@ func runCoordinatorTaskCommand(ctx context.Context, root, executable string, arg
 }
 
 func enqueueProjectTaskTransitions(root string, store *delegation.Store) error {
-	tasks, err := delegation.NewStore(root).List()
+	tasks, err := delegation.NewOrchestrationStore(root).List()
 	if err != nil {
 		return err
 	}

@@ -82,7 +82,7 @@ func roleFrontmatter(r roleDescriptor, project string, now time.Time) string {
 // rolePreferencesStub is the initial user-owned preferences body. --force never
 // touches this scope.
 func rolePreferencesStub() string {
-	return "## User preferences\n\n(_user-owned_: `sdt agent roles init --force` never overwrites this block; the\nuser edits it directly.)\n"
+	return "## User preferences\n\n(_user-owned_: `sdt context roles init --force` never overwrites this block; the\nuser edits it directly.)\n"
 }
 
 // renderRoleProfile renders the full generated profile document for one role in

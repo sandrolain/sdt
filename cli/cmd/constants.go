@@ -1,5 +1,7 @@
 package cmd
 
+import "github.com/sandrolain/sdt/internal/agentroles"
+
 const (
 	// Subcommand names used in multiple command files.
 	cmdDec     = "dec"
@@ -32,7 +34,7 @@ const (
 	// SDT project config file name.
 	sdtConfigFile = ".sdt.yaml"
 
-	// context/ working directory layout created by sdt agent init.
+	// context/ working directory layout created by sdt init.
 	sdtWorkDir         = "context"
 	readmeFile         = "README.md"
 	sdtPlanDir         = "context/plan"
@@ -98,14 +100,15 @@ const (
 
 	// Role slugs, the closed register namespace. Kept as constants so the same
 	// literal is never repeated across register/templates/derivation.
-	roleSlugPM        = "pm"
-	roleSlugBackend   = "backend"
-	roleSlugFrontend  = "frontend"
-	roleSlugArchitect = "architect"
-	roleSlugReviewer  = "reviewer"
-	roleSlugQA        = "qa"
-	roleSlugDevops    = "devops"
-	roleSlugEditor    = "editor"
+	roleSlugPM        = agentroles.ProjectManager
+	roleSlugBackend   = agentroles.Backend
+	roleSlugFrontend  = agentroles.Frontend
+	roleSlugArchitect = agentroles.Architect
+	roleSlugReviewer  = agentroles.Reviewer
+	roleSlugQA        = agentroles.Quality
+	roleSlugDevops    = agentroles.DevOps
+	roleSlugDocs      = agentroles.Documentation
+	roleSlugEditor    = agentroles.Editor
 
 	// Context work file task status values.
 	taskStatusTodo      = "todo"

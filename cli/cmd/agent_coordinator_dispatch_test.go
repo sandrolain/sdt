@@ -15,18 +15,21 @@ func TestCoordinatorTaskDispatcherUsesNativeArgsAndReplaysExistingTask(t *testin
 	root := t.TempDir()
 	item := delegation.CoordinatorWorkItem{ID: "work1", Brief: "Host-approved task brief", Plan: "context/plan/current.md", Phase: "Phase 2", Capabilities: []string{"file-read", "file-write"}}
 	var calls int
-	dispatch := coordinatorTaskDispatcherWith(root, func(_ context.Context, gotRoot, executable string, args []string) error {
+	dispatch := coordinatorTaskDispatcherWithExecutable(root, func() (string, error) { return "/fake/sdtagent", nil }, func(_ context.Context, gotRoot, executable string, args []string) error {
 		calls++
 		if gotRoot != root || executable == "" {
 			t.Fatalf("native command target = %q %q", gotRoot, executable)
 		}
+		if strings.Join(args, "\x00") == "task\x00broker\x00reload" {
+			return nil
+		}
 		joined := strings.Join(args, "\x00")
-		for _, want := range []string{"agent", "task", "start", "--id", delegationTaskIDFromArgs(args), "--role", "backend", "--brief", item.Brief, "--plan", item.Plan, "--phase", item.Phase, "--capability", "file-read", "file-write"} {
+		for _, want := range []string{"task", "start", "--id", delegationTaskIDFromArgs(args), "--role", "backend", "--brief", item.Brief, "--plan", item.Plan, "--phase", item.Phase, "--capability", "file-read", "file-write"} {
 			if !strings.Contains(joined, want) {
 				t.Errorf("native argv %q lacks %q", joined, want)
 			}
 		}
-		store := delegation.NewStore(gotRoot)
+		store := delegation.NewOrchestrationStore(gotRoot)
 		return store.Create(delegation.Task{ID: delegationTaskIDFromArgs(args), Brief: item.Brief, Role: "backend", PlanReference: item.Plan, PlanPhase: item.Phase, RequiredCapabilities: item.Capabilities, Deadline: time.Now().Add(time.Hour)})
 	})
 	taskID := "coord12345678901234567890123456789012"
@@ -36,8 +39,8 @@ func TestCoordinatorTaskDispatcherUsesNativeArgsAndReplaysExistingTask(t *testin
 	if err := dispatch(context.Background(), taskID, item, "backend"); err != nil {
 		t.Fatal(err)
 	}
-	if calls != 1 {
-		t.Fatalf("native start command ran %d times, want one", calls)
+	if calls != 2 {
+		t.Fatalf("reload/start commands ran %d times, want one pair", calls)
 	}
 	if err := dispatch(context.Background(), taskID, item, "reviewer"); err == nil {
 		t.Fatal("conflicting action replay was accepted")

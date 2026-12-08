@@ -3,7 +3,7 @@
 **Every profile in `context/roles/` references this file. Read it before
 any role profile.** It is the shared layer: rules common to all roles live here
 once, profiles never restate them. Generated from the same closed register the
-CLI uses, so the table below cannot drift from `sdt agent roles show`.
+CLI uses, so the table below cannot drift from `sdt context roles show`.
 
 ## Role register (closed)
 
@@ -36,7 +36,7 @@ Each profile is three marker-delimited layers:
 2. **`project`** — role-relevant project facts: stack, repo layout, real
    build/test/lint commands, conventions with concrete paths. Derived from repo
    evidence or answered by the user (≤3 targeted questions). Regenerated
-   independently by `sdt agent roles init --force`.
+   independently by `sdt context roles init --force`.
 3. **`preferences`** — user-owned. `--force` never overwrites it;
    only the user edits it. Keep it short and role-relevant.
 
@@ -80,8 +80,8 @@ structure, point 7):
 Use the standardized claims: **passed** (ran and verified), **expected**
 (written, not run), **inferred** (static analysis only). Close phases with the
 verify-step and record verdicts in the task-file `## Review` block
-(CONFIRMED / DISPROVED / UNVERIFIED / DISCREPANT). Deterministic gates: `sdt agent verify`,
-`sdt agent doctor`.
+(CONFIRMED / DISPROVED / UNVERIFIED / DISCREPANT). Deterministic gates: `sdt context verify`,
+`sdt context doctor`.
 
 ## Profile body rules
 

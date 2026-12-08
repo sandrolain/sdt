@@ -15,6 +15,8 @@ type ToolboxRow struct {
 	Operation string
 	// Display is the markdown cell: the invocation as the agent should type it.
 	Display string
+	// Executable is the CLI binary name; empty means the main sdt binary.
+	Executable string
 	// Command is the top-level command name the row depends on.
 	Command string
 	// Subcommands are the subcommands the Display names, if any.
@@ -35,6 +37,7 @@ type ToolboxRow struct {
 // The command names that appear on more than one row, so the table's data and
 // the gate's lookups agree on one spelling.
 const (
+	toolboxExecutableAgent  = "sdtagent"
 	toolboxCmdContext       = "context"
 	toolboxCmdRead          = "read"
 	toolboxCmdAgent         = "agent"
@@ -125,10 +128,10 @@ func ToolboxRows() []ToolboxRow {
 		},
 		{
 			Operation:   "agent contracts",
-			Display:     "`sdt agent contracts list`",
-			Command:     toolboxCmdAgent,
-			Subcommands: []string{"contracts"},
-			Path:        []string{toolboxCmdAgent, "contracts", "list"},
+			Display:     "`sdtagent contracts list`",
+			Executable:  toolboxExecutableAgent,
+			Command:     "contracts",
+			Path:        []string{"contracts", "list"},
 			Replaces:    toolboxReplaceGuesswork,
 		},
 		{
@@ -192,32 +195,42 @@ func ToolboxRows() []ToolboxRow {
 			Replaces: "none",
 		},
 		{
+			Operation: "freeze a plan revision for agent import",
+			Display:   "`sdt context plan export <plan>`",
+			Command:   toolboxCmdContext,
+			Path:      []string{toolboxCmdContext, "plan", "export"},
+			Replaces:  "manual task-set transcription",
+		},
+		{
 			Operation: "what SDT actually did",
 			Display:   "`sdt gain`",
 			Command:   "gain",
 			Replaces:  toolboxReplaceGuesswork,
 		},
 		{
-			Operation: "track delegated work",
-			Display:   "`sdt agent task start --role <role> --brief <goal> --plan <ref> --phase <phase>`",
-			Command:   toolboxCmdAgent,
-			Path:      []string{toolboxCmdAgent, toolboxSubTask, "start"},
-			Flags:     []string{"role", "brief", "plan", "phase"},
-			Replaces:  "manual agent handoffs and status polling",
+			Operation:  "track delegated work",
+			Display:    "`sdtagent task start --role <role> --brief <goal> --plan <ref> --phase <phase>`",
+			Executable: toolboxExecutableAgent,
+			Command:    toolboxSubTask,
+			Path:       []string{toolboxSubTask, "start"},
+			Flags:      []string{"role", "brief", "plan", "phase"},
+			Replaces:   "manual agent handoffs and status polling",
 		},
 		{
-			Operation: "resume delegated work",
-			Display:   "`sdt agent task list`",
-			Command:   toolboxCmdAgent,
-			Path:      []string{toolboxCmdAgent, toolboxSubTask, "list"},
-			Replaces:  "manual task-state reconstruction",
+			Operation:  "resume delegated work",
+			Display:    "`sdtagent task list`",
+			Executable: toolboxExecutableAgent,
+			Command:    toolboxSubTask,
+			Path:       []string{toolboxSubTask, "list"},
+			Replaces:   "manual task-state reconstruction",
 		},
 		{
-			Operation: "delegated worktree review",
-			Display:   "`sdt agent task inspect <id>`",
-			Command:   toolboxCmdAgent,
-			Path:      []string{toolboxCmdAgent, toolboxSubTask, toolboxSubInspect},
-			Replaces:  "Git status/diff",
+			Operation:  "delegated worktree review",
+			Display:    "`sdtagent task inspect <id>`",
+			Executable: toolboxExecutableAgent,
+			Command:    toolboxSubTask,
+			Path:       []string{toolboxSubTask, toolboxSubInspect},
+			Replaces:   "Git status/diff",
 		},
 		{
 			Operation: "repository Git workflows",
@@ -229,18 +242,20 @@ func ToolboxRows() []ToolboxRow {
 			Replaces: "ad hoc Git",
 		},
 		{
-			Operation: "coordinate delegated work",
-			Display:   "`sdt agent task message send|list <task-id>`",
-			Command:   toolboxCmdAgent,
-			Path:      []string{toolboxCmdAgent, toolboxSubTask, "message"},
-			Replaces:  "untracked agent handoffs",
+			Operation:  "coordinate delegated work",
+			Display:    "`sdtagent task message send|list <task-id>`",
+			Executable: toolboxExecutableAgent,
+			Command:    toolboxSubTask,
+			Path:       []string{toolboxSubTask, "message"},
+			Replaces:   "untracked agent handoffs",
 		},
 		{
-			Operation: "apply accepted delegated changes",
-			Display:   "`sdt agent task apply preview|execute <task-id>`",
-			Command:   toolboxCmdAgent,
-			Path:      []string{toolboxCmdAgent, toolboxSubTask, "apply"},
-			Replaces:  "manual worktree patch transfer",
+			Operation:  "apply accepted delegated changes",
+			Display:    "`sdtagent task apply preview|execute <task-id>`",
+			Executable: toolboxExecutableAgent,
+			Command:    toolboxSubTask,
+			Path:       []string{toolboxSubTask, "apply"},
+			Replaces:   "manual worktree patch transfer",
 		},
 		{
 			Operation: "parallel commands",

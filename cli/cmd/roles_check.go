@@ -41,10 +41,10 @@ type roleCheckFinding struct {
 
 // Remediation hints shared by the check, doctor mirror and lint mirror.
 const (
-	roleCheckHintMissing      = "run `sdt agent roles init` to generate the missing profile"
+	roleCheckHintMissing      = "run `sdt context roles init` to generate the missing profile"
 	roleCheckHintUnregistered = "remove the file or register the role in cli/cmd/agentroles.go"
-	roleCheckHintDrift        = "run `sdt agent roles init --force` to regenerate the generated layers"
-	roleCheckHintCreated      = "fix the `created` frontmatter (RFC3339) or regenerate with `sdt agent roles init --force`"
+	roleCheckHintDrift        = "run `sdt context roles init --force` to regenerate the generated layers"
+	roleCheckHintCreated      = "fix the `created` frontmatter (RFC3339) or regenerate with `sdt context roles init --force`"
 	roleCheckHintOverlap      = "one role owns each path and another reviews it; resolve in the project layers or the register"
 )
 
@@ -260,11 +260,11 @@ var agentRolesCheckCmd = &cobra.Command{
   - owner/reviewer overlap: no path may be claimed by more than one role.
 
 Exits non-zero when any CRITICAL finding exists. Advisory mirrors of these
-checks surface in ` + "`sdt context lint`" + ` and ` + "`sdt agent doctor`" + `.
+checks surface in ` + "`sdt context lint`" + ` and ` + "`sdt context doctor`" + `.
 
 Examples:
-  sdt agent roles check
-  sdt agent roles check --format json`,
+  sdt context roles check
+  sdt context roles check --format json`,
 	Args: cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
 		findings := roleCheckFindings()

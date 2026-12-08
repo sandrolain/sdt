@@ -11,7 +11,7 @@ import (
 // Controlled subject vocabulary for `context/*.md` frontmatter: `topics` (what
 // a document is about) and `entities` (named things it mentions). Distinct from
 // `objective` (the initiative/group key). The canonical list lives in
-// context/topics.yaml, emitted by `sdt agent init`; lint canonicalizes aliases
+// context/topics.yaml, emitted by `sdt init`; lint canonicalizes aliases
 // and reports unknown values as advisory SUGGESTIONs.
 
 // ctxTopicsFilePath is the on-disk controlled register.
