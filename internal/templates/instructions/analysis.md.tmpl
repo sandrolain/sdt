@@ -4,21 +4,20 @@ title: "Analysis Documents"
 summary: "Analysis documents: investigation, evidence, options and the recommendation a plan derives from."
 ---
 
-`context/analysis/<YYYYMMDD-HHMMSS>-<slug>.md` hold investigation and
-implementation plans. They are important while open, less once implemented.
+Analyses live at `context/analysis/<YYYYMMDD-HHMMSS>-<slug>.md`.
 
 ## Create
 
-Create a new analysis with the CLI (scaffolds the dated path and frontmatter):
-
 ```bash
-sdt context new --type analysis --title "<title>" [--objective <slug>] [--prior-art] [--todo <id>]
+sdt context new --type analysis --title "<English title>" [--objective <slug>] [--prior-art] [--todo <id>]
 ```
 
-A new analysis is created **`draft`** — started, not yet concluded. Promote it to
-`active` when concluded and its recommendation is ready, with or without a plan; it is `categories`, never the status, that records
-information-only (`research`) versus implementation. Set `completed` only when the
-user decides the analysis is closed (see `sdt context close`).
+Pass an English `--title` in any conversation language. The CLI derives the
+filename slug from it. Use English kebab-case for an explicit `--slug`.
+
+Analyses start as `draft`. Set `active` when the recommendation is ready, with
+or without a plan. The user decides when to set `completed` (`sdt context close`).
+`categories` distinguishes information-only (`research`) from implementation.
 
 
 ## Purpose

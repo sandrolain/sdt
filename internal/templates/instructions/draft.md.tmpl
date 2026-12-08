@@ -28,13 +28,14 @@ a full analysis (authoring or extending); all three converge on a
      append the note to its body under a `## Notes` section (create the heading
      when absent) and refresh `updated` with `sdt context touch`.
    - If **none or more than one** matches, create a new draft:
-     `sdt context new --type analysis --title "<derived title>" --status draft
-     --objective <slug> --input "<note>"`. Omit `--objective` when nothing
-     resolves. Never block the capture on a question; never guess a merge.
-3. **Derive a title and summary** from the note (first meaningful line as the
-   title; one or two sentences as `summary`). Keep the note itself verbatim in
-   the body.
-4. **Report** the file the capture touched (path, created vs appended).
+     use the note's first meaningful line for the title and summarize the note
+     in one or two sentences. Write both in English before running
+     `sdt context new --type analysis --title "<English title>" --status draft
+     --objective <slug> --summary "<English summary>" --input "<note>"`.
+     Follow `analysis.md` for the filename slug. Omit `--objective` when nothing
+     resolves. Keep the note verbatim in the body. Never block the capture on a
+     question; never guess a merge.
+3. **Report** the file the capture touched (path, created vs appended).
 
 ## Rules
 
