@@ -165,6 +165,8 @@ type Attempt struct {
 	ID                 string    `json:"id"`
 	Agent              string    `json:"agent"`
 	Model              string    `json:"model"`
+	SessionID          string    `json:"session_id,omitempty"`
+	SessionIdentity    string    `json:"session_identity,omitempty"`
 	Status             string    `json:"status"`
 	StartedAt          time.Time `json:"started_at"`
 	FinishedAt         time.Time `json:"finished_at,omitempty"`

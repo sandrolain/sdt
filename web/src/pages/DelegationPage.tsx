@@ -4,9 +4,12 @@ import { documentRoute } from "../lib/documentRoutes";
 import { formatFieldDateTime } from "../lib/frontmatter";
 import { Icon } from "../lib/icon";
 import {
+  fetchDelegatedTaskMessages,
   fetchDelegatedTasks,
   planScopeLabel,
+  sendDelegatedTaskMessage,
   type DelegatedTask,
+  type DelegatedTaskMessage,
   type DelegatedTasksSnapshot,
 } from "../lib/delegation";
 
@@ -286,6 +289,8 @@ function TaskDetails({ task }: { task: DelegatedTask }) {
         <p>{task.next_action}</p>
       </section>
 
+      <TaskMessages key={task.id} task={task} />
+
       {task.recent_activity?.length ? (
         <details className="delegation-activity">
           <summary>Recent activity</summary>
@@ -315,6 +320,141 @@ function TaskDetails({ task }: { task: DelegatedTask }) {
       ) : null}
     </article>
   );
+}
+
+function TaskMessages({ task }: { task: DelegatedTask }) {
+  const [messages, setMessages] = useState<DelegatedTaskMessage[] | null>(null);
+  const [draft, setDraft] = useState("");
+  const [pendingRequest, setPendingRequest] = useState<{ text: string; id: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    let loading = false;
+    const load = () => {
+      if (loading) return;
+      loading = true;
+      fetchDelegatedTaskMessages(task.id)
+        .then((value) => {
+          if (!cancelled) {
+            setMessages(value);
+            setError(null);
+          }
+        })
+        .catch((reason: unknown) => {
+          if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason));
+        })
+        .finally(() => {
+          loading = false;
+        });
+    };
+    load();
+    const timer = window.setInterval(load, refreshIntervalMS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [task.id]);
+
+  const send = async (event: SyntheticEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const text = draft.trim();
+    if (!text || !task.agent || sending || task.status !== "running") return;
+    const request =
+      pendingRequest?.text === text ? pendingRequest : { text, id: taskMessageRequestID() };
+    setPendingRequest(request);
+    setSending(true);
+    setError(null);
+    try {
+      await sendDelegatedTaskMessage(task.id, task.agent, request.id, text);
+      setDraft("");
+      setPendingRequest(null);
+      setMessages(await fetchDelegatedTaskMessages(task.id));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <section className="delegation-messages" aria-labelledby="delegation-messages-title">
+      <header className="delegation-messages__header">
+        <div>
+          <h3 id="delegation-messages-title">Subagent messages</h3>
+          <p>
+            Messages add coordination context; they do not change permissions or acceptance
+            criteria.
+          </p>
+        </div>
+        <span role="status">Auto-refresh · 5 sec</span>
+      </header>
+      {error ? (
+        <p className="delegation-alert" role="alert">
+          Messages unavailable: {error}
+        </p>
+      ) : null}
+      {messages === null && !error ? <p role="status">Loading messages…</p> : null}
+      {messages?.length ? (
+        <ol className="delegation-messages__list" aria-label="Task conversation">
+          {messages.map((message) => (
+            <li key={message.sequence} className="delegation-message">
+              <div className="delegation-message__meta">
+                <strong>{message.from === "principal" ? "You" : message.from}</strong>
+                <time dateTime={message.created_at}>{formatFieldDateTime(message.created_at)}</time>
+                {message.status ? <span>{message.status}</span> : null}
+              </div>
+              <p>{message.text}</p>
+              {message.artifact ? (
+                <p className="delegation-message__artifact">Artifact: {message.artifact}</p>
+              ) : null}
+              {message.error ? (
+                <p className="delegation-message__error">Delivery failed: {message.error}</p>
+              ) : null}
+              {message.session_identity ? <code>{message.session_identity}</code> : null}
+            </li>
+          ))}
+        </ol>
+      ) : messages ? (
+        <p className="delegation-inbox__empty">No messages have been exchanged for this task.</p>
+      ) : null}
+      <form className="delegation-messages__composer" onSubmit={send}>
+        <label htmlFor="delegation-message">Message the active subagent</label>
+        <textarea
+          id="delegation-message"
+          value={draft}
+          onChange={(event) => setDraft(event.currentTarget.value)}
+          maxLength={32_768}
+          rows={3}
+          placeholder="Add context for the current task"
+          disabled={!task.agent || task.status !== "running" || sending}
+        />
+        <div className="delegation-messages__actions">
+          <span>
+            {task.status !== "running"
+              ? "Messages can be queued while the task is running."
+              : task.agent
+                ? "The message is queued until the current agent turn ends."
+                : "No agent is assigned to this task."}
+          </span>
+          <button
+            type="submit"
+            className="search-trigger"
+            disabled={!draft.trim() || !task.agent || task.status !== "running" || sending}
+          >
+            {sending ? "Sending…" : "Send message"}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function taskMessageRequestID() {
+  const id =
+    globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return `delegation-message-${id.replace(/[^A-Za-z0-9_-]/g, "")}`;
 }
 
 function TraceDisclosure({ taskID, artifact }: { taskID: string; artifact: string }) {

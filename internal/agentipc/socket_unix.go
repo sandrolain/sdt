@@ -24,7 +24,12 @@ import (
 	"github.com/sandrolain/sdt/internal/projectconfig"
 )
 
-const ProtocolVersion = 1
+const (
+	ProtocolVersion = 1
+	apiPrefix       = "/v1/"
+)
+
+var ErrProtocolMismatch = errors.New("sdtagent IPC protocol mismatch")
 
 // SocketPath returns the short endpoint for the current user and project.
 func SocketPath(root string) (string, error) {
@@ -104,14 +109,14 @@ func Probe(ctx context.Context, root string) error {
 		return err
 	}
 	if health.Protocol != ProtocolVersion {
-		return fmt.Errorf("sdtagent IPC protocol mismatch")
+		return ErrProtocolMismatch
 	}
 	return nil
 }
 
 // GetJSON performs a version-checked GET and decodes its bounded JSON response.
 func GetJSON(ctx context.Context, root, endpoint string, target any) error {
-	if len(endpoint) < 4 || endpoint[:4] != "/v1/" {
+	if len(endpoint) < len(apiPrefix) || endpoint[:len(apiPrefix)] != apiPrefix {
 		return fmt.Errorf("unsupported sdtagent IPC endpoint %q", endpoint)
 	}
 	client, err := Client(root)
@@ -129,7 +134,7 @@ func GetJSON(ctx context.Context, root, endpoint string, target any) error {
 
 // PostJSON sends a versioned JSON mutation and decodes its durable receipt.
 func PostJSON(ctx context.Context, root, endpoint string, payload, target any) error {
-	if len(endpoint) < 4 || endpoint[:4] != "/v1/" {
+	if len(endpoint) < len(apiPrefix) || endpoint[:len(apiPrefix)] != apiPrefix {
 		return fmt.Errorf("unsupported sdtagent IPC endpoint %q", endpoint)
 	}
 	data, err := json.Marshal(payload)
@@ -150,6 +155,51 @@ func PostJSON(ctx context.Context, root, endpoint string, payload, target any) e
 	return doJSON(request, client, endpoint, target)
 }
 
+// OpenStream opens a version-checked response whose body remains owned by the
+// caller. The returned body closes the per-request transport when the stream ends.
+func OpenStream(ctx context.Context, root, endpoint string) (io.ReadCloser, error) {
+	if len(endpoint) < len(apiPrefix) || endpoint[:len(apiPrefix)] != apiPrefix {
+		return nil, fmt.Errorf("unsupported sdtagent IPC endpoint %q", endpoint)
+	}
+	client, err := Client(root)
+	if err != nil {
+		return nil, err
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://sdtagent"+endpoint, nil)
+	if err != nil {
+		client.CloseIdleConnections()
+		return nil, err
+	}
+	request.Header.Set("X-SDT-Protocol", fmt.Sprint(ProtocolVersion))
+	response, err := client.Do(request)
+	if err != nil {
+		client.CloseIdleConnections()
+		return nil, err
+	}
+	if response.StatusCode != http.StatusOK {
+		_ = response.Body.Close() //nolint:errcheck // Close the rejected response before returning the protocol error.
+		client.CloseIdleConnections()
+		return nil, fmt.Errorf("sdtagent IPC GET %s returned %s", endpoint, response.Status)
+	}
+	if response.Header.Get("X-SDT-Protocol") != fmt.Sprint(ProtocolVersion) {
+		_ = response.Body.Close() //nolint:errcheck // Close the rejected response before returning the protocol error.
+		client.CloseIdleConnections()
+		return nil, ErrProtocolMismatch
+	}
+	return &streamBody{ReadCloser: response.Body, closeIdle: client.CloseIdleConnections}, nil
+}
+
+type streamBody struct {
+	io.ReadCloser
+	closeIdle func()
+}
+
+func (body *streamBody) Close() error {
+	err := body.ReadCloser.Close()
+	body.closeIdle()
+	return err
+}
+
 func doJSON(request *http.Request, client *http.Client, endpoint string, target any) error {
 	response, err := client.Do(request)
 	if err != nil {
@@ -160,7 +210,7 @@ func doJSON(request *http.Request, client *http.Client, endpoint string, target 
 		return fmt.Errorf("sdtagent IPC GET %s returned %s", endpoint, response.Status)
 	}
 	if response.Header.Get("X-SDT-Protocol") != fmt.Sprint(ProtocolVersion) {
-		return fmt.Errorf("sdtagent IPC protocol mismatch")
+		return ErrProtocolMismatch
 	}
 	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(target); err != nil {
 		return fmt.Errorf("decode sdtagent IPC response: %w", err)

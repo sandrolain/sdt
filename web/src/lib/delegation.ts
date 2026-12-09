@@ -41,6 +41,20 @@ export type DelegatedTasksSnapshot = {
   omitted?: number;
 };
 
+export type DelegatedTaskMessage = {
+  sequence: number;
+  created_at: string;
+  request_id?: string;
+  from: string;
+  to: string;
+  text: string;
+  artifact?: string;
+  status?: "queued" | "delivered" | "failed";
+  session_id?: string;
+  session_identity?: string;
+  error?: string;
+};
+
 /** A linked task without a phase owns the entire plan. */
 export function planScopeLabel(phase?: string): string {
   return phase?.trim() || "Entire plan";
@@ -48,4 +62,23 @@ export function planScopeLabel(phase?: string): string {
 
 export async function fetchDelegatedTasks(): Promise<DelegatedTasksSnapshot> {
   return fetchJSON<DelegatedTasksSnapshot>("/api/delegation/tasks");
+}
+
+export async function fetchDelegatedTaskMessages(taskID: string): Promise<DelegatedTaskMessage[]> {
+  const query = new URLSearchParams({ task_id: taskID });
+  return fetchJSON<DelegatedTaskMessage[]>(`/api/delegation/messages?${query.toString()}`);
+}
+
+export async function sendDelegatedTaskMessage(
+  taskID: string,
+  to: string,
+  requestID: string,
+  text: string,
+): Promise<DelegatedTaskMessage> {
+  const query = new URLSearchParams({ task_id: taskID });
+  return fetchJSON<DelegatedTaskMessage>(`/api/delegation/messages?${query.toString()}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ request_id: requestID, to, text }),
+  });
 }

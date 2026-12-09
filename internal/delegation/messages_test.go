@@ -28,8 +28,18 @@ func TestTaskMessagesAppendFilterAndRejectInvalidParticipants(t *testing.T) {
 		t.Fatalf("all messages = %#v, %v", all, err)
 	}
 	filtered, err := store.ListMessages(task.ID, "copilot")
-	if err != nil || len(filtered) != 1 || filtered[0].To != "copilot" {
+	if err != nil || len(filtered) != 1 || filtered[0].To != "copilot" || filtered[0].Status != TaskMessageQueued {
 		t.Fatalf("filtered messages = %#v, %v", filtered, err)
+	}
+	if err := store.SetMessageStatus(task.ID, filtered[0].Sequence, TaskMessageDelivered, "acp-subagent-session", "subagent:message-task:attempt-1:acp-subagent-session", ""); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := store.ListMessages(task.ID, "copilot")
+	if err != nil || len(updated) != 1 || updated[0].Status != TaskMessageDelivered || updated[0].SessionID != "acp-subagent-session" || updated[0].SessionIdentity != "subagent:message-task:attempt-1:acp-subagent-session" {
+		t.Fatalf("delivered message = %#v, %v", updated, err)
+	}
+	if err := store.SetMessageStatus(task.ID, filtered[0].Sequence, TaskMessageFailed, "", "", "late failure"); err == nil {
+		t.Fatal("allowed a terminal message delivery result to change")
 	}
 	for _, tc := range []struct{ from, to, text string }{
 		{"", "principal", "text"}, {"principal", "", "text"}, {"principal", "copilot", " "},
@@ -47,6 +57,25 @@ func TestTaskMessagesAppendFilterAndRejectInvalidParticipants(t *testing.T) {
 	}
 	if _, err := store.ListMessages("../outside", ""); err == nil {
 		t.Fatal("accepted an unsafe task ID")
+	}
+}
+
+func TestTaskMessageRequestIDReturnsReceiptOnRetryAndRejectsChangedContent(t *testing.T) {
+	store := NewStore(t.TempDir())
+	task := Task{ID: "retry-message", Role: "backend", Attempts: []Attempt{{ID: "attempt-1", Agent: "copilot"}}}
+	if err := store.Create(task); err != nil {
+		t.Fatal(err)
+	}
+	first, err := store.SendMessageWithID(task.ID, "request-1", "principal", "copilot", "Review this", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := store.SendMessageWithID(task.ID, "request-1", "principal", "copilot", "Review this", "")
+	if err != nil || first.Sequence != second.Sequence || first.RequestID != second.RequestID {
+		t.Fatalf("retry returned a different message receipt: first=%+v second=%+v err=%v", first, second, err)
+	}
+	if _, err := store.SendMessageWithID(task.ID, "request-1", "principal", "copilot", "Changed content", ""); err == nil {
+		t.Fatal("accepted request ID reuse with different message content")
 	}
 }
 

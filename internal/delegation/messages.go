@@ -15,13 +15,24 @@ import (
 )
 
 type TaskMessage struct {
-	Sequence  uint64    `json:"sequence"`
-	CreatedAt time.Time `json:"created_at"`
-	From      string    `json:"from"`
-	To        string    `json:"to"`
-	Text      string    `json:"text"`
-	Artifact  string    `json:"artifact,omitempty"`
+	Sequence        uint64    `json:"sequence"`
+	CreatedAt       time.Time `json:"created_at"`
+	RequestID       string    `json:"request_id,omitempty"`
+	From            string    `json:"from"`
+	To              string    `json:"to"`
+	Text            string    `json:"text"`
+	Artifact        string    `json:"artifact,omitempty"`
+	Status          string    `json:"status,omitempty"`
+	SessionID       string    `json:"session_id,omitempty"`
+	SessionIdentity string    `json:"session_identity,omitempty"`
+	Error           string    `json:"error,omitempty"`
 }
+
+const (
+	TaskMessageQueued    = "queued"
+	TaskMessageDelivered = "delivered"
+	TaskMessageFailed    = "failed"
+)
 
 const (
 	maxTaskMessages     = 1000
@@ -31,6 +42,18 @@ const (
 // SendMessage appends coordination context to one task. Messages are untrusted
 // data and do not authorize commands, permissions or task acceptance.
 func (s *Store) SendMessage(taskID, from, to, text, artifact string) (TaskMessage, error) {
+	return s.sendMessage(taskID, "", from, to, text, artifact)
+}
+
+// SendMessageWithID makes message submission safe to retry after an IPC timeout.
+func (s *Store) SendMessageWithID(taskID, requestID, from, to, text, artifact string) (TaskMessage, error) {
+	if !safeID.MatchString(requestID) {
+		return TaskMessage{}, fmt.Errorf("invalid task message request ID")
+	}
+	return s.sendMessage(taskID, requestID, from, to, text, artifact)
+}
+
+func (s *Store) sendMessage(taskID, requestID, from, to, text, artifact string) (TaskMessage, error) {
 	if err := validateTaskMessage(from, to, text, artifact); err != nil {
 		return TaskMessage{}, err
 	}
@@ -51,6 +74,18 @@ func (s *Store) SendMessage(taskID, from, to, text, artifact string) (TaskMessag
 		if err != nil {
 			return err
 		}
+		if requestID != "" {
+			for _, existing := range messages {
+				if existing.RequestID != requestID {
+					continue
+				}
+				if existing.From != from || existing.To != to || existing.Text != text || existing.Artifact != artifact {
+					return fmt.Errorf("task message request ID was reused with different content")
+				}
+				message = existing
+				return nil
+			}
+		}
 		if len(messages) >= maxTaskMessages {
 			return fmt.Errorf("task message count limit reached")
 		}
@@ -61,7 +96,11 @@ func (s *Store) SendMessage(taskID, from, to, text, artifact string) (TaskMessag
 		if messageBytes > maxTaskMessageBytes {
 			return fmt.Errorf("task message storage limit reached")
 		}
-		message = TaskMessage{Sequence: uint64(len(messages) + 1), CreatedAt: time.Now().UTC(), From: from, To: to, Text: text, Artifact: artifact}
+		status := TaskMessageDelivered
+		if to != "principal" {
+			status = TaskMessageQueued
+		}
+		message = TaskMessage{Sequence: uint64(len(messages) + 1), CreatedAt: time.Now().UTC(), RequestID: requestID, From: from, To: to, Text: text, Artifact: artifact, Status: status}
 		data, err := json.Marshal(message)
 		if err != nil {
 			return err
@@ -78,6 +117,46 @@ func (s *Store) SendMessage(taskID, from, to, text, artifact string) (TaskMessag
 		return err
 	})
 	return message, err
+}
+
+// SetMessageStatus records one terminal delivery result for a queued message.
+func (s *Store) SetMessageStatus(taskID string, sequence uint64, status, sessionID, sessionIdentity, messageError string) error {
+	if status != TaskMessageDelivered && status != TaskMessageFailed {
+		return fmt.Errorf("task message status must be delivered or failed")
+	}
+	return s.WithLock("task-"+taskID, func() error {
+		messages, err := s.readMessages(taskID)
+		if err != nil {
+			return err
+		}
+		for i := range messages {
+			if messages[i].Sequence != sequence {
+				continue
+			}
+			if messages[i].Status != TaskMessageQueued {
+				if messages[i].Status == status && messages[i].SessionID == sessionID && messages[i].SessionIdentity == sessionIdentity && messages[i].Error == messageError {
+					return nil
+				}
+				return fmt.Errorf("task message %d is no longer queued", sequence)
+			}
+			messages[i].Status, messages[i].SessionID, messages[i].SessionIdentity, messages[i].Error = status, sessionID, sessionIdentity, messageError
+			data, err := json.Marshal(messages[i])
+			if err != nil {
+				return err
+			}
+			file, err := s.openTaskRelative(filepath.Join("tasks", taskID, "messages.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+			if err != nil {
+				return err
+			}
+			defer file.Close() //nolint:errcheck
+			if err := file.Chmod(0o600); err != nil {
+				return err
+			}
+			_, err = file.Write(append(data, '\n'))
+			return err
+		}
+		return fmt.Errorf("task message %d not found", sequence)
+	})
 }
 
 func validateTaskMessage(from, to, text, artifact string) error {
@@ -137,7 +216,17 @@ func (s *Store) readMessages(taskID string) ([]TaskMessage, error) {
 		if err := json.Unmarshal(scanner.Bytes(), &message); err != nil {
 			return nil, fmt.Errorf("decode task message: %w", err)
 		}
-		messages = append(messages, message)
+		found := false
+		for i := range messages {
+			if messages[i].Sequence == message.Sequence {
+				messages[i] = message
+				found = true
+				break
+			}
+		}
+		if !found {
+			messages = append(messages, message)
+		}
 	}
 	return messages, scanner.Err()
 }

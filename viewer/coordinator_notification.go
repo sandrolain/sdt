@@ -9,7 +9,6 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -19,6 +18,7 @@ import (
 
 	gover "github.com/hashicorp/go-version"
 	"github.com/sandrolain/sdt/internal/acpbridge"
+	"github.com/sandrolain/sdt/internal/agentipc"
 	"github.com/sandrolain/sdt/internal/delegation"
 )
 
@@ -69,18 +69,64 @@ func (s *server) watchCoordinatorNotifications(ctx context.Context, session *acp
 	}
 }
 
-func (s *server) qualifiedCoordinatorReporter(ctx context.Context) ([]string, bool) {
+func (s *server) watchBrokerCoordinatorNotifications(ctx context.Context, sessionID string) {
+	if !coordinatorReporterDeclared(s.agentCoordinatorNotifications, s.agentCommand) {
+		return
+	}
+	owner := "viewer-" + rand.Text()
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := s.deliverBrokerCoordinatorNotification(ctx, sessionID, owner); err != nil && ctx.Err() == nil {
+				slog.Warn("sdtviewer: coordinator notification deferred", "err", err)
+			}
+		}
+	}
+}
+
+func coordinatorReporterDeclared(profile string, command []string) bool {
+	return profile == coordinatorReportProfile && len(command) == 2 && filepath.Base(command[0]) == "copilot" && command[1] == "--acp"
+}
+
+func (s *server) deliverBrokerCoordinatorNotification(ctx context.Context, sessionID, owner string) error {
+	chatID := delegation.CoordinatorChatMain
+	store := s.coordinatorStoreForRequest()
+	state, err := store.ReadCoordinatorState()
+	if err != nil {
+		return err
+	}
+	delivery, ok := nextCoordinatorReport(state, chatID, time.Now())
+	if !ok {
+		return nil
+	}
+	return submitCoordinatorReport(ctx, store, delivery.ID, sessionID, owner, chatID, func(reportCtx context.Context, fact string) (string, bool, error) {
+		var result struct {
+			Answer    string `json:"answer"`
+			Submitted bool   `json:"submitted"`
+			Error     string `json:"error"`
+		}
+		err := agentipc.PostJSON(reportCtx, s.root, "/v1/agent/report", struct {
+			SessionID string `json:"session_id"`
+			Fact      string `json:"fact"`
+		}{SessionID: sessionID, Fact: fact}, &result)
+		if err != nil {
+			return "", false, err
+		}
+		if result.Error != "" {
+			return result.Answer, result.Submitted, errors.New(result.Error)
+		}
+		return result.Answer, result.Submitted, nil
+	})
+}
+
+func (s *server) qualifiedCoordinatorReporter(context.Context) ([]string, bool) {
 	profile := loadViewerConfig(s.root).Agent.CoordinatorNotifications
 	command, ok := coordinatorReporterCommand(profile, s.agentCommand, s.self)
-	if !ok {
-		return nil, false
-	}
-	checkCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	check := exec.CommandContext(checkCtx, command[0], "--version") //#nosec G204 -- command already resolved from the explicit, trusted Copilot argv.
-	check.WaitDelay = time.Second
-	output, err := check.Output()
-	return command, err == nil && coordinatorReporterVersionSupported(output)
+	return command, ok
 }
 
 func coordinatorReporterVersionSupported(output []byte) bool {

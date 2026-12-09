@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { DelegationPage } from "./DelegationPage";
@@ -81,5 +81,62 @@ describe("DelegationPage plan scope", () => {
     fireEvent.click(item);
     expect(item.getAttribute("aria-pressed")).toBe("true");
     expect(item.textContent).toContain("request-a, request-b");
+  });
+
+  it("queues a principal message to the running subagent and shows its delivery state", async () => {
+    const sent: { request_id: string; to: string; text: string }[] = [];
+    const message = {
+      sequence: 1,
+      created_at: "2026-11-19T10:01:00Z",
+      request_id: "delegation-message-test-id",
+      from: "principal",
+      to: "copilot",
+      text: "Check the failing integration case",
+      status: "queued",
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).startsWith("/api/delegation/messages")) {
+        if (init?.method === "POST") {
+          sent.push(JSON.parse(String(init.body)) as (typeof sent)[number]);
+          return { ok: true, json: async () => message } as Response;
+        }
+        return { ok: true, json: async () => (sent.length ? [message] : []) } as Response;
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          tasks: [
+            {
+              id: "task-1",
+              status: "running",
+              role: "backend",
+              agent: "copilot",
+              created_at: "2026-11-19T10:00:00Z",
+              result_ready: false,
+              next_action: "Wait for the result",
+            },
+          ],
+          inbox: [],
+        }),
+      } as Response;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <MemoryRouter>
+        <DelegationPage />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("No messages have been exchanged for this task.");
+    fireEvent.change(screen.getByLabelText("Message the active subagent"), {
+      target: { value: "Check the failing integration case" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    expect(await screen.findByText("queued")).toBeTruthy();
+    expect(screen.getByText("Check the failing integration case")).toBeTruthy();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ to: "copilot", text: "Check the failing integration case" });
+    expect(sent[0].request_id).toMatch(/^delegation-message-[A-Za-z0-9_-]+$/);
   });
 });

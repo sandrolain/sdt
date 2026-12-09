@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +17,7 @@ import (
 func TestCoordinatorConversationFiltersCardsAndReportsByChat(t *testing.T) {
 	now := time.Now().UTC()
 	state := delegation.CoordinatorState{
+		Conversation: delegation.CoordinatorConversation{SessionID: "coordinator-session"},
 		Deliveries: map[string]delegation.CoordinatorDelivery{
 			"legacy": {ID: "legacy", Content: "Legacy project card"},
 			"main":   {ID: "main", DestinationChatID: delegation.CoordinatorChatMain, Content: "Main card"},
@@ -28,6 +28,9 @@ func TestCoordinatorConversationFiltersCardsAndReportsByChat(t *testing.T) {
 		},
 	}
 	main := coordinatorConversationForChat(state, delegation.CoordinatorChatMain)
+	if main.SessionIdentity != "coordinator:coordinator-session" {
+		t.Fatalf("Coordinator session identity = %q", main.SessionIdentity)
+	}
 	if len(main.Messages) != 2 || main.Messages[0].ID != "legacy" || main.Messages[1].ID != "main" {
 		t.Fatalf("main chat saw wrong cards: %+v", main.Messages)
 	}
@@ -125,15 +128,6 @@ func newCoordinatorViewerCore(t *testing.T) *server {
 	s.agentCommand = []string{"declared-agent", "acp"}
 	s.delegationReadOnly = true
 	s.coordinatorStore = delegation.NewStore(root)
-	s.coordinatorTurn = func(_ context.Context, sessionID, prompt string) (string, string, error) {
-		if prompt == "" {
-			t.Error("coordinator prompt is empty")
-		}
-		if sessionID == "" {
-			sessionID = "persistent-test-session"
-		}
-		return sessionID, `{"action":"report","reason":"Coordinator reply"}`, nil
-	}
 	return s
 }
 
@@ -395,7 +389,7 @@ func TestCoordinatorScopeSkipsPlanSymlinksOutsideProject(t *testing.T) {
 	}
 }
 
-func TestCoordinatorWorkerQueuesTaskTransitionsIdempotently(t *testing.T) {
+func TestCoordinatorTransitionQueueIsIdempotent(t *testing.T) {
 	s, _ := newCoordinatorViewer(t)
 	tasks := delegation.NewStore(s.root)
 	if err := tasks.Create(delegation.Task{ID: "worker-task", Deadline: time.Now().Add(time.Hour)}); err != nil {
@@ -444,20 +438,6 @@ func TestCoordinatorWorkerQueuesTaskTransitionsIdempotently(t *testing.T) {
 	}
 	if payload["status"] != string(delegation.TaskCancelled) || payload["summary"] != "Worker stopped" {
 		t.Fatalf("task transition payload = %+v", payload)
-	}
-	if err := s.processCoordinatorInbox(context.Background(), "worker-owner"); err != nil {
-		t.Fatal(err)
-	}
-	state, err = store.ReadCoordinatorState()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(state.Deliveries) != 3 || state.Events[0].Status != delegation.CoordinatorEventAcknowledged || state.Events[1].Status != delegation.CoordinatorEventAcknowledged || state.Events[2].Status != delegation.CoordinatorEventAcknowledged {
-		t.Fatalf("background coordinator did not process both durable transitions: events=%+v deliveries=%+v", state.Events, state.Deliveries)
-	}
-	view := coordinatorConversation(state)
-	if len(view.Messages) != 3 || view.Messages[0].Role != "assistant" || view.Messages[0].Kind != "task_report" {
-		t.Fatalf("task event stream leaked into the user transcript or lost its report label: %+v", view.Messages)
 	}
 }
 

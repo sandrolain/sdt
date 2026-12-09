@@ -88,20 +88,19 @@ type server struct {
 	// it, and its own reason for being unavailable when the bind host is not
 	// loopback. agentMu guards the open streams and which conversation is current.
 	// agentCommand is the argv the project declared in .sdt.yaml, empty when it
-	// declared none: the viewer starts that command and never one a request names.
+	// declared none: sdtagent starts that command and never one a request names.
 	// agentModels is the model list the same declaration names, empty when it names
 	// none; it is the bridge's, and is reported here so a panel can say which model a
 	// session starts on.
-	agent              *acpbridge.Bridge
-	agentReason        string
-	agentCommand       []string
-	agentModels        []string
-	coordinatorRoles   []string
-	coordinatorStore   *delegation.Store
-	coordinatorHandoff *coordinatorHandoffHub
-	agentBinding       *agentBindingStore
-	coordinatorTurnMu  sync.Mutex
-	coordinatorTurn    delegation.CoordinatorTurn
+	agent                         *acpbridge.Bridge
+	agentReason                   string
+	agentCommand                  []string
+	agentModels                   []string
+	coordinatorRoles              []string
+	agentCoordinatorNotifications string
+	coordinatorStore              *delegation.Store
+	coordinatorHandoff            *coordinatorHandoffHub
+	agentBinding                  *agentBindingStore
 	// agentTrace is the viewer's wire-log sink, nil when the project declared no
 	// path or declared one this viewer refused; agentLogReason is the refusal's
 	// sentence. Both are set before the server serves, so they are read without a
@@ -113,10 +112,12 @@ type server struct {
 	// looked for on PATH and then beside the viewer, exactly as the sdt companion is.
 	self string
 	// learn resolves the CLI used by the learning views and local QTI routes once.
-	learn        learnRunner
-	agentMu      sync.Mutex
-	agentStreams map[*agentStream]struct{}
-	agentCurrent string
+	learn                learnRunner
+	agentMu              sync.Mutex
+	agentBrokerMu        sync.Mutex
+	agentBrokerBootstrap func() error
+	agentStreams         map[*agentStream]struct{}
+	agentCurrent         string
 	// agentHistoryNote reports whether the last activation restored the saved
 	// main transcript or had to continue on a fresh provider session.
 	agentHistoryNote string
@@ -243,6 +244,7 @@ func (s *server) mux() http.Handler {
 	mux.HandleFunc("/api/events", s.handleEvents)
 	mux.HandleFunc(agentStatePath, s.handleAgentState)
 	mux.HandleFunc("/api/delegation/tasks", s.handleDelegationTasks)
+	mux.HandleFunc("/api/delegation/messages", s.handleDelegationMessages)
 	mux.HandleFunc("/api/delegation/trace", s.handleDelegationTrace)
 	mux.HandleFunc(agentActivatePath, s.handleAgentActivate)
 	mux.HandleFunc(agentDeactivatePath, s.handleAgentDeactivate)

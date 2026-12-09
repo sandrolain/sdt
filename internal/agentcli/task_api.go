@@ -25,21 +25,31 @@ type taskAPI struct {
 	root     string
 	store    *delegation.Store
 	identity delegation.ProcessIdentity
+	agent    *agentRuntime
+	handler  http.Handler
 }
 
-func newTaskAPI(root string, store *delegation.Store, identity delegation.ProcessIdentity) http.Handler {
-	api := taskAPI{root: root, store: store, identity: identity}
+func newTaskAPI(root string, store *delegation.Store, identity delegation.ProcessIdentity) *taskAPI {
+	api := &taskAPI{root: root, store: store, identity: identity, agent: newAgentRuntime(root)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/health", api.handleHealth)
 	mux.HandleFunc("/v1/status", api.handleStatus)
 	mux.HandleFunc("/v1/snapshot", api.handleSnapshot)
 	mux.HandleFunc("/v1/events", api.handleEvents)
 	mux.HandleFunc("/v1/tasks/start", api.handleTaskStart)
+	mux.HandleFunc("/v1/tasks/", api.handleTaskMessages)
 	mux.HandleFunc("/v1/task-sets/approve", api.handleTaskSetApprove)
 	mux.HandleFunc("/v1/requests/cancel", api.handleCancelRequest)
 	mux.HandleFunc("/v1/requests/", api.handleRequestReceipt)
 	mux.HandleFunc("/v1/config/reload", api.handleConfigReload)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/v1/agent/state", api.handleAgentState)
+	mux.HandleFunc("/v1/agent/activate", api.handleAgentActivate)
+	mux.HandleFunc("/v1/agent/deactivate", api.handleAgentDeactivate)
+	mux.HandleFunc("/v1/agent/new-chat", api.handleAgentNewChat)
+	mux.HandleFunc("/v1/agent/command", api.handleAgentCommand)
+	mux.HandleFunc("/v1/agent/events", api.handleAgentEvents)
+	mux.HandleFunc("/v1/agent/report", api.handleAgentReport)
+	api.handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-SDT-Protocol", fmt.Sprint(agentipc.ProtocolVersion))
 		if r.Header.Get("X-SDT-Protocol") != fmt.Sprint(agentipc.ProtocolVersion) {
 			http.Error(w, "unsupported SDT IPC protocol", http.StatusUpgradeRequired)
@@ -47,7 +57,66 @@ func newTaskAPI(root string, store *delegation.Store, identity delegation.Proces
 		}
 		mux.ServeHTTP(w, r)
 	})
+	return api
 }
+
+func (api taskAPI) handleTaskMessages(w http.ResponseWriter, r *http.Request) {
+	const suffix = "/messages"
+	path := strings.TrimPrefix(r.URL.Path, "/v1/tasks/")
+	if !strings.HasSuffix(path, suffix) {
+		http.NotFound(w, r)
+		return
+	}
+	taskID := strings.TrimSuffix(path, suffix)
+	if taskID == "" || strings.Contains(taskID, "/") {
+		http.NotFound(w, r)
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		participant := r.URL.Query().Get("as")
+		if participant == "" {
+			participant = "principal"
+		}
+		messages, err := api.store.ListMessages(taskID, participant)
+		if err != nil {
+			http.Error(w, "task messages unavailable", http.StatusNotFound)
+			return
+		}
+		writeBrokerIPCJSON(w, messages)
+	case http.MethodPost:
+		var request struct {
+			RequestID string `json:"request_id"`
+			To        string `json:"to"`
+			Text      string `json:"text"`
+			Artifact  string `json:"artifact,omitempty"`
+		}
+		if err := decodeIPCRequest(w, r, &request); err != nil {
+			http.Error(w, "invalid task message", http.StatusBadRequest)
+			return
+		}
+		task, err := api.store.Read(taskID)
+		if err != nil {
+			http.Error(w, "task not found", http.StatusNotFound)
+			return
+		}
+		if request.To != "principal" && task.Status != delegation.TaskRunning {
+			http.Error(w, "subagent messages can only be queued while the task is running", http.StatusConflict)
+			return
+		}
+		message, err := api.store.SendMessageWithID(taskID, request.RequestID, "principal", request.To, request.Text, request.Artifact)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		writeBrokerIPCJSON(w, message)
+	default:
+		w.Header().Set("Allow", "GET, POST")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
+func (api *taskAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) { api.handler.ServeHTTP(w, r) }
 
 func (api taskAPI) handleConfigReload(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {

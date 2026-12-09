@@ -42,10 +42,15 @@ func newAgentViewer(t *testing.T) (*server, *httptest.Server) {
 	if err != nil {
 		t.Fatalf("newServer: %v", err)
 	}
-	s.enableAgent("127.0.0.1")
+	enableTestAgent(s, "127.0.0.1")
 	ts := httptest.NewServer(s.mux())
 	t.Cleanup(ts.Close)
 	return s, ts
+}
+
+func enableTestAgent(s *server, host string) {
+	s.agentBrokerBootstrap = func() error { return nil }
+	s.enableAgent(host)
 }
 
 // post sends a viewer request carrying the server's own origin, as a browser does.
@@ -239,8 +244,8 @@ func TestAgentStateReportsTheLiveAgent(t *testing.T) {
 	if !state.Activated || !state.Connected || state.Session == "" {
 		t.Fatalf("the activated state is %+v", state)
 	}
-	if state.Session != s.agent.SessionID() {
-		t.Fatalf("the state names session %q, the bridge holds %q", state.Session, s.agent.SessionID())
+	if state.Session != s.agent.SessionID() || state.SessionIdentity != "direct:"+state.Session {
+		t.Fatalf("the state names session %q (%q), the bridge holds %q", state.Session, state.SessionIdentity, s.agent.SessionID())
 	}
 	if state.Status != string(acpbridge.StatusActive) {
 		t.Fatalf("a live agent is active, the state says %q", state.Status)
@@ -374,7 +379,7 @@ func TestAgentActivationRunsTheDeclaredCommand(t *testing.T) {
 		t.Fatalf("newServer: %v", err)
 	}
 	writeFixture(t, s.root, ".sdt.yaml", "agent:\n  command: [\"ghost-agent-not-on-path\"]\n")
-	s.enableAgent("127.0.0.1")
+	enableTestAgent(s, "127.0.0.1")
 	ts := httptest.NewServer(s.mux())
 	t.Cleanup(ts.Close)
 
@@ -511,7 +516,7 @@ func TestViewerRunsSharedScenariosOverDeclaredStdioProcess(t *testing.T) {
 				t.Fatal(err)
 			}
 			writeFixture(t, s.root, ".sdt.yaml", viewerFixtureCommand())
-			s.enableAgent("127.0.0.1")
+			enableTestAgent(s, "127.0.0.1")
 			ts := httptest.NewServer(s.mux())
 			t.Cleanup(ts.Close)
 			activated := post(t, ts, agentActivatePath, "", ts.URL)
@@ -589,7 +594,7 @@ func TestAgentActivationRestoresMainAndNewChatDoesNotReplaceBinding(t *testing.T
 		t.Fatal(err)
 	}
 	writeFixture(t, root, ".sdt.yaml", viewerFixtureCommand()+"delegation:\n  agents:\n    - roles: [backend]\n")
-	s.enableAgent("127.0.0.1")
+	enableTestAgent(s, "127.0.0.1")
 	ts := httptest.NewServer(s.mux())
 	t.Cleanup(ts.Close)
 	first := post(t, ts, agentActivatePath, "", ts.URL)
@@ -611,7 +616,7 @@ func TestAgentActivationRestoresMainAndNewChatDoesNotReplaceBinding(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	restarted.enableAgent("127.0.0.1")
+	enableTestAgent(restarted, "127.0.0.1")
 	ts2 := httptest.NewServer(restarted.mux())
 	t.Cleanup(func() {
 		ts2.Close()
@@ -677,7 +682,7 @@ func TestAgentActivationReportsUnsupportedAndRefusedRestore(t *testing.T) {
 				t.Fatal(err)
 			}
 			writeFixture(t, root, ".sdt.yaml", viewerFixtureCommand())
-			s.enableAgent("127.0.0.1")
+			enableTestAgent(s, "127.0.0.1")
 			firstServer := httptest.NewServer(s.mux())
 			first := post(t, firstServer, agentActivatePath, "", firstServer.URL)
 			if first.StatusCode != http.StatusOK {
@@ -697,7 +702,7 @@ func TestAgentActivationReportsUnsupportedAndRefusedRestore(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			restarted.enableAgent("127.0.0.1")
+			enableTestAgent(restarted, "127.0.0.1")
 			ts := httptest.NewServer(restarted.mux())
 			t.Cleanup(func() {
 				ts.Close()
@@ -1220,7 +1225,7 @@ func TestAgentSurfaceIsDisabledOffLoopback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newServer: %v", err)
 	}
-	s.enableAgent("0.0.0.0")
+	enableTestAgent(s, "0.0.0.0")
 	ts := httptest.NewServer(s.mux())
 	t.Cleanup(ts.Close)
 
@@ -1311,7 +1316,7 @@ func TestAgentSurfaceIsDisabledOnAnAllInterfacesBindHost(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newServer: %v", err)
 	}
-	s.enableAgent("")
+	enableTestAgent(s, "")
 	if s.agentReason == "" {
 		t.Fatal("an empty bind host listens on every interface and must disable the bridge")
 	}

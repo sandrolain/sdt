@@ -200,10 +200,8 @@ func serve(host string, port int, open bool, rootFlag, sdtBin string, listen fun
 	return listen(addr, s.mux())
 }
 
-// watchForShutdown ends the agent before the viewer goes. The viewer started that process,
-// so stopping it is the viewer's to do: a signal would otherwise end the parent and leave
-// an agent that ignores a closed pipe running with nobody to talk to — the orphan the
-// process group and the bounded kill exist to prevent.
+// watchForShutdown closes viewer-local resources before the viewer goes. The project
+// broker owns and supervises the ACP process independently of this client.
 //
 // The signal is handled rather than swallowed: once the agent is stopped the handler is
 // removed and the signal re-raised, so the process still dies of the signal it was sent
@@ -214,8 +212,10 @@ func watchForShutdown(s *server) {
 	go func() {
 		sig := <-signals
 		slog.Info("sdtviewer: shutting down", "signal", sig)
-		if err := s.agent.Close(); err != nil {
-			slog.Warn("sdtviewer: closing the agent", "err", err)
+		if s.agent != nil {
+			if err := s.agent.Close(); err != nil {
+				slog.Warn("sdtviewer: closing the local agent bridge", "err", err)
+			}
 		}
 		s.coordinatorHandoff.close()
 		// The wire log's single appended file, if the declaration asked for one,

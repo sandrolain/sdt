@@ -2,10 +2,16 @@
 
 ## Install and initialize
 
-Install SDT with Go 1.27 or later. Run the setup from the directory you want to manage.
+Install the matching Linux or macOS archive from the
+[latest release](https://github.com/sandrolain/sdt/releases/latest), unpack it,
+and put `sdt`, `sdtagent` and `sdtviewer` together in a directory on `PATH`.
+To build and install from source, use Go 1.27.4 or later and Bun from a clean
+checkout:
 
 ```sh
-go install github.com/sandrolain/sdt@latest
+git clone https://github.com/sandrolain/sdt
+cd sdt
+task build-and-install
 cd your-project
 sdt init --project my-project --group my-project --yes
 ```
@@ -34,17 +40,19 @@ sdt context close "$plan"
 
 ## Browse the project
 
-The CLI manages the project files. The optional viewer serves the corpus locally in your browser. If you have the SDT source checkout and Bun, build the viewer from that checkout with `task build-viewer`. Then run it with the project root:
+The `sdt` CLI manages project documents and the corpus. `sdtviewer` serves the corpus locally in your browser, while `sdtagent` owns direct ACP sessions and delegated task execution. From the project root or a nested directory, start the viewer with:
 
 ```sh
 /path/to/sdt/bin/sdtviewer serve --root /path/to/your-project --open
 ```
 
-The viewer binds to loopback by default. Install or configure an ACP agent separately if you want to use the chat panel.
+The viewer binds to loopback by default. Configure the ACP command under `agent.command` in `.sdt.yaml` to use the chat panel. Project discovery walks upward to the nearest `.sdt.yaml`, stops at a nested `.git` boundary, and resolves symlinks before deriving the project root. The viewer can select a root explicitly with `--root`.
+
+After changing delegated ACP declarations in `.sdt.yaml`, activate them with `sdtagent task broker reload`. The broker stores an active revision and digest; editing the file does not reload the active configuration automatically.
 
 ## Troubleshoot setup
 
-- **The shell cannot find `sdt`.** Add the Go install directory to `PATH`. Go uses `GOBIN` when set and otherwise uses `$(go env GOPATH)/bin`.
+- **The shell cannot find one of the commands.** Add the release directory or Go install directory to `PATH`. The source task installs all three executables to `$(go env GOPATH)/bin`.
 - **SDT cannot find the project configuration.** Run the command from the project root or one of its subdirectories. Check that `.sdt.yaml` exists at the root.
 - **Lint reports a broken source or link.** Pass corpus references such as `analysis/example.md` to `--source`. When using the output of `context new`, strip the leading `context/` as shown above.
 - **The viewer shows the wrong corpus.** Pass the directory containing `.sdt.yaml` to `--root`.

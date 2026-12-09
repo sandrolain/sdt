@@ -4,6 +4,7 @@ vars:
   BINARY_NAME: sdt
   BINARY_PATH: ./bin/{{.BINARY_NAME}}
   VIEWER_BINARY: ./bin/sdtviewer
+  AGENT_BINARY: ./bin/sdtagent
   DOCKER_IMAGE: sandrolain/sdt
   VERSION:
     sh: git tag --sort=-version:refname | head -n 1 || echo "v0.0.0"
@@ -46,11 +47,18 @@ tasks:
       - upx --best --lzma {{.BINARY_PATH}}
 
   build-all:
-    desc: Build all variants (CLI, web, WASM)
+    desc: Build sdt, sdtagent, sdtviewer and the WASM tools
     cmds:
       - task: build
-      - task: build-web
+      - task: build-agent
+      - task: build-viewer
       - task: wasm-build
+
+  build-agent:
+    desc: Build sdtagent with version metadata
+    deps: [verify:vars]
+    cmds:
+      - go build -ldflags="-s -w -X main.version={{.VERSION}} -X main.commit={{.COMMIT}} -X main.date={{.BUILD_DATE}}" -o {{.AGENT_BINARY}} "./agent"
 
   # Web SPA + viewer tasks
   web-install:
@@ -68,6 +76,7 @@ tasks:
 
   build-web:
     desc: Build the web/ SPA (Bun + Vite) into web/dist
+    deps: [web-install]
     dir: web
     cmds:
       - bun run build
@@ -102,16 +111,29 @@ tasks:
       - go install -ldflags="-s -w -X main.version={{.VERSION}} -X main.commit={{.COMMIT}} -X main.date={{.BUILD_DATE}}" .
 
   build-and-install:
-    desc: Build and install the CLI with version metadata
+    desc: Build and install all three SDT executables with version metadata
     cmds:
       - task: build
       - task: install
+      - task: install-agent
+      - task: install-viewer
+
+  install-agent:
+    desc: Install sdtagent to GOPATH/bin
+    deps: [build-agent]
+    cmds:
+      - cp {{.AGENT_BINARY}} $(go env GOPATH)/bin/sdtagent
 
   install-viewer:
     desc: Install the viewer binary to GOPATH/bin
     deps: [build-viewer]
     cmds:
       - cp {{.VIEWER_BINARY}} $(go env GOPATH)/bin/sdtviewer
+
+  install-all:
+    desc: Install sdt, sdtagent and sdtviewer to GOPATH/bin
+    cmds:
+      - task: build-and-install
 
   # Test tasks
   # Go package selection excludes the immutable context/refs clone (C files /
@@ -262,6 +284,7 @@ tasks:
   # Release tasks
   release-snapshot:
     desc: Create a snapshot release with GoReleaser
+    deps: [verify:vars]
     cmds:
       - goreleaser release --snapshot --clean
 

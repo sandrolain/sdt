@@ -24,7 +24,7 @@ case "${1:-}" in
     lint-packages) lint_packages ;;
     entry-metadata)
         fail=0
-        for entry in main.go:version main.go:commit main.go:date cli/main.go:version cli/main.go:commit cli/main.go:date viewer/main.go:version viewer/main.go:commit viewer/main.go:date; do
+        for entry in main.go:version main.go:commit main.go:date cli/main.go:version cli/main.go:commit cli/main.go:date agent/main.go:version agent/main.go:commit agent/main.go:date viewer/main.go:version viewer/main.go:commit viewer/main.go:date; do
             file=${entry%%:*}
             var=${entry##*:}
             if [ ! -f "$file" ]; then

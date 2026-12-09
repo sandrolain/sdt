@@ -74,6 +74,7 @@ export interface AgentState {
   connected: boolean;
   status?: string;
   session?: string;
+  session_identity?: string;
   command?: string[];
   /** The models the project declares, in its own order: the session may run on these, and
    *  the panel's picker offers only these. Absent means nothing was declared. */

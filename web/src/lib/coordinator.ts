@@ -32,6 +32,7 @@ export interface CoordinatorMessage {
 }
 
 export interface CoordinatorConversation {
+  session_identity?: string;
   messages: CoordinatorMessage[];
   broker: {
     status: "running" | "stopped" | "unknown";

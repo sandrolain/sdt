@@ -322,7 +322,9 @@ func runTaskBroker(cmd *cobra.Command, args []string) error {
 			return err
 		}
 		defer agentipc.Cleanup(listener)
-		server := &http.Server{Handler: newTaskAPI(root, store, identity), ReadHeaderTimeout: 5 * time.Second}
+		api := newTaskAPI(root, store, identity)
+		defer closeBrokerACP(api.agent)
+		server := &http.Server{Handler: api, ReadHeaderTimeout: 5 * time.Second}
 		results := make(chan error, 1)
 		serveErr = results
 		go func() { results <- server.Serve(listener) }()
@@ -352,6 +354,12 @@ func runTaskBroker(cmd *cobra.Command, args []string) error {
 			return fmt.Errorf("task broker IPC stopped unexpectedly")
 		case <-ticker.C:
 		}
+	}
+}
+
+func closeBrokerACP(runtime *agentRuntime) {
+	if err := runtime.close(); err != nil {
+		slog.Warn("close broker ACP runtime", "error", err)
 	}
 }
 

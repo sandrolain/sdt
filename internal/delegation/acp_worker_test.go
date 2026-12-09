@@ -104,11 +104,15 @@ func runningTask(t *testing.T) (*Store, string) {
 
 func TestRunACPAttemptCapturesVisibleResultAndDoesNotAcceptIt(t *testing.T) {
 	store, workspace := runningTask(t)
+	queued, err := store.SendMessage("task-1", "principal", "reviewer", "Check the revised test path", "")
+	if err != nil || queued.Status != TaskMessageQueued {
+		t.Fatalf("queue subagent message = %+v, %v", queued, err)
+	}
 	if err := os.MkdirAll(workspace, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	peer := acptest.NewAgent(t, acptest.Streams("visible answer"))
-	err := RunACPAttempt(context.Background(), ACPWorkerOptions{
+	err = RunACPAttempt(context.Background(), ACPWorkerOptions{
 		Store: store, TaskID: "task-1", AttemptID: "attempt-1", Agent: "reviewer",
 		Command: []string{"unused-test-command"}, Workspace: workspace, Brief: "Review this",
 		bridgeStart: func(ctx context.Context, bridge *acpbridge.Bridge, _ []string, _ string) (string, error) {
@@ -125,12 +129,34 @@ func TestRunACPAttemptCapturesVisibleResultAndDoesNotAcceptIt(t *testing.T) {
 	if task.Status != TaskResultReady || task.PrincipalDecision != nil || len(task.Artifacts) != 1 {
 		t.Fatalf("turn completion incorrectly changed acceptance or lost artifact: %+v", task)
 	}
+	if len(task.Attempts) != 1 || task.Attempts[0].SessionID == "" || task.Attempts[0].SessionIdentity != "subagent:task-1:attempt-1:"+task.Attempts[0].SessionID {
+		t.Fatalf("attempt ACP session identity was not retained: %+v", task.Attempts)
+	}
+	delivered, err := store.ListMessages("task-1", "reviewer")
+	if err != nil || len(delivered) != 1 || delivered[0].Status != TaskMessageDelivered || delivered[0].SessionID != task.Attempts[0].SessionID || delivered[0].SessionIdentity != task.Attempts[0].SessionIdentity {
+		t.Fatalf("subagent message delivery = %+v, %v", delivered, err)
+	}
 	result, err := os.ReadFile(task.Artifacts[0].Path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(result), "visible answer") || !strings.Contains(string(result), "Pending principal review") || strings.Contains(string(result), "thought") {
 		t.Fatalf("result artifact has wrong content: %s", result)
+	}
+}
+
+func TestQueuedSubagentMessageBecomesFailedWhenAttemptCannotDeliver(t *testing.T) {
+	store, _ := runningTask(t)
+	queued, err := store.SendMessage("task-1", "principal", "reviewer", "Review this follow-up", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := failQueuedTaskMessages(ACPWorkerOptions{Store: store, TaskID: "task-1", AttemptID: "attempt-1", Agent: "reviewer"}, errors.New("ACP connection closed")); err != nil {
+		t.Fatal(err)
+	}
+	messages, err := store.ListMessages("task-1", "reviewer")
+	if err != nil || len(messages) != 1 || messages[0].Sequence != queued.Sequence || messages[0].Status != TaskMessageFailed || messages[0].Error != "ACP connection closed" {
+		t.Fatalf("failed subagent message = %+v, %v", messages, err)
 	}
 }
 

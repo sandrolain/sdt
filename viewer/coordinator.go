@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -49,8 +48,9 @@ type coordinatorDecisionRequest struct {
 }
 
 type coordinatorConversationView struct {
-	Messages []coordinatorMessageView           `json:"messages"`
-	Broker   delegation.CoordinatorBrokerHealth `json:"broker"`
+	SessionIdentity string                             `json:"session_identity,omitempty"`
+	Messages        []coordinatorMessageView           `json:"messages"`
+	Broker          delegation.CoordinatorBrokerHealth `json:"broker"`
 }
 
 type coordinatorMessageView struct {
@@ -355,69 +355,6 @@ func decodeCoordinatorRequest(w http.ResponseWriter, r *http.Request, dst any) b
 	return true
 }
 
-func (s *server) processCoordinatorEventAs(ctx context.Context, store *delegation.Store, eventID, owner string) error {
-	s.coordinatorTurnMu.Lock()
-	defer s.coordinatorTurnMu.Unlock()
-	var turn delegation.CoordinatorTurn
-	if s.coordinatorTurn != nil {
-		turn = s.coordinatorTurn
-	} else {
-		command, err := resolveCommand(s.agentCommand, s.self)
-		if err != nil {
-			return err
-		}
-		adapter := delegation.ACPCoordinatorTurn{Store: store, Root: s.root, Command: command, Models: s.agentModels, Version: version}
-		turn = adapter.Run
-	}
-	runtime := delegation.CoordinatorRuntime{
-		Store: store, Owner: owner, Lease: coordinatorLease, Turn: turn,
-		Dispatch: s.coordinatorTaskDispatcher(), RefreshScope: s.coordinatorScope,
-	}
-	scope, err := s.coordinatorScope()
-	if err != nil {
-		return err
-	}
-	return runtime.Process(ctx, eventID, scope)
-}
-
-func (s *server) coordinatorTaskDispatcher() delegation.CoordinatorDispatch {
-	if s.cmd == nil || s.cmd.run == nil {
-		return nil
-	}
-	return func(ctx context.Context, taskID string, item delegation.CoordinatorWorkItem, role string) error {
-		tasks := delegation.NewStore(s.root)
-		if task, err := tasks.Read(taskID); err == nil {
-			if task.Role != role || task.Brief != item.Brief || task.PlanReference != item.Plan || task.PlanPhase != item.Phase || !sameCoordinatorStrings(task.RequiredCapabilities, item.Capabilities) {
-				return fmt.Errorf("coordinator task replay %q conflicts with the existing task", taskID)
-			}
-			if task.Status == delegation.TaskInterventionRequired {
-				return fmt.Errorf("coordinator task replay %q requires principal intervention", taskID)
-			}
-			return nil
-		} else if err != delegation.ErrTaskNotFound {
-			return err
-		}
-		args := []string{"agent", "task", "start", "--id", taskID, "--role", role, "--brief", item.Brief, "--plan", item.Plan, "--phase", item.Phase}
-		for _, capability := range item.Capabilities {
-			args = append(args, "--capability", capability)
-		}
-		_, err := s.cmd.run(ctx, s.cmd.bin, s.root, args...)
-		return err
-	}
-}
-
-func sameCoordinatorStrings(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
-}
-
 func (s *server) coordinatorScope() (delegation.CoordinatorScope, error) {
 	empty := delegation.CoordinatorScope{Plan: coordinatorNoScope, Phase: coordinatorNoScope, Items: map[string]delegation.CoordinatorWorkItem{}}
 	tasks, err := delegation.NewStore(s.root).List()
@@ -569,10 +506,6 @@ func coordinatorChatEventID(kind, chatID, requestID string) string {
 	return coordinatorEventID(kind, requestID)
 }
 
-func coordinatorConversation(state delegation.CoordinatorState) coordinatorConversationView {
-	return coordinatorConversationForChat(state, delegation.CoordinatorChatMain)
-}
-
 func coordinatorChatMatches(destination, chatID string) bool {
 	if destination == "" {
 		destination = delegation.CoordinatorChatMain
@@ -582,6 +515,9 @@ func coordinatorChatMatches(destination, chatID string) bool {
 
 func coordinatorConversationForChat(state delegation.CoordinatorState, chatID string, brokerHealth ...delegation.CoordinatorBrokerHealth) coordinatorConversationView {
 	view := coordinatorConversationView{Broker: coordinatorConversationBroker(brokerHealth)}
+	if state.Conversation.SessionID != "" {
+		view.SessionIdentity = "coordinator:" + state.Conversation.SessionID
+	}
 	events := coordinatorEventsByID(state.Events)
 	messages := append(coordinatorHandoffMessages(state, events, chatID, view.Broker), coordinatorUserMessages(state, chatID)...)
 	messages = append(messages, coordinatorDeliveryMessages(state, events, chatID)...)

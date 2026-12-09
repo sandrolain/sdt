@@ -2,11 +2,13 @@ package main
 
 import (
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/sandrolain/sdt/internal/agentipc"
 	"github.com/sandrolain/sdt/internal/delegation"
 )
 
@@ -73,6 +75,57 @@ func (s *server) handleDelegationTasks(w http.ResponseWriter, r *http.Request) {
 		response.Tasks = append(response.Tasks, delegatedTaskViewFor(task, s.root))
 	}
 	writeJSON(w, http.StatusOK, response)
+}
+
+func (s *server) handleDelegationMessages(w http.ResponseWriter, r *http.Request) {
+	if !s.delegationReadOnly {
+		writeErr(w, http.StatusForbidden, "delegated task messaging is disabled on a non-loopback bind host")
+		return
+	}
+	if (r.Method != http.MethodGet && r.Method != http.MethodPost) || !agentOrigin(r) {
+		if r.Method != http.MethodGet && r.Method != http.MethodPost {
+			w.Header().Set("Allow", "GET, POST")
+			writeErr(w, http.StatusMethodNotAllowed, "this endpoint takes GET or POST")
+			return
+		}
+		writeErr(w, http.StatusForbidden, errAgentOrigin)
+		return
+	}
+	taskID := strings.TrimSpace(r.URL.Query().Get("task_id"))
+	if taskID == "" {
+		writeErr(w, http.StatusBadRequest, "task_id is required")
+		return
+	}
+	if err := s.ensureAgentBroker(r.Context()); err != nil {
+		writeErr(w, http.StatusBadGateway, errAgentBrokerUnavailable)
+		return
+	}
+	path := "/v1/tasks/" + url.PathEscape(taskID) + "/messages"
+	if r.Method == http.MethodGet {
+		path += "?as=principal"
+		var messages []delegation.TaskMessage
+		if err := agentipc.GetJSON(r.Context(), s.root, path, &messages); err != nil {
+			writeErr(w, http.StatusBadGateway, "delegated task messages could not be read")
+			return
+		}
+		writeJSON(w, http.StatusOK, messages)
+		return
+	}
+	var request struct {
+		RequestID string `json:"request_id"`
+		To        string `json:"to"`
+		Text      string `json:"text"`
+		Artifact  string `json:"artifact,omitempty"`
+	}
+	if !decodeCoordinatorRequest(w, r, &request) {
+		return
+	}
+	var message delegation.TaskMessage
+	if err := agentipc.PostJSON(r.Context(), s.root, path, request, &message); err != nil {
+		writeErr(w, http.StatusConflict, "delegated task message could not be queued")
+		return
+	}
+	writeJSON(w, http.StatusAccepted, message)
 }
 
 func delegatedTaskViewFor(task delegation.Task, root string) delegatedTaskView {

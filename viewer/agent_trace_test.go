@@ -331,7 +331,7 @@ func TestEnableAgentWiresTheDeclaredWireLog(t *testing.T) {
 		if err != nil {
 			t.Fatalf("newServer: %v", err)
 		}
-		s.enableAgent("127.0.0.1")
+		enableTestAgent(s, "127.0.0.1")
 		if s.agentTrace == nil {
 			t.Fatal("a usable declaration must install the sink")
 		}
@@ -350,7 +350,7 @@ func TestEnableAgentWiresTheDeclaredWireLog(t *testing.T) {
 		if err != nil {
 			t.Fatalf("newServer: %v", err)
 		}
-		s.enableAgent("127.0.0.1")
+		enableTestAgent(s, "127.0.0.1")
 		if s.agentTrace != nil || s.agentLogReason != "" {
 			t.Fatalf("an absent key must touch nothing, got %v / %q", s.agentTrace, s.agentLogReason)
 		}
@@ -366,7 +366,7 @@ func TestEnableAgentWiresTheDeclaredWireLog(t *testing.T) {
 		if err != nil {
 			t.Fatalf("newServer: %v", err)
 		}
-		s.enableAgent("127.0.0.1")
+		enableTestAgent(s, "127.0.0.1")
 		if s.agentTrace != nil {
 			t.Fatal("a refused declaration must install no sink")
 		}

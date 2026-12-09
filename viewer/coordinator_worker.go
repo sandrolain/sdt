@@ -1,49 +1,13 @@
 package main
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"log/slog"
-	"sort"
-	"time"
 
 	"github.com/sandrolain/sdt/internal/delegation"
 )
-
-func (s *server) processCoordinatorInbox(ctx context.Context, owner string) error {
-	store := s.coordinatorStoreForRequest()
-	if _, err := ensureCoordinatorConversation(store); err != nil {
-		return err
-	}
-	if err := s.enqueueTaskTransitions(store); err != nil {
-		return err
-	}
-	state, err := store.ReadCoordinatorState()
-	if err != nil {
-		return err
-	}
-	now := time.Now()
-	var pending []delegation.CoordinatorEvent
-	for _, event := range state.Events {
-		if event.Status == delegation.CoordinatorEventPending ||
-			(event.Status == delegation.CoordinatorEventClaimed && !now.Before(event.ClaimExpiresAt)) {
-			pending = append(pending, event)
-		}
-	}
-	sort.Slice(pending, func(i, j int) bool { return pending[i].CreatedAt.Before(pending[j].CreatedAt) })
-	for _, event := range pending {
-		if err := s.processCoordinatorEventAs(ctx, store, event.ID, owner); err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			slog.Warn("sdtviewer: coordinator event deferred", "event_id", event.ID, "err", err)
-		}
-	}
-	return nil
-}
 
 func (s *server) enqueueTaskTransitions(store *delegation.Store) error {
 	tasks, err := delegation.NewStore(s.root).List()

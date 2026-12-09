@@ -3152,6 +3152,95 @@
     font-size: 0.75rem;
     overflow-wrap: anywhere;
   }
+  .delegation-messages {
+    display: grid;
+    gap: 0.85rem;
+    margin-top: 1.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--border);
+  }
+  .delegation-messages__header,
+  .delegation-messages__actions,
+  .delegation-message__meta {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .delegation-messages__header h3 {
+    margin: 0;
+    font-size: 1rem;
+  }
+  .delegation-messages__header p,
+  .delegation-messages__header > span,
+  .delegation-messages__actions > span {
+    color: var(--fg-faint);
+    font-size: 0.75rem;
+  }
+  .delegation-messages__header p {
+    margin: 0.25rem 0 0;
+  }
+  .delegation-messages__list {
+    display: grid;
+    gap: 0.65rem;
+    max-height: 20rem;
+    margin: 0;
+    padding: 0;
+    overflow: auto;
+    list-style: none;
+  }
+  .delegation-message {
+    padding: 0.75rem;
+    border-radius: var(--radius-md);
+    background: var(--bg-mantle);
+  }
+  .delegation-message__meta {
+    color: var(--fg-faint);
+    font-size: 0.72rem;
+  }
+  .delegation-message__meta strong {
+    color: var(--fg);
+  }
+  .delegation-message p {
+    margin: 0.55rem 0 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  .delegation-message__artifact,
+  .delegation-message__error,
+  .delegation-message code {
+    color: var(--fg-faint);
+    font-size: 0.75rem;
+  }
+  .delegation-message__error {
+    color: var(--danger);
+  }
+  .delegation-messages__composer {
+    display: grid;
+    gap: 0.5rem;
+  }
+  .delegation-messages__composer label {
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+  .delegation-messages__composer textarea {
+    width: 100%;
+    min-height: 5rem;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg);
+    color: var(--fg);
+    font: inherit;
+    resize: vertical;
+  }
+  .delegation-messages__composer textarea:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .delegation-messages__actions {
+    align-items: center;
+  }
   .delegation-metadata {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

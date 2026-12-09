@@ -5,13 +5,13 @@ package main
 // performs, a stream of whole-thread states, and the endpoint its commands go to.
 //
 // Three rules hold the trust story together, and each is a check rather than a
-// convention. Nothing is dialled before the user activates: the socket path is
-// typed into the UI, never defaulted to and never remembered. The activation POST,
-// the command POST and the stream request must each carry the viewer's own Origin,
-// so a page the user happens to visit cannot drive the bridge. And decision 0027's
-// posture applies here too — a non-loopback bind disables the surface entirely,
-// because an agent bridge on a remote interface is a remote-control surface,
-// whatever the origin gate says.
+// convention. Nothing is started before the user activates: the viewer attaches
+// to the project broker and its configured ACP command, never a command named by a
+// request. The activation POST, command POST and stream request must each carry
+// the viewer's own Origin, so a page the user happens to visit cannot drive the
+// bridge. Decision 0027 applies here too — a non-loopback bind disables the
+// surface entirely, because an agent bridge on a remote interface is a
+// remote-control surface, whatever the origin gate says.
 //
 // The transport is HTTP + SSE rather than a WebSocket (user decision 2026-10-15):
 // the traffic is asymmetric — a few discrete commands up, a continuous stream down —
@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"github.com/sandrolain/sdt/internal/acpbridge"
+	"github.com/sandrolain/sdt/internal/agentipc"
 	"github.com/sandrolain/sdt/internal/delegation"
 )
 
@@ -60,19 +61,20 @@ const (
 // Refusal bodies. Each one is what the user reads, so it says what to do rather
 // than what failed internally.
 const (
-	errAgentOrigin       = "the request must come from the viewer's own origin"
-	errAgentDisabled     = "the agent bridge is disabled on a non-loopback bind host"
-	errAgentNotActive    = "the agent bridge is not activated"
-	errAgentNoStream     = "no browser is streaming the agent, so there is no session to command"
-	errAgentMethod       = "this endpoint takes a POST"
-	errAgentBody         = "the activation body must be empty"
-	errAgentCommand      = "the body must be one command envelope"
-	errAgentPath         = "the socket path must be an absolute unix socket path the agent listens on"
-	errAgentUnreachable  = "no agent is listening on that socket"
-	errAgentNamesCommand = "the agent command comes from .sdt.yaml, never from a request"
-	errAgentNoCommand    = "the project declares no agent: set agent.command in .sdt.yaml"
-	errAgentVersion      = "the agent speaks an ACP version this viewer does not"
-	errAgentHandshake    = "the agent did not complete the ACP handshake"
+	errAgentOrigin            = "the request must come from the viewer's own origin"
+	errAgentDisabled          = "the agent bridge is disabled on a non-loopback bind host"
+	errAgentNotActive         = "the agent bridge is not activated"
+	errAgentNoStream          = "no browser is streaming the agent, so there is no session to command"
+	errAgentMethod            = "this endpoint takes a POST"
+	errAgentBody              = "the activation body must be empty"
+	errAgentCommand           = "the body must be one command envelope"
+	errAgentPath              = "the socket path must be an absolute unix socket path the agent listens on"
+	errAgentUnreachable       = "no agent is listening on that socket"
+	errAgentNamesCommand      = "the agent command comes from .sdt.yaml, never from a request"
+	errAgentNoCommand         = "the project declares no agent: set agent.command in .sdt.yaml"
+	errAgentVersion           = "the agent speaks an ACP version this viewer does not"
+	errAgentHandshake         = "the agent did not complete the ACP handshake"
+	errAgentBrokerUnavailable = "the project sdtagent broker is unavailable"
 )
 
 // agentStream is one open SSE response: which conversation it carries and the cancel
@@ -108,17 +110,19 @@ func (r agentActivateRequest) namesACommand() bool {
 // the conversation it had, or for a wire log the project declared that could not be
 // written.
 type agentStateResponse struct {
-	Activated bool     `json:"activated"`
-	Connected bool     `json:"connected"`
-	Status    string   `json:"status,omitempty"`
-	Session   string   `json:"session,omitempty"`
-	Command   []string `json:"command,omitempty"`
+	Activated       bool     `json:"activated"`
+	Connected       bool     `json:"connected"`
+	Status          string   `json:"status,omitempty"`
+	Session         string   `json:"session,omitempty"`
+	SessionIdentity string   `json:"session_identity,omitempty"`
+	Command         []string `json:"command,omitempty"`
 	// Models is the list the project declares, in its own order: the models a session
 	// may run on, and the only ones the panel's picker offers. Absent means nothing was
 	// declared, and the agent's own list is what the reader sees.
-	Models []string `json:"models,omitempty"`
-	Model  string   `json:"model,omitempty"`
-	Error  string   `json:"error,omitempty"`
+	Models      []string `json:"models,omitempty"`
+	Model       string   `json:"model,omitempty"`
+	Error       string   `json:"error,omitempty"`
+	HistoryNote string   `json:"historyNote,omitempty"`
 }
 
 // broadcastAgentStatus puts one posture frame on every open stream. The frame is
@@ -191,7 +195,7 @@ func (s *server) agentState(session string) agentStateResponse {
 		session = s.agent.SessionID()
 	}
 	if session != "" {
-		state.Session, state.Connected = session, true
+		state.Session, state.SessionIdentity, state.Connected = session, "direct:"+session, true
 	}
 	return state
 }
@@ -210,7 +214,14 @@ func (s *server) handleAgentState(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, errAgentOrigin)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.agentState(""))
+	if s.usesBrokerACP() && len(s.agentCommand) > 0 {
+		if err := s.ensureAgentBroker(r.Context()); err != nil {
+			slog.Warn("sdtviewer: project agent broker unavailable", "err", err)
+			writeErr(w, http.StatusBadGateway, errAgentBrokerUnavailable+": "+err.Error())
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, s.visibleAgentState(r.Context(), ""))
 }
 
 // handleAgentActivate starts the agent the project declared. The request carries
@@ -233,6 +244,15 @@ func (s *server) handleAgentActivate(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(s.agentCommand) == 0 {
 		writeErr(w, http.StatusConflict, errAgentNoCommand)
+		return
+	}
+	if s.usesBrokerACP() {
+		s.handleBrokerAgentActivate(w, r)
+		return
+	}
+	if err := s.ensureAgentBroker(r.Context()); err != nil {
+		slog.Warn("sdtviewer: project agent broker unavailable", "err", err)
+		writeErr(w, http.StatusBadGateway, errAgentBrokerUnavailable+": "+err.Error())
 		return
 	}
 	command, err := resolveCommand(s.agentCommand, s.self)
@@ -296,6 +316,69 @@ func (s *server) handleAgentActivate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.agentState(session))
 }
 
+func (s *server) handleBrokerAgentActivate(w http.ResponseWriter, r *http.Request) {
+	if err := s.ensureAgentBroker(r.Context()); err != nil {
+		slog.Warn("sdtviewer: project agent broker unavailable", "err", err)
+		writeErr(w, http.StatusBadGateway, errAgentBrokerUnavailable+": "+err.Error())
+		return
+	}
+	command, err := resolveCommand(s.agentCommand, s.self)
+	if err != nil {
+		slog.Warn("sdtviewer: the declared agent cannot be run", "err", err)
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	identity, err := agentProviderIdentity(command)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, errAgentHandshake)
+		return
+	}
+	var restoreID string
+	var generation uint64
+	historyNote := ""
+	if s.agentBinding != nil {
+		binding, compatible, bindingErr := s.agentBinding.restoreCandidate(identity)
+		if bindingErr != nil && !errors.Is(bindingErr, errAgentBindingProvider) {
+			historyNote = "The saved ACP conversation could not be read and will start without its prior context."
+		} else if binding.Version != 0 {
+			generation = binding.Generation
+			if compatible {
+				restoreID = binding.ProviderSession
+			} else {
+				historyNote = "The configured agent changed, so the prior ACP provider session will not be restored."
+			}
+		}
+	}
+	if s.coordinatorHandoff != nil {
+		s.coordinatorHandoff.prepareChat(delegation.CoordinatorChatMain)
+	}
+	var remote agentStateResponse
+	if err := agentipc.PostJSON(r.Context(), s.root, "/v1/agent/activate", struct {
+		RestoreSessionID string `json:"restore_session_id,omitempty"`
+	}{RestoreSessionID: restoreID}, &remote); err != nil {
+		slog.Warn("sdtviewer: broker ACP activation failed", "err", err)
+		writeErr(w, http.StatusBadGateway, errAgentHandshake)
+		return
+	}
+	if remote.HistoryNote != "" {
+		historyNote = remote.HistoryNote
+	}
+	if s.agentBinding != nil {
+		if _, persistErr := s.agentBinding.publish(generation, remote.Session, identity, time.Now()); persistErr != nil {
+			if errors.Is(persistErr, errAgentBindingStale) {
+				historyNote = "A newer viewer already replaced the saved ACP conversation; this session will not overwrite it."
+			} else {
+				historyNote = "The ACP conversation started, but its restore binding could not be saved."
+			}
+		}
+	}
+	remote.HistoryNote = historyNote
+	s.agentMu.Lock()
+	s.agentHistoryNote = historyNote
+	s.agentMu.Unlock()
+	writeJSON(w, http.StatusOK, remote)
+}
+
 // readActivationRequest reads the body an activation may carry, which is none. An empty
 // body is the normal case rather than an error, and anything that is not the empty body
 // is decoded so that a request naming a command can be refused by name.
@@ -322,6 +405,19 @@ func (s *server) handleAgentDeactivate(w http.ResponseWriter, r *http.Request) {
 	if s.agentUnavailable(w, r) {
 		return
 	}
+	if s.usesBrokerACP() {
+		var remote agentStateResponse
+		if err := agentipc.PostJSON(r.Context(), s.root, "/v1/agent/deactivate", struct{}{}, &remote); err != nil {
+			if s.visibleAgentState(r.Context(), "").Activated {
+				writeErr(w, http.StatusBadGateway, errAgentBrokerUnavailable)
+				return
+			}
+			remote = s.localAgentState("")
+		}
+		s.stopAgentStreams()
+		writeJSON(w, http.StatusOK, remote)
+		return
+	}
 	// A stop somebody asked for: the bridge ends the agent on purpose, so no restart
 	// follows, and it stays able to start again when the reader asks for that.
 	if err := s.agent.Stop(); err != nil {
@@ -339,7 +435,20 @@ func (s *server) handleAgentNewChat(w http.ResponseWriter, r *http.Request) {
 	if s.agentUnavailable(w, r) {
 		return
 	}
-	if !s.agent.Activated() {
+	if s.usesBrokerACP() {
+		var remote agentStateResponse
+		if err := agentipc.PostJSON(r.Context(), s.root, "/v1/agent/new-chat", struct{}{}, &remote); err != nil {
+			slog.Warn("sdtviewer: broker ACP new-chat failed", "err", err)
+			writeErr(w, http.StatusBadGateway, errAgentHandshake)
+			return
+		}
+		s.agentMu.Lock()
+		s.agentHistoryNote = ""
+		s.agentMu.Unlock()
+		writeJSON(w, http.StatusOK, remote)
+		return
+	}
+	if !s.usesBrokerACP() && !s.agent.Activated() {
 		writeErr(w, http.StatusForbidden, errAgentNotActive)
 		return
 	}
@@ -369,8 +478,12 @@ func (s *server) handleAgentStream(w http.ResponseWriter, r *http.Request) {
 	case !agentOrigin(r):
 		writeErr(w, http.StatusForbidden, errAgentOrigin)
 		return
-	case !s.agent.Activated():
+	case !s.usesBrokerACP() && !s.agent.Activated():
 		writeErr(w, http.StatusForbidden, errAgentNotActive)
+		return
+	}
+	if s.usesBrokerACP() {
+		s.handleBrokerAgentStream(w, r)
 		return
 	}
 	flusher, ok := w.(http.Flusher)
@@ -445,7 +558,7 @@ func (s *server) handleAgentCommand(w http.ResponseWriter, r *http.Request) {
 	if s.agentUnavailable(w, r) {
 		return
 	}
-	if !s.agent.Activated() {
+	if !s.usesBrokerACP() && !s.agent.Activated() {
 		writeErr(w, http.StatusForbidden, errAgentNotActive)
 		return
 	}
@@ -457,6 +570,22 @@ func (s *server) handleAgentCommand(w http.ResponseWriter, r *http.Request) {
 	command, err := acpbridge.DecodeCommand(body)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, errAgentCommand)
+		return
+	}
+	if s.usesBrokerACP() {
+		if !s.visibleAgentState(r.Context(), "").Activated {
+			writeErr(w, http.StatusForbidden, errAgentNotActive)
+			return
+		}
+		var response struct {
+			OK bool `json:"ok"`
+		}
+		if err := agentipc.PostJSON(r.Context(), s.root, "/v1/agent/command", json.RawMessage(body), &response); err != nil {
+			slog.Warn("sdtviewer: broker ACP command failed", "err", err)
+			writeErr(w, http.StatusBadGateway, acpbridge.RefusalSentence(err, "the agent command"))
+			return
+		}
+		writeJSON(w, http.StatusOK, response)
 		return
 	}
 	session, ok := s.commandSession(command.SessionID)
@@ -706,11 +835,12 @@ func (s *server) enableAgent(host string) {
 	declared := loadViewerConfig(s.root)
 	s.agentCommand, s.agentModels = declared.agentCommand(), declared.agentModels()
 	s.coordinatorRoles = declared.delegationRoles()
+	s.agentCoordinatorNotifications = declared.Agent.CoordinatorNotifications
 	s.coordinatorStore = delegation.NewStore(s.root)
 	s.agentBinding = newAgentBindingStore(s.root)
 	s.coordinatorHandoff = newCoordinatorHandoffHub(s)
-	// The model is the bridge's from birth, not applied afterwards: the declaration
-	// is what every session this bridge opens runs on, including the first.
+	// The project broker owns the declared ACP process. The local bridge remains
+	// available only for tests that exercise the viewer-side protocol handlers.
 	s.agent = acpbridge.New(acpbridge.Options{
 		Root: s.root, Version: version, Models: s.agentModels,
 		SessionMCPServers: s.coordinatorHandoff.tools,
@@ -722,7 +852,7 @@ func (s *server) enableAgent(host string) {
 	// cannot be used turns the capture off with one sentence and leaves the agent
 	// running, because a reader debugging a conversation must not lose the
 	// conversation to the instrument.
-	if raw := declared.agentLog(); raw != "" {
+	if raw := declared.agentLog(); raw != "" && s.agentBrokerBootstrap != nil {
 		sink, err := newAgentTraceSink(s.root, raw)
 		if err != nil {
 			s.agentLogReason = "the agent wire log is off: " + err.Error()

@@ -5,6 +5,7 @@ project_name: sdt
 before:
   hooks:
     - go mod tidy
+    - sh scripts/release-prepare.sh
 
 builds:
   - id: sdt
@@ -19,21 +20,48 @@ builds:
         main.date={{.Date}}
     goos:
       - linux
-      - windows
       - darwin
     goarch:
       - amd64
       - arm64
-    ignore:
-      - goos: windows
-        goarch: arm64
+
+  - id: sdtagent
+    main: ./agent
+    binary: sdtagent
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{.Version}} -X main.commit={{.Commit}} -X
+        main.date={{.Date}}
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+
+  - id: sdtviewer
+    main: ./viewer
+    binary: sdtviewer
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{.Version}} -X main.commit={{.Commit}} -X
+        main.date={{.Date}}
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
 
 archives:
   - formats: [ tar.gz ]
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
-    format_overrides:
-      - goos: windows
-        formats: [ zip ]
 
 checksum:
   name_template: "checksums.txt"
@@ -55,6 +83,5 @@ upx:
     enabled: true
     goos:
       - linux
-      - windows
     compress: best
     lzma: true

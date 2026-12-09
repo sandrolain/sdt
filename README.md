@@ -24,22 +24,23 @@
 
 ## Quickstart
 
-To build and install from source, install Go 1.27.4 or later; building the
-viewer also requires [Bun](https://bun.sh/):
+Download the archive for your macOS or Linux architecture from the
+[latest release](https://github.com/sandrolain/sdt/releases/latest), unpack it,
+and place `sdt`, `sdtagent` and `sdtviewer` in a directory on `PATH`.
+
+To build and install all three from source, install Go 1.27.4 or later and
+[Bun](https://bun.sh/). Run this from a clean checkout; the versioned install
+refuses a dirty working tree:
 
 ```bash
 git clone https://github.com/sandrolain/sdt
 cd sdt
-task build            # CLI -> bin/sdt
-task install          # CLI -> $(go env GOPATH)/bin/sdt
-task build-viewer     # needs Bun; viewer -> bin/sdtviewer
-task install-viewer   # viewer -> $(go env GOPATH)/bin/sdtviewer
+task build-and-install # installs sdt, sdtagent and sdtviewer to GOPATH/bin
 ```
 
-Alternatively, install the CLI directly with Go:
+Then initialize a project:
 
 ```bash
-go install github.com/sandrolain/sdt@latest
 cd your-project
 sdt init --project my-project --group my-project --yes
 ```
@@ -56,11 +57,27 @@ sdt context list --type analysis
 That file now carries sources, links and a status your linter and your agents can check. See it in the browser:
 
 ```bash
-task build-viewer      # needs Bun; produces bin/sdtviewer
-bin/sdtviewer serve --open
+sdtviewer serve --open
 ```
 
+## Executable ownership
+
+| Executable | Owns |
+|---|---|
+| `sdt` | Project setup, document and corpus commands, generated project assets |
+| `sdtagent` | Direct ACP sessions and delegated task execution and management |
+| `sdtviewer` | Browser UI, corpus HTTP API and same-origin browser boundary; proxies agent chat to `sdtagent` over the project socket |
+
+The project Coordinator broker is a migration gap: its current command is still
+`sdt agent coordinator broker`, although the plan assigns agent execution and
+management to `sdtagent`.
+
 ## Keep the project Coordinator running on macOS
+
+The current supervised Coordinator command remains `sdt agent coordinator
+broker`; that broker has not yet moved to `sdtagent` as required by the
+executable-split plan. The instructions below describe the current interim
+behavior, not the target command ownership.
 
 The Coordinator service consumes durable project events and due schedules even
 while `sdtviewer` is closed. Configure `agent.command` and at least one role under
@@ -165,13 +182,13 @@ Three principles behind it: **files are the source of truth** (plain Markdown wi
 
 Standalone `sdtviewer` (source-built, see Quickstart) serves the corpus read-only: document tree with state filters, fulltext and hybrid lexical+semantic search, the wiki graph above, per-page mindmaps, a JSON Canvas board — and, optionally, an agent chat.
 
-**Status: beta.** The CLI is stable for daily use; the viewer is built from source until it ships in the release artifacts, and the wiki knowledge engine is a pilot over one domain.
+**Status: beta.** The CLI is stable for daily use; all three executables now ship in macOS and Linux release archives, and the wiki knowledge engine is a pilot over one domain.
 
 <img src="./docs/assets/readme/viewer-agent-chat.png" alt="The agent chat panel over the graph view: the ACP agent summarising the plan in progress, with the model picker and composer" width="100%" />
 
 ### Agent chat (optional)
 
-The project declares which agent it runs, and the viewer starts it when a reader first asks — no process exists before that:
+The project declares which ACP agent it runs. The viewer starts or attaches to the per-project `sdtagent` broker when a reader first asks:
 
 ```yaml
 # .sdt.yaml
@@ -180,7 +197,7 @@ agent:
   model: "opencode/big-pickle"   # optional: absent means the agent's own default
 ```
 
-The viewer speaks ACP over the agent's stdio, asks for your approval on every tool the agent wants to run, confines file access to the project root, refuses terminals outright, and accepts requests only from its own page on a loopback bind. Architecture: `context/architecture/agent-bridge-acp-chat-panel.md`.
+`sdtagent` starts the configured ACP process. `sdtviewer` proxies chat through a private, versioned Unix socket and keeps the browser-facing API on loopback with same-origin checks. The ACP bridge asks for approval on tool requests, confines file callbacks to the project root and refuses terminals. Architecture: `context/architecture/agent-bridge-acp-chat-panel.md`.
 
 ## Features
 
@@ -189,23 +206,22 @@ The viewer speaks ACP over the agent's stdio, asks for your approval on every to
 - **Agent instructions as generated artefacts** — `AGENTS.md`, per-command docs, instruction files and role profiles are generated from templates and verified against the binary (`sdt context verify`, `sdt context doctor`).
 - **Wiki pipeline** — ingestion converts sources (docling / markitdown / OCR) into wiki pages with checked relations; `refs/` keeps the immutable evidence (`sdt context ingest`, `sdt context wiki lint`).
 - **A developer toolbox on the side** — deterministic commands for encoding, hashing and cryptography, JWT handling, conversions, templating and network diagnostics, all pipe-friendly with machine-readable output.
-- **Zero CGO, cross-platform** — pure Go; Linux, macOS, Windows.
+- **Zero CGO** — pure Go. The three-binary release targets Linux and macOS; Windows support is limited to commands that do not require the Unix-socket agent services.
 
 2,191 Go tests at 85% coverage (`go tool cover -func`), a security workflow (`.github/workflows/security.yml`) and golden tests pin the behaviour the gates certify.
 
 ## Installation
 
-```bash
-go install github.com/sandrolain/sdt@latest
-```
+Release archives contain all three executables for Linux and macOS. Put the
+three files together in a directory on `PATH`; `sdtviewer` locates its companion
+`sdtagent` beside itself before searching `PATH`.
 
-Build from source:
+Build and install from a clean source checkout (Go 1.27.4+ and Bun required):
 
 ```bash
 git clone https://github.com/sandrolain/sdt
 cd sdt
-task build                            # CLI -> bin/sdt
-task build-viewer                     # web SPA + embed + sdtviewer -> bin/sdtviewer
+task build-and-install                # build and install sdt, sdtagent, sdtviewer
 ```
 
 ## Documentation
