@@ -48,7 +48,6 @@ func init() {
 	agentCoordinatorBrokerRunCmd.Flags().String("project-root", "", "Project root")
 	agentCoordinatorBrokerCmd.AddCommand(agentCoordinatorBrokerStartCmd, agentCoordinatorBrokerStopCmd, agentCoordinatorBrokerStatusCmd, agentCoordinatorBrokerRunCmd, agentCoordinatorBrokerSupervisedCmd)
 	agentCoordinatorCmd.AddCommand(agentCoordinatorBrokerCmd)
-	agentCmd.AddCommand(agentCoordinatorCmd)
 }
 
 type coordinatorBrokerStatus struct {
@@ -216,7 +215,7 @@ func runAgentCoordinatorBrokerStatus(cmd *cobra.Command, _ []string) error {
 		case delegation.CoordinatorBrokerUnknown:
 			return outputAction(cmd, "Coordinator service state is unknown; no work was started.\n", view)
 		default:
-			return outputAction(cmd, "Coordinator service is stopped. Run `sdt agent coordinator broker start` to resume work.\n", view)
+			return outputAction(cmd, "Coordinator service is stopped. Run `sdtagent coordinator broker start` to resume work.\n", view)
 		}
 	}
 	return outputTask(cmd, view)

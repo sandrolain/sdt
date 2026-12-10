@@ -3,10 +3,13 @@
 package agentcli
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/sandrolain/sdt/internal/agentconfig"
@@ -28,6 +31,49 @@ func TestCoordinatorScopeFromPlanSnapshotUsesFirstPendingPhase(t *testing.T) {
 	}
 	if len(scope.Items) != 1 || scope.Items["c1"].Brief != "First pending" || len(scope.Items["c1"].Roles) != 1 || scope.Items["c1"].Roles[0] != "backend" {
 		t.Fatalf("unexpected first-phase items: %+v", scope.Items)
+	}
+}
+
+func TestExportActiveCoordinatorPlanSnapshotUsesSDTAndValidatesRevision(t *testing.T) {
+	snapshot := planSnapshotFixture("approved", "ignored")
+	snapshotData, err := json.Marshal(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls [][]string
+	run := func(_ context.Context, root, executable string, args ...string) ([]byte, error) {
+		if root != "/project" || executable != "/bin/sdt" {
+			t.Fatalf("sdt command root/executable = %q/%q", root, executable)
+		}
+		calls = append(calls, append([]string(nil), args...))
+		if len(calls) == 1 {
+			return []byte(` ["context/plan/p.md"] `), nil
+		}
+		return snapshotData, nil
+	}
+	got, err := exportActiveCoordinatorPlanSnapshotWith(context.Background(), "/project", "/bin/sdt", run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got == nil || got.Source.Revision != snapshot.Source.Revision || len(calls) != 2 {
+		t.Fatalf("exported snapshot = %+v after %d calls", got, len(calls))
+	}
+	if !reflect.DeepEqual(calls[0], []string{"context", "list", "--type", "plan", "--status", "active", "--format", "json", "--quiet", "--progress", "none"}) ||
+		!reflect.DeepEqual(calls[1], []string{"context", "plan", "export", "context/plan/p.md", "--format", "json", "--quiet", "--progress", "none"}) {
+		t.Fatalf("unexpected sdt command sequence: %#v", calls)
+	}
+}
+
+func TestExportActiveCoordinatorPlanSnapshotHasNoAuthorityWithoutUniquePlan(t *testing.T) {
+	for _, listed := range []string{"[]", `["context/plan/a.md", "context/plan/b.md"]`} {
+		calls := 0
+		got, err := exportActiveCoordinatorPlanSnapshotWith(context.Background(), "/project", "/bin/sdt", func(_ context.Context, _, _ string, _ ...string) ([]byte, error) {
+			calls++
+			return []byte(listed), nil
+		})
+		if err != nil || got != nil || calls != 1 {
+			t.Fatalf("listed plans %s yielded snapshot=%+v calls=%d err=%v", listed, got, calls, err)
+		}
 	}
 }
 

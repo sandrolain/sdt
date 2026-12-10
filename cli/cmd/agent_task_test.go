@@ -29,6 +29,10 @@ func TestAgentTaskCommandContractAndBoundedStatus(t *testing.T) {
 	if err != nil || legacyCommand.Name() != "agent" || len(remaining) != 1 || remaining[0] != "task" {
 		t.Fatalf("ACP task commands unexpectedly resolve in sdt: command=%v remaining=%v err=%v", legacyCommand, remaining, err)
 	}
+	legacyCoordinator, remaining, err := rootCmd.Find([]string{"agent", "coordinator"})
+	if err != nil || legacyCoordinator.Name() != "agent" || len(remaining) != 1 || remaining[0] != "coordinator" {
+		t.Fatalf("Coordinator commands unexpectedly resolve in sdt: command=%v remaining=%v err=%v", legacyCoordinator, remaining, err)
+	}
 	t.Setenv(delegationWorkerEnv, "nested-parent")
 	if err := runAgentTaskStart(nil, nil); err == nil || !strings.Contains(err.Error(), "nested SDT task dispatch is disabled inside delegated task nested-parent") {
 		t.Fatalf("nested task dispatch guard returned %v", err)

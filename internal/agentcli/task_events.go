@@ -13,7 +13,7 @@ import (
 // NewTaskEventsCommand builds the durable internal-task event reader.
 func NewTaskEventsCommand() *cobra.Command {
 	events := &cobra.Command{Use: "events", Short: "Inspect durable internal task events"}
-	events.AddCommand(&cobra.Command{Use: "list", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+	events.AddCommand(&cobra.Command{Use: taskListCommandName, Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		return runTaskEventsList(cmd)
 	}})
 	return events

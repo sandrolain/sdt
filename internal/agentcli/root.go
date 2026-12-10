@@ -50,7 +50,7 @@ func NewRootCmd() *cobra.Command {
 	flags.Bool("no-color", false, "Disable ANSI color codes")
 	flags.String("log-format", "text", "Log format: text|json")
 	task := NewTaskCommand()
-	root.AddCommand(task, NewContractsCommand(), NewFixtureCommand(), newSchemaCommand(), NewVersionCommand())
+	root.AddCommand(task, NewCoordinatorCommand(), NewContractsCommand(), NewFixtureCommand(), newSchemaCommand(), NewVersionCommand())
 	return root
 }
 

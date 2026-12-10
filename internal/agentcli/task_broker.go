@@ -44,7 +44,7 @@ func NewTaskBrokerCommand() *cobra.Command {
 
 func newTaskBrokerCommand(legacy bool) *cobra.Command {
 	broker := &cobra.Command{Use: brokerCommand, Short: "Manage the project-local task observer"}
-	start := &cobra.Command{Use: "start", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error { return runTaskBrokerStart(cmd, legacy) }}
+	start := &cobra.Command{Use: startCommandName, Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error { return runTaskBrokerStart(cmd, legacy) }}
 	reload := &cobra.Command{Use: "reload", Short: "Reload and activate the project ACP configuration", Args: cobra.NoArgs, RunE: runTaskBrokerReload}
 	stop := &cobra.Command{Use: "stop", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error { return runTaskBrokerStop(cmd, legacy) }}
 	status := &cobra.Command{Use: "status", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error { return runTaskBrokerStatus(cmd, legacy) }}
@@ -68,12 +68,12 @@ func taskStore(legacy bool) (*delegation.Store, string, error) {
 
 // EnsureTaskBroker starts or attaches to the broker for first-release state.
 func EnsureTaskBroker(root string, store *delegation.Store) (delegation.BrokerState, error) {
-	return ensureTaskBroker(root, store, []string{taskCommandName, "broker"}, false)
+	return ensureTaskBroker(root, store, []string{taskCommandName, brokerCommand}, false)
 }
 
 // EnsureLegacyTaskBroker starts or attaches to the broker for legacy state.
 func EnsureLegacyTaskBroker(root string, store *delegation.Store) (delegation.BrokerState, error) {
-	return ensureTaskBroker(root, store, []string{taskCommandName, "broker"}, true)
+	return ensureTaskBroker(root, store, []string{taskCommandName, brokerCommand}, true)
 }
 
 // AgentExecutable resolves the companion sdtagent binary beside the current

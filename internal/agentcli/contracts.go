@@ -19,7 +19,7 @@ func NewContractsCommand() *cobra.Command {
 }
 
 func newContractsListCommand() *cobra.Command {
-	return &cobra.Command{Use: "list", Short: "List the portable agent contracts", Args: cobra.NoArgs, RunE: runContractsList}
+	return &cobra.Command{Use: taskListCommandName, Short: "List the portable agent contracts", Args: cobra.NoArgs, RunE: runContractsList}
 }
 
 func runContractsList(cmd *cobra.Command, _ []string) error {

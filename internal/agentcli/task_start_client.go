@@ -17,7 +17,7 @@ import (
 // NewTaskStartCommand submits an ACP task to the project-local sdtagent broker.
 func NewTaskStartCommand() *cobra.Command {
 	command := &cobra.Command{
-		Use:   "start",
+		Use:   startCommandName,
 		Short: "Start a bounded delegated ACP task",
 		Args:  cobra.NoArgs,
 		RunE:  runTaskStart,

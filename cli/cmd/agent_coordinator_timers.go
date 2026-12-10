@@ -35,7 +35,6 @@ func init() {
 	agentCoordinatorTimerCreateCmd.Flags().String("role", "", "Authorized delegation role for the assignment")
 	agentCoordinatorTimerCancelCmd.Flags().String("id", "", "Timer ID")
 	agentCoordinatorTimerCmd.AddCommand(agentCoordinatorTimerCreateCmd, agentCoordinatorTimerListCmd, agentCoordinatorTimerCancelCmd)
-	agentCoordinatorCmd.AddCommand(agentCoordinatorTimerCmd)
 }
 
 func runAgentCoordinatorTimerCreate(cmd *cobra.Command, _ []string) error {
@@ -85,7 +84,7 @@ func runAgentCoordinatorTimerCreate(cmd *cobra.Command, _ []string) error {
 		message += "Timer IDs are retained and cannot be reused; create a new timer with a new ID.\n"
 	}
 	if timer.Status == delegation.CoordinatorTimerScheduled && store.ReadCoordinatorBrokerHealth().Status != delegation.CoordinatorBrokerRunning {
-		message += "The coordinator broker is not running; start it with `sdt agent coordinator broker start` to publish due timers.\n"
+		message += "The coordinator broker is not running; start it with `sdtagent coordinator broker start` to publish due timers.\n"
 	}
 	return outputAction(cmd, message, timer)
 }
