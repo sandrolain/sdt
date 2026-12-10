@@ -206,7 +206,7 @@ func runAgentCoordinatorBrokerStatus(cmd *cobra.Command, _ []string) error {
 		case delegation.CoordinatorBrokerUnknown:
 			return outputAction(cmd, "Coordinator service state is unknown; no work was started.\n", view)
 		default:
-			return outputAction(cmd, "Coordinator service is stopped. Run `sdt agent coordinator broker start` to resume work.\n", view)
+			return outputAction(cmd, "Coordinator service is stopped. Run `sdtagent coordinator broker start` to resume work.\n", view)
 		}
 	}
 	return outputValue(cmd, view)
