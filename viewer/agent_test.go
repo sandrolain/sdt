@@ -16,6 +16,7 @@ import (
 	"github.com/sandrolain/sdt/internal/acpbridge"
 	"github.com/sandrolain/sdt/internal/acpbridge/acptest"
 	"github.com/sandrolain/sdt/internal/acpfixture"
+	"github.com/sandrolain/sdt/internal/delegation"
 )
 
 // TestViewerACPFixtureProcessHelper is selected as the agent command in the stdio
@@ -51,6 +52,27 @@ func newAgentViewer(t *testing.T) (*server, *httptest.Server) {
 func enableTestAgent(s *server, host string) {
 	s.agentBrokerBootstrap = func() error { return nil }
 	s.enableAgent(host)
+}
+
+func TestViewerCoordinatorReadsStandaloneBrokerState(t *testing.T) {
+	root := t.TempDir()
+	store := delegation.NewOrchestrationStore(root)
+	if err := store.WriteCoordinatorBrokerState(delegation.CoordinatorBrokerState{Worker: &delegation.ProcessIdentity{}}); err != nil {
+		t.Fatal(err)
+	}
+	s := &server{root: root}
+	enableTestAgent(s, "127.0.0.1")
+	t.Cleanup(func() {
+		if err := s.agent.Close(); err != nil {
+			t.Errorf("close agent bridge: %v", err)
+		}
+	})
+	if got, want := s.coordinatorStore.Root(), store.Root(); got != want {
+		t.Fatalf("viewer coordinator store = %q, want standalone broker store %q", got, want)
+	}
+	if got := s.coordinatorStore.ReadCoordinatorBrokerHealth().Status; got != delegation.CoordinatorBrokerUnknown {
+		t.Fatalf("health from persisted standalone broker record = %q, want unknown for its invalid process identity", got)
+	}
 }
 
 // post sends a viewer request carrying the server's own origin, as a browser does.

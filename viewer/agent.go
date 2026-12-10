@@ -836,7 +836,7 @@ func (s *server) enableAgent(host string) {
 	s.agentCommand, s.agentModels = declared.agentCommand(), declared.agentModels()
 	s.coordinatorRoles = declared.delegationRoles()
 	s.agentCoordinatorNotifications = declared.Agent.CoordinatorNotifications
-	s.coordinatorStore = delegation.NewStore(s.root)
+	s.coordinatorStore = delegation.NewOrchestrationStore(s.root)
 	s.agentBinding = newAgentBindingStore(s.root)
 	s.coordinatorHandoff = newCoordinatorHandoffHub(s)
 	// The project broker owns the declared ACP process. The local bridge remains
