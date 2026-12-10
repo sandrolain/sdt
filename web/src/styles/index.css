@@ -3229,7 +3229,7 @@
     padding: 0.65rem 0.75rem;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
-    background: var(--bg);
+    background: var(--bg-base);
     color: var(--fg);
     font: inherit;
     resize: vertical;

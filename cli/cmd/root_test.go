@@ -76,6 +76,18 @@ func execute(t *testing.T, c *cobra.Command, in []byte, args ...string) []byte {
 	return buf.Bytes()
 }
 
+func executeStandalone(t *testing.T, root *cobra.Command, in []byte, args ...string) ([]byte, error) {
+	t.Helper()
+	resetCmdFlags(root)
+	root.SetIn(bytes.NewReader(in))
+	buf := new(bytes.Buffer)
+	root.SetOut(buf)
+	root.SetErr(buf)
+	root.SetArgs(args)
+	err := root.Execute()
+	return buf.Bytes(), err
+}
+
 func shouldExitWithCode(t *testing.T, code int, fn func() string) {
 	exited := -1
 	origExit := exit

@@ -11,17 +11,23 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sandrolain/sdt/internal/agentcli"
 	"github.com/sandrolain/sdt/internal/delegation"
 )
 
 func TestAgentTaskCommandContractAndBoundedStatus(t *testing.T) {
+	startCommand, remaining, err := agentcli.NewRootCmd().Find([]string{"task", "start"})
+	if err != nil || startCommand.Name() != "start" || len(remaining) != 0 {
+		t.Fatalf("sdtagent task start is missing: command=%v remaining=%v err=%v", startCommand, remaining, err)
+	}
 	for _, name := range []string{"review-target", "author-model"} {
-		if agentTaskStartCmd.Flags().Lookup(name) == nil {
+		if startCommand.Flags().Lookup(name) == nil {
 			t.Errorf("task start is missing --%s", name)
 		}
 	}
-	if _, _, err := rootCmd.Find([]string{"agent", "task"}); err == nil {
-		t.Fatal("ACP task commands must not be registered in sdt")
+	legacyCommand, remaining, err := rootCmd.Find([]string{"agent", "task"})
+	if err != nil || legacyCommand.Name() != "agent" || len(remaining) != 1 || remaining[0] != "task" {
+		t.Fatalf("ACP task commands unexpectedly resolve in sdt: command=%v remaining=%v err=%v", legacyCommand, remaining, err)
 	}
 	t.Setenv(delegationWorkerEnv, "nested-parent")
 	if err := runAgentTaskStart(nil, nil); err == nil || !strings.Contains(err.Error(), "nested SDT task dispatch is disabled inside delegated task nested-parent") {

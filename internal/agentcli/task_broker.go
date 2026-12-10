@@ -270,20 +270,9 @@ func runTaskBrokerStatus(cmd *cobra.Command, legacy bool) error {
 func runTaskBroker(cmd *cobra.Command, args []string) error {
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	token := ""
-	for _, arg := range args {
-		if strings.HasPrefix(arg, brokerWorkerArg) {
-			token = strings.TrimPrefix(arg, brokerWorkerArg)
-		}
-	}
-	if token == "" {
-		return fmt.Errorf("broker worker identity token is missing")
-	}
-	if len(token) != 32 {
-		return fmt.Errorf("broker worker identity token is invalid")
-	}
-	if _, err := hex.DecodeString(token); err != nil {
-		return fmt.Errorf("broker worker identity token is invalid")
+	token, err := brokerWorkerToken(args)
+	if err != nil {
+		return err
 	}
 	if syscall.Getpgrp() != os.Getpid() {
 		return fmt.Errorf("broker worker process group could not be verified")
@@ -301,19 +290,8 @@ func runTaskBroker(cmd *cobra.Command, args []string) error {
 		store = delegation.NewStore(root)
 	}
 	identity := delegation.ProcessIdentity{PID: os.Getpid(), GroupID: os.Getpid(), StartToken: token}
-	deadline := time.Now().Add(3 * time.Second)
-	for {
-		state, readErr := store.ReadBrokerState()
-		if readErr != nil {
-			return readErr
-		}
-		if state.Worker != nil && state.Worker.StartToken == token {
-			break
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("broker ownership was not persisted")
-		}
-		time.Sleep(25 * time.Millisecond)
+	if err := waitForBrokerOwnership(store, token); err != nil {
+		return err
 	}
 	var serveErr <-chan error
 	if !legacy {
@@ -354,6 +332,42 @@ func runTaskBroker(cmd *cobra.Command, args []string) error {
 			return fmt.Errorf("task broker IPC stopped unexpectedly")
 		case <-ticker.C:
 		}
+	}
+}
+
+func brokerWorkerToken(args []string) (string, error) {
+	token := ""
+	for _, arg := range args {
+		if strings.HasPrefix(arg, brokerWorkerArg) {
+			token = strings.TrimPrefix(arg, brokerWorkerArg)
+		}
+	}
+	if token == "" {
+		return "", fmt.Errorf("broker worker identity token is missing")
+	}
+	if len(token) != 32 {
+		return "", fmt.Errorf("broker worker identity token is invalid")
+	}
+	if _, err := hex.DecodeString(token); err != nil {
+		return "", fmt.Errorf("broker worker identity token is invalid")
+	}
+	return token, nil
+}
+
+func waitForBrokerOwnership(store *delegation.Store, token string) error {
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		state, err := store.ReadBrokerState()
+		if err != nil {
+			return err
+		}
+		if state.Worker != nil && state.Worker.StartToken == token {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("broker ownership was not persisted")
+		}
+		time.Sleep(25 * time.Millisecond)
 	}
 }
 

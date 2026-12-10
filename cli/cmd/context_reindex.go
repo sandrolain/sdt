@@ -303,8 +303,10 @@ type ctxReindexLintReport struct {
 	Error         string               `json:"error,omitempty" yaml:"error,omitempty"`
 }
 
+const statusFailed = "failed"
+
 func runContextReindexLint(cmd *cobra.Command) (ctxReindexLintReport, error) {
-	report := ctxReindexLintReport{ReindexStatus: "failed", LintStatus: statusSkipped}
+	report := ctxReindexLintReport{ReindexStatus: statusFailed, LintStatus: statusSkipped}
 	summary, err := ctxRegenerateIndex()
 	if err != nil {
 		report.Error = err.Error()
@@ -314,12 +316,12 @@ func runContextReindexLint(cmd *cobra.Command) (ctxReindexLintReport, error) {
 	report.ReindexStatus = "passed"
 	issues, err := collectContextLintIssues(cmd, nil, false, ctxStaleInProgressDays)
 	if err != nil {
-		report.LintStatus, report.Error = "failed", err.Error()
+		report.LintStatus, report.Error = statusFailed, err.Error()
 		return report, err
 	}
 	base, err := loadLintBaseline()
 	if err != nil {
-		report.LintStatus, report.Error = "failed", err.Error()
+		report.LintStatus, report.Error = statusFailed, err.Error()
 		return report, err
 	}
 	if base != nil {
@@ -333,7 +335,7 @@ func runContextReindexLint(cmd *cobra.Command) (ctxReindexLintReport, error) {
 		}
 	}
 	if critical > 0 {
-		report.LintStatus = "failed"
+		report.LintStatus = statusFailed
 		report.Error = fmt.Sprintf("%d CRITICAL lint issue(s)", critical)
 		return report, fmt.Errorf("%s", report.Error)
 	}

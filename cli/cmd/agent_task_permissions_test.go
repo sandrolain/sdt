@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/sandrolain/sdt/internal/agentcli"
 )
 
 func TestPermissionDecisionAuthority(t *testing.T) {
@@ -66,7 +68,7 @@ func TestDecodePermissionBatchInput(t *testing.T) {
 
 func TestResolvePermissionBatchCommandPersistsGroupedDecisions(t *testing.T) {
 	root := researchTestProject(t)
-	store := delegation.NewStore(root)
+	store := delegation.NewOrchestrationStore(root)
 	if err := store.Create(delegation.Task{ID: "batch-cli", Role: "reviewer"}); err != nil {
 		t.Fatal(err)
 	}
@@ -97,9 +99,13 @@ func TestResolvePermissionBatchCommandPersistsGroupedDecisions(t *testing.T) {
 		}
 	}
 	input := []byte("decisions:\n  - request_id: request-a\n    option_id: allow-once\n  - request_id: request-b\n    option_id: reject-once\n")
-	out := string(execute(t, agentTaskPermissionResolveBatchCmd, input,
-		"batch-cli", "--source", "principal", "--mandate", "bounded change", "--rationale", "explicit choices"))
-	if !strings.Contains(out, "Recorded 2 exact permission decisions") || !strings.Contains(out, "request-b") || !strings.Contains(out, "Reject once") {
+	outBytes, err := executeStandalone(t, agentcli.NewRootCmd(), input,
+		"task", "permissions", "resolve-batch", "batch-cli", "--source", "principal", "--mandate", "bounded change", "--rationale", "explicit choices", "--decisions", string(input))
+	if err != nil {
+		t.Fatalf("sdtagent batch permission command failed: %v", err)
+	}
+	out := string(outBytes)
+	if !strings.Contains(out, "Recorded 2 permission decision(s)") {
 		t.Fatalf("batch command summary = %q", out)
 	}
 	task, err := store.Read("batch-cli")

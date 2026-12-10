@@ -63,60 +63,88 @@ func (s *Store) sendMessage(taskID, requestID, from, to, text, artifact string) 
 		if err != nil {
 			return err
 		}
-		participants := taskParticipants(task)
-		if !participants[from] || !participants[to] {
-			return fmt.Errorf("message sender and recipient must belong to task %q", taskID)
-		}
-		if artifact != "" && !taskRetainsArtifact(task, artifact) {
-			return fmt.Errorf("artifact %q is not retained by task %q", artifact, taskID)
+		if err := validateTaskMessageParticipants(task, taskID, from, to, artifact); err != nil {
+			return err
 		}
 		messages, err := s.readMessages(taskID)
 		if err != nil {
 			return err
 		}
-		if requestID != "" {
-			for _, existing := range messages {
-				if existing.RequestID != requestID {
-					continue
-				}
-				if existing.From != from || existing.To != to || existing.Text != text || existing.Artifact != artifact {
-					return fmt.Errorf("task message request ID was reused with different content")
-				}
-				message = existing
-				return nil
-			}
+		if existing, found, err := findTaskMessageRequest(messages, requestID, from, to, text, artifact); err != nil {
+			return err
+		} else if found {
+			message = existing
+			return nil
 		}
-		if len(messages) >= maxTaskMessages {
-			return fmt.Errorf("task message count limit reached")
-		}
-		messageBytes := len(text)
-		for _, existing := range messages {
-			messageBytes += len(existing.Text) + len(existing.Artifact)
-		}
-		if messageBytes > maxTaskMessageBytes {
-			return fmt.Errorf("task message storage limit reached")
+		if err := checkTaskMessageCapacity(messages, text); err != nil {
+			return err
 		}
 		status := TaskMessageDelivered
 		if to != "principal" {
 			status = TaskMessageQueued
 		}
 		message = TaskMessage{Sequence: uint64(len(messages) + 1), CreatedAt: time.Now().UTC(), RequestID: requestID, From: from, To: to, Text: text, Artifact: artifact, Status: status}
-		data, err := json.Marshal(message)
-		if err != nil {
-			return err
-		}
-		file, err := s.openTaskRelative(filepath.Join("tasks", taskID, "messages.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-		if err != nil {
-			return err
-		}
-		defer file.Close() //nolint:errcheck
-		if err := file.Chmod(0o600); err != nil {
-			return err
-		}
-		_, err = file.Write(append(data, '\n'))
-		return err
+		return s.appendTaskMessage(taskID, message)
 	})
 	return message, err
+}
+
+func validateTaskMessageParticipants(task Task, taskID, from, to, artifact string) error {
+	participants := taskParticipants(task)
+	if !participants[from] || !participants[to] {
+		return fmt.Errorf("message sender and recipient must belong to task %q", taskID)
+	}
+	if artifact != "" && !taskRetainsArtifact(task, artifact) {
+		return fmt.Errorf("artifact %q is not retained by task %q", artifact, taskID)
+	}
+	return nil
+}
+
+func findTaskMessageRequest(messages []TaskMessage, requestID, from, to, text, artifact string) (TaskMessage, bool, error) {
+	if requestID == "" {
+		return TaskMessage{}, false, nil
+	}
+	for _, existing := range messages {
+		if existing.RequestID != requestID {
+			continue
+		}
+		if existing.From != from || existing.To != to || existing.Text != text || existing.Artifact != artifact {
+			return TaskMessage{}, false, fmt.Errorf("task message request ID was reused with different content")
+		}
+		return existing, true, nil
+	}
+	return TaskMessage{}, false, nil
+}
+
+func checkTaskMessageCapacity(messages []TaskMessage, text string) error {
+	if len(messages) >= maxTaskMessages {
+		return fmt.Errorf("task message count limit reached")
+	}
+	messageBytes := len(text)
+	for _, existing := range messages {
+		messageBytes += len(existing.Text) + len(existing.Artifact)
+	}
+	if messageBytes > maxTaskMessageBytes {
+		return fmt.Errorf("task message storage limit reached")
+	}
+	return nil
+}
+
+func (s *Store) appendTaskMessage(taskID string, message TaskMessage) error {
+	data, err := json.Marshal(message)
+	if err != nil {
+		return err
+	}
+	file, err := s.openTaskRelative(filepath.Join("tasks", taskID, "messages.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer file.Close() //nolint:errcheck
+	if err := file.Chmod(0o600); err != nil {
+		return err
+	}
+	_, err = file.Write(append(data, '\n'))
+	return err
 }
 
 // SetMessageStatus records one terminal delivery result for a queued message.

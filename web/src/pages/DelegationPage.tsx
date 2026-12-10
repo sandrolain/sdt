@@ -452,8 +452,7 @@ function TaskMessages({ task }: { task: DelegatedTask }) {
 }
 
 function taskMessageRequestID() {
-  const id =
-    globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const id = globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2);
   return `delegation-message-${id.replace(/[^A-Za-z0-9_-]/g, "")}`;
 }
 

@@ -4,20 +4,22 @@ import (
 	"testing"
 
 	"github.com/sandrolain/sdt/internal/acpfixture"
+	"github.com/sandrolain/sdt/internal/agentcli"
 )
 
 // TestAgentFixtureRefusesAnUnknownScript keeps the fixture's one contract: it plays a
 // declared conversation, and a typo is an error rather than a silent default.
 func TestAgentFixtureRefusesAnUnknownScript(t *testing.T) {
-	shouldExitWithCode(t, 1, func() string {
-		return string(execute(t, agentFixtureCmd, nil, "--script", "nope"))
-	})
+	_, err := executeStandalone(t, agentcli.NewRootCmd(), nil, "fixture", "--script", "nope")
+	if err == nil {
+		t.Fatal("unknown fixture script was accepted")
+	}
 }
 
 // TestAgentFixtureIsHidden keeps `agent fixture` out of the help a project reads: it is
 // verification infrastructure, not a verb of the workflow.
 func TestAgentFixtureIsHidden(t *testing.T) {
-	if !agentFixtureCmd.Hidden {
+	if !agentcli.NewFixtureCommand().Hidden {
 		t.Fatal("agent fixture must stay hidden")
 	}
 }
@@ -38,7 +40,9 @@ func TestAgentFixturePlaysEveryDeclaredScript(t *testing.T) {
 		acpfixture.ScriptRoleCollision,
 	} {
 		t.Run(string(script), func(t *testing.T) {
-			execute(t, agentFixtureCmd, nil, "--script", string(script))
+			if _, err := executeStandalone(t, agentcli.NewRootCmd(), nil, "fixture", "--script", string(script)); err != nil {
+				t.Fatalf("sdtagent fixture failed: %v", err)
+			}
 		})
 	}
 }
