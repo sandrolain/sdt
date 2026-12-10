@@ -65,19 +65,18 @@ sdtviewer serve --open
 | Executable | Owns |
 |---|---|
 | `sdt` | Project setup, document and corpus commands, generated project assets |
-| `sdtagent` | Direct ACP sessions and delegated task execution and management |
+| `sdtagent` | ACP sessions, task execution and management, and the project Coordinator service |
 | `sdtviewer` | Browser UI, corpus HTTP API and same-origin browser boundary; proxies agent chat to `sdtagent` over the project socket |
 
-The project Coordinator broker is a migration gap: its current command is still
-`sdt agent coordinator broker`, although the plan assigns agent execution and
-management to `sdtagent`.
+The project Coordinator broker and timer commands are owned by `sdtagent`
+under `sdtagent coordinator`. The service processes durable project events
+and due schedules independently of `sdtviewer`.
 
 ## Keep the project Coordinator running on macOS
 
-The current supervised Coordinator command remains `sdt agent coordinator
-broker`; that broker has not yet moved to `sdtagent` as required by the
-executable-split plan. The instructions below describe the current interim
-behavior, not the target command ownership.
+Run the supervised Coordinator with `sdtagent coordinator broker
+supervised`. The process stays in the foreground; launchd restarts it after an
+unexpected exit, with a 30-second throttle.
 
 The Coordinator service consumes durable project events and due schedules even
 while `sdtviewer` is closed. Configure `agent.command` and at least one role under
@@ -96,8 +95,8 @@ example paths with absolute paths for the installed `sdt` binary and project:
   <key>Label</key><string>com.sdt.coordinator.project</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/absolute/path/to/sdt</string>
-    <string>agent</string><string>coordinator</string><string>broker</string><string>supervised</string>
+    <string>/absolute/path/to/sdtagent</string>
+    <string>coordinator</string><string>broker</string><string>supervised</string>
   </array>
   <key>WorkingDirectory</key><string>/absolute/path/to/project</string>
   <key>RunAtLoad</key><true/>
@@ -107,8 +106,8 @@ example paths with absolute paths for the installed `sdt` binary and project:
   <dict>
     <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
-  <key>StandardOutPath</key><string>/absolute/path/to/project/.sdt/coordinator-launchd.log</string>
-  <key>StandardErrorPath</key><string>/absolute/path/to/project/.sdt/coordinator-launchd-error.log</string>
+  <key>StandardOutPath</key><string>/absolute/path/to/project/.sdt/agent/coordinator-launchd.log</string>
+  <key>StandardErrorPath</key><string>/absolute/path/to/project/.sdt/agent/coordinator-launchd-error.log</string>
 </dict>
 </plist>
 ```
@@ -116,22 +115,22 @@ example paths with absolute paths for the installed `sdt` binary and project:
 Load and inspect it for the current macOS user:
 
 ```bash
-mkdir -p "$HOME/Library/LaunchAgents" /absolute/path/to/project/.sdt
+mkdir -p "$HOME/Library/LaunchAgents" /absolute/path/to/project/.sdt/agent
 launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.sdt.coordinator.project.plist"
 launchctl print "gui/$(id -u)/com.sdt.coordinator.project"
 cd /absolute/path/to/project
-sdt agent coordinator broker status
+sdtagent coordinator broker status
 ```
 
 The viewer reports broker health and whether each handoff is waiting or has a
-native task receipt. `sdt agent coordinator broker start` does not create a
+native task receipt. `sdtagent coordinator broker start` does not create a
 second consumer while the supervised service is live. Stop it by unloading the
 LaunchAgent; a manual `broker stop` is refused while launchd owns the service:
 
 ```bash
 launchctl bootout "gui/$(id -u)/com.sdt.coordinator.project"
 cd /absolute/path/to/project
-sdt agent coordinator broker status
+sdtagent coordinator broker status
 ```
 
 To remove the setup, unload it first and then remove the plist. These commands
@@ -139,7 +138,7 @@ affect only this user's project service; they do not stop the interactive viewer
 
 ## What sdt is not
 
-- **Not a hosted service** — everything runs locally from your repository; no account, no daemon, no cloud sync.
+- **Not a hosted service** — everything runs locally from your repository; no hosted account, remote server or cloud sync.
 - **Not a chat-memory plugin** — it is a workflow with gates; the agent's reasoning lands in reviewable files, not in a prompt side-channel.
 - **Not an all-or-nothing framework** — bootstrap once, then each command works standalone in pipelines and scripts.
 
