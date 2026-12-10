@@ -11,6 +11,11 @@ import (
 func TestContextPlanExportSnapshotUsesPhaseChecklistAndStableIdentity(t *testing.T) {
 	runInTempDir(t)
 	writeTestFile(t, ".sdt.yaml", "project: project-a\ngroup: group-a\n")
+	writeTestFile(t, "AGENTS.md", "Project instructions\n")
+	writeTestFile(t, "context/instructions/development.md", "Development contract\n")
+	writeTestFile(t, "context/roles/reviewer.md", "Reviewer role\n")
+	writeTestFile(t, ".agents/skills/reviewer/SKILL.md", "Review workflow\n")
+	writeTestFile(t, ".agents/skills/reviewer/references/checklist.md", "Review checklist\n")
 	writeTestFile(t, "context/plan/p.md", `---
 kind: plan
 project: project-a
@@ -42,6 +47,12 @@ project: project-a
 	if first.Items[1].Status != "done" {
 		t.Fatalf("done status = %q, want done", first.Items[1].Status)
 	}
+	if got := snapshotFileContent(first.GuidanceFiles, ".agents/skills/reviewer/references/checklist.md"); got != "Review checklist\n" {
+		t.Fatalf("skill reference was not embedded: %q", got)
+	}
+	if got := snapshotFileContent(first.GuidanceFiles, "AGENTS.md"); got != "Project instructions\n" {
+		t.Fatalf("project instructions were not embedded: %q", got)
+	}
 
 	out = execute(t, contextPlanExportCmd, nil, "p.md", "--format", "json")
 	var second agentconfig.PlanSnapshot
@@ -51,6 +62,24 @@ project: project-a
 	if first.Source.Revision != second.Source.Revision || first.Items[0].ID != second.Items[0].ID {
 		t.Fatal("repeat export changed source revision or stable item identity")
 	}
+	writeTestFile(t, ".agents/skills/reviewer/SKILL.md", "Updated review workflow\n")
+	out = execute(t, contextPlanExportCmd, nil, "p.md", "--format", "json")
+	var changed agentconfig.PlanSnapshot
+	if err := json.Unmarshal(out, &changed); err != nil {
+		t.Fatal(err)
+	}
+	if first.Source.Revision == changed.Source.Revision {
+		t.Fatal("changing a bundled skill did not change the snapshot revision")
+	}
+}
+
+func snapshotFileContent(files []agentconfig.PlanSnapshotFile, path string) string {
+	for _, file := range files {
+		if file.Path == path {
+			return string(file.Content)
+		}
+	}
+	return ""
 }
 
 func TestContextPlanExportUsesLinkedTaskFilesAndRejectsDuplicateLedgers(t *testing.T) {

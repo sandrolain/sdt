@@ -10,12 +10,13 @@ import (
 	"strings"
 )
 
-const PlanSnapshotSchemaVersion = 1
+const PlanSnapshotSchemaVersion = 2
 
 type PlanSnapshot struct {
 	SchemaVersion int                `json:"schema_version" yaml:"schema_version"`
 	Source        PlanSnapshotSource `json:"source" yaml:"source"`
 	Files         []PlanSnapshotFile `json:"files" yaml:"files"`
+	GuidanceFiles []PlanSnapshotFile `json:"guidance_files,omitempty" yaml:"guidance_files,omitempty"`
 	Items         []PlanSnapshotItem `json:"items" yaml:"items"`
 }
 
@@ -27,8 +28,9 @@ type PlanSnapshotSource struct {
 }
 
 type PlanSnapshotFile struct {
-	Path   string `json:"path" yaml:"path"`
-	SHA256 string `json:"sha256" yaml:"sha256"`
+	Path    string `json:"path" yaml:"path"`
+	SHA256  string `json:"sha256" yaml:"sha256"`
+	Content []byte `json:"content" yaml:"content"`
 }
 
 type PlanSnapshotItem struct {
@@ -60,6 +62,25 @@ func ValidatePlanSnapshot(snapshot PlanSnapshot) error {
 	if err != nil {
 		return err
 	}
+	guidanceSet, err := ValidateAgentContextFiles(snapshot.GuidanceFiles)
+	if err != nil {
+		return err
+	}
+	var totalBytes int64
+	for _, file := range append(append([]PlanSnapshotFile(nil), snapshot.Files...), snapshot.GuidanceFiles...) {
+		totalBytes += int64(len(file.Content))
+	}
+	if totalBytes > maxSnapshotContentBytes {
+		return fmt.Errorf("plan snapshot exceeds the total content size limit")
+	}
+	for path := range guidanceSet {
+		if _, exists := fileSet[path]; exists {
+			return fmt.Errorf("plan snapshot repeats file %q across source and guidance", path)
+		}
+	}
+	if got := PlanSnapshotRevision(snapshot.Source.Project, snapshot.Source.Group, snapshot.Source.Plan, snapshot.Files, snapshot.GuidanceFiles); got != snapshot.Source.Revision {
+		return fmt.Errorf("plan snapshot source revision does not match its file digests")
+	}
 	return validateSnapshotItems(snapshot.Source, fileSet, snapshot.Items)
 }
 
@@ -83,6 +104,7 @@ func validateSnapshotFiles(source PlanSnapshotSource, input []PlanSnapshotFile) 
 	files := append([]PlanSnapshotFile(nil), input...)
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
 	fileSet := make(map[string]struct{}, len(files))
+	var totalBytes int64
 	for i, file := range files {
 		path := filepath.ToSlash(file.Path)
 		validLocation := strings.HasPrefix(path, "context/plan/") || strings.HasPrefix(path, "context/tasks/")
@@ -95,16 +117,79 @@ func validateSnapshotFiles(source PlanSnapshotSource, input []PlanSnapshotFile) 
 		if !validSnapshotDigest(file.SHA256) {
 			return nil, fmt.Errorf("plan snapshot source file %q has an invalid SHA-256 digest", file.Path)
 		}
+		if len(file.Content) > maxSnapshotFileBytes {
+			return nil, fmt.Errorf("plan snapshot source file %q exceeds the file size limit", file.Path)
+		}
+		digest := sha256.Sum256(file.Content)
+		if hex.EncodeToString(digest[:]) != file.SHA256 {
+			return nil, fmt.Errorf("plan snapshot source file %q content does not match its digest", file.Path)
+		}
+		totalBytes += int64(len(file.Content))
+		if totalBytes > maxSnapshotContentBytes {
+			return nil, fmt.Errorf("plan snapshot source files exceed the total content size limit")
+		}
 		fileSet[file.Path] = struct{}{}
 	}
 	if _, ok := fileSet[source.Plan]; !ok {
 		return nil, fmt.Errorf("plan snapshot source files omit the plan document")
 	}
-	if got := PlanSnapshotRevision(source.Project, source.Group, source.Plan, files); got != source.Revision {
-		return nil, fmt.Errorf("plan snapshot source revision does not match its file digests")
+	return fileSet, nil
+}
+
+// ValidateAgentContextFiles validates the project instructions, role guidance,
+// command references and skills embedded in a plan snapshot.
+func ValidateAgentContextFiles(input []PlanSnapshotFile) (map[string]struct{}, error) {
+	if len(input) > maxSnapshotFiles {
+		return nil, fmt.Errorf("plan snapshot contains more than %d guidance files", maxSnapshotFiles)
+	}
+	files := append([]PlanSnapshotFile(nil), input...)
+	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
+	fileSet := make(map[string]struct{}, len(files))
+	var totalBytes int64
+	for i, file := range files {
+		if !safeSnapshotPath(file.Path) || !agentContextPath(file.Path) {
+			return nil, fmt.Errorf("plan snapshot guidance file %q has an invalid path", file.Path)
+		}
+		if i > 0 && files[i-1].Path == file.Path {
+			return nil, fmt.Errorf("plan snapshot repeats guidance file %q", file.Path)
+		}
+		if !validSnapshotDigest(file.SHA256) {
+			return nil, fmt.Errorf("plan snapshot guidance file %q has an invalid SHA-256 digest", file.Path)
+		}
+		if len(file.Content) > maxSnapshotFileBytes {
+			return nil, fmt.Errorf("plan snapshot guidance file %q exceeds the file size limit", file.Path)
+		}
+		digest := sha256.Sum256(file.Content)
+		if hex.EncodeToString(digest[:]) != file.SHA256 {
+			return nil, fmt.Errorf("plan snapshot guidance file %q content does not match its digest", file.Path)
+		}
+		totalBytes += int64(len(file.Content))
+		if totalBytes > maxSnapshotContentBytes {
+			return nil, fmt.Errorf("plan snapshot guidance exceeds the total content size limit")
+		}
+		fileSet[file.Path] = struct{}{}
 	}
 	return fileSet, nil
 }
+
+func agentContextPath(path string) bool {
+	path = filepath.ToSlash(path)
+	if path == "AGENTS.md" || path == "context/essentials.md" {
+		return true
+	}
+	for _, prefix := range []string{"context/instructions/", "context/roles/", "context/sdtdocs/", "context/plan/", "context/tasks/", ".agents/skills/"} {
+		if strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+const (
+	maxSnapshotFileBytes    = 16 << 20
+	maxSnapshotContentBytes = 64 << 20
+	maxSnapshotFiles        = 4096
+)
 
 func validateSnapshotItems(source PlanSnapshotSource, fileSet map[string]struct{}, items []PlanSnapshotItem) error {
 	if len(items) == 0 {
@@ -158,8 +243,12 @@ func PlanSnapshotItemID(project, group, source, checklistID string) string {
 	return "plan-" + hex.EncodeToString(digest[:])
 }
 
-func PlanSnapshotRevision(project, group, plan string, files []PlanSnapshotFile) string {
-	ordered := append([]PlanSnapshotFile(nil), files...)
+func PlanSnapshotRevision(project, group, plan string, files []PlanSnapshotFile, guidance ...[]PlanSnapshotFile) string {
+	return planSnapshotRevision(project, group, plan, files, guidance...)
+}
+
+func planSnapshotRevision(project, group, plan string, files []PlanSnapshotFile, guidance ...[]PlanSnapshotFile) string {
+	ordered := snapshotFileDigests(append([][]PlanSnapshotFile{files}, guidance...)...)
 	sort.Slice(ordered, func(i, j int) bool { return ordered[i].Path < ordered[j].Path })
 	content, err := json.Marshal(struct {
 		SchemaVersion int                `json:"schema_version"`
@@ -168,6 +257,27 @@ func PlanSnapshotRevision(project, group, plan string, files []PlanSnapshotFile)
 		Plan          string             `json:"plan"`
 		Files         []PlanSnapshotFile `json:"files"`
 	}{PlanSnapshotSchemaVersion, project, group, filepath.ToSlash(plan), ordered})
+	if err != nil {
+		panic(err)
+	}
+	digest := sha256.Sum256(content)
+	return hex.EncodeToString(digest[:])
+}
+
+func snapshotFileDigests(groups ...[]PlanSnapshotFile) []PlanSnapshotFile {
+	var files []PlanSnapshotFile
+	for _, group := range groups {
+		for _, file := range group {
+			files = append(files, PlanSnapshotFile{Path: file.Path, SHA256: file.SHA256})
+		}
+	}
+	return files
+}
+
+func AgentContextDigest(files []PlanSnapshotFile) string {
+	ordered := snapshotFileDigests(files)
+	sort.Slice(ordered, func(i, j int) bool { return ordered[i].Path < ordered[j].Path })
+	content, err := json.Marshal(ordered)
 	if err != nil {
 		panic(err)
 	}

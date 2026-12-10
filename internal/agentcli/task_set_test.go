@@ -98,19 +98,78 @@ func TestTaskSetApprovalRejectsInvalidInputAndReplaysReceipt(t *testing.T) {
 	}
 }
 
+func TestWriteAgentContextFilesCreatesBoundedProjectPaths(t *testing.T) {
+	root := t.TempDir()
+	content := []byte("instruction content")
+	digest := sha256.Sum256(content)
+	file := agentconfig.PlanSnapshotFile{Path: "context/instructions/development.md", SHA256: hex.EncodeToString(digest[:]), Content: content}
+	if err := writeAgentContextFile(root, file); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(root, "context", "instructions", "development.md"))
+	if err != nil || string(got) != string(content) {
+		t.Fatalf("materialized instruction = %q, %v", got, err)
+	}
+
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(root, ".agents")); err != nil {
+		t.Fatal(err)
+	}
+	file.Path = ".agents/skills/reviewer/SKILL.md"
+	if err := writeAgentContextFile(root, file); err == nil {
+		t.Fatal("context file escaped through a symlinked directory")
+	}
+}
+
+func TestApprovedTaskSetContextIsMaterializedIntoTaskWorkspace(t *testing.T) {
+	content := []byte("approved project guidance")
+	digest := sha256.Sum256(content)
+	file := agentconfig.PlanSnapshotFile{Path: ".agents/skills/reviewer/SKILL.md", SHA256: hex.EncodeToString(digest[:]), Content: content}
+	set, err := agentconfig.NormalizeTaskSet(agentconfig.TaskSet{
+		SchemaVersion: agentconfig.TaskSetSchemaVersion,
+		Limits:        agentconfig.TaskSetLimits{MaxParallel: 1, MaxAttempts: 1, MaxDuration: "1m"},
+		Source:        &agentconfig.TaskSetSource{Project: "project", Group: "group", Plan: "context/plan/p.md", Revision: strings.Repeat("a", 64)},
+		AgentContext:  []agentconfig.PlanSnapshotFile{file},
+		Tasks:         []agentconfig.TaskSetTask{{ID: "task-1", Role: "reviewer", Brief: "Review"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := delegation.NewOrchestrationStore(t.TempDir())
+	approved, err := store.ApproveTaskSet(set, strings.Repeat("b", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspace := t.TempDir()
+	request := taskStartRequest{TaskSetRevision: approved.Revision, TaskSetDigest: approved.Digest}
+	if err := materializeTaskSetAgentContext(store, request, workspace); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(workspace, filepath.FromSlash(file.Path)))
+	if err != nil || string(got) != string(content) {
+		t.Fatalf("materialized approved skill = %q, %v", got, err)
+	}
+}
+
 func TestTaskSetImportBuildsUnapprovedCandidateFromPendingSnapshotItems(t *testing.T) {
-	file := agentconfig.PlanSnapshotFile{Path: "context/plan/p.md", SHA256: strings.Repeat("a", 64)}
+	content := []byte("plan source")
+	digest := sha256.Sum256(content)
+	file := agentconfig.PlanSnapshotFile{Path: "context/plan/p.md", SHA256: hex.EncodeToString(digest[:]), Content: content}
+	guidanceContent := []byte("project guidance")
+	guidanceDigest := sha256.Sum256(guidanceContent)
+	guidance := agentconfig.PlanSnapshotFile{Path: "AGENTS.md", SHA256: hex.EncodeToString(guidanceDigest[:]), Content: guidanceContent}
 	snapshot := agentconfig.PlanSnapshot{
 		SchemaVersion: agentconfig.PlanSnapshotSchemaVersion,
 		Source:        agentconfig.PlanSnapshotSource{Project: "project-a", Group: "group-a", Plan: file.Path},
 		Files:         []agentconfig.PlanSnapshotFile{file},
+		GuidanceFiles: []agentconfig.PlanSnapshotFile{guidance},
 		Items: []agentconfig.PlanSnapshotItem{
 			{ID: agentconfig.PlanSnapshotItemID("project-a", "group-a", file.Path, "c1"), Source: file.Path, ChecklistID: "c1", Phase: "1", Text: "Do pending work", Status: "todo"},
 			{ID: agentconfig.PlanSnapshotItemID("project-a", "group-a", file.Path, "c2"), Source: file.Path, ChecklistID: "c2", Phase: "1", Text: "Already active", Status: "wip"},
 			{ID: agentconfig.PlanSnapshotItemID("project-a", "group-a", file.Path, "c3"), Source: file.Path, ChecklistID: "c3", Phase: "2", Text: "Already done", Status: "done"},
 		},
 	}
-	snapshot.Source.Revision = agentconfig.PlanSnapshotRevision(snapshot.Source.Project, snapshot.Source.Group, snapshot.Source.Plan, snapshot.Files)
+	snapshot.Source.Revision = agentconfig.PlanSnapshotRevision(snapshot.Source.Project, snapshot.Source.Group, snapshot.Source.Plan, snapshot.Files, snapshot.GuidanceFiles)
 	set, err := taskSetFromPlanSnapshot(snapshot, "reviewer", []string{"read"}, agentconfig.TaskSetLimits{MaxParallel: 2, MaxAttempts: 1, MaxDuration: "30m"})
 	if err != nil {
 		t.Fatal(err)
@@ -124,20 +183,29 @@ func TestTaskSetImportBuildsUnapprovedCandidateFromPendingSnapshotItems(t *testi
 	if set.Limits.MaxParallel != 2 || set.Limits.MaxAttempts != 1 || set.Limits.MaxDuration != "30m0s" {
 		t.Fatalf("imported limits = %+v", set.Limits)
 	}
+	if got, want := len(set.AgentContext), len(snapshot.Files)+len(snapshot.GuidanceFiles); got != want {
+		t.Fatalf("imported agent context contains %d files, want %d source and guidance files", got, want)
+	}
 }
 
 func planSnapshotFixture(text, fileDigest string) agentconfig.PlanSnapshot {
-	file := agentconfig.PlanSnapshotFile{Path: "context/plan/p.md", SHA256: fileDigest}
+	content := []byte(fileDigest)
+	digest := sha256.Sum256(content)
+	file := agentconfig.PlanSnapshotFile{Path: "context/plan/p.md", SHA256: hex.EncodeToString(digest[:]), Content: content}
+	guidanceContent := []byte("project instruction revision " + fileDigest)
+	guidanceDigest := sha256.Sum256(guidanceContent)
+	guidance := agentconfig.PlanSnapshotFile{Path: "AGENTS.md", SHA256: hex.EncodeToString(guidanceDigest[:]), Content: guidanceContent}
 	snapshot := agentconfig.PlanSnapshot{
 		SchemaVersion: agentconfig.PlanSnapshotSchemaVersion,
 		Source:        agentconfig.PlanSnapshotSource{Project: "project-a", Group: "group-a", Plan: file.Path},
 		Files:         []agentconfig.PlanSnapshotFile{file},
+		GuidanceFiles: []agentconfig.PlanSnapshotFile{guidance},
 		Items: []agentconfig.PlanSnapshotItem{{
 			ID:     agentconfig.PlanSnapshotItemID("project-a", "group-a", file.Path, "c1"),
 			Source: file.Path, ChecklistID: "c1", Phase: "1", Text: text, Status: "todo",
 		}},
 	}
-	snapshot.Source.Revision = agentconfig.PlanSnapshotRevision(snapshot.Source.Project, snapshot.Source.Group, snapshot.Source.Plan, snapshot.Files)
+	snapshot.Source.Revision = agentconfig.PlanSnapshotRevision(snapshot.Source.Project, snapshot.Source.Group, snapshot.Source.Plan, snapshot.Files, snapshot.GuidanceFiles)
 	return snapshot
 }
 
@@ -175,6 +243,17 @@ func TestTaskSetRepeatImportAndChangedRevisionRequireApproval(t *testing.T) {
 	second := importedPlanFixture(t, changed)
 	if second.Tasks[0].ID != first.Tasks[0].ID || second.Source.Revision == first.Source.Revision {
 		t.Fatalf("changed import lost stable task ID or source revision: first=%+v second=%+v", first, second)
+	}
+	firstAssignment, err := taskSetAssignmentDigest(first, first.Tasks[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondAssignment, err := taskSetAssignmentDigest(second, second.Tasks[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if firstAssignment == secondAssignment {
+		t.Fatal("changed instruction snapshot kept the task assignment digest")
 	}
 	active, err := store.ReadActiveTaskSet()
 	if err != nil || active.Revision != approvedFirst.Revision {
@@ -314,17 +393,7 @@ func TestTaskSetImportCommandReadsConfinedSnapshotAndDoesNotApprove(t *testing.T
 	if err := os.WriteFile(filepath.Join(project, ".sdt.yaml"), []byte("project: project-a\ngroup: group-a\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	file := agentconfig.PlanSnapshotFile{Path: "context/plan/p.md", SHA256: strings.Repeat("a", 64)}
-	snapshot := agentconfig.PlanSnapshot{
-		SchemaVersion: agentconfig.PlanSnapshotSchemaVersion,
-		Source:        agentconfig.PlanSnapshotSource{Project: "project-a", Group: "group-a", Plan: file.Path},
-		Files:         []agentconfig.PlanSnapshotFile{file},
-		Items: []agentconfig.PlanSnapshotItem{{
-			ID: agentconfig.PlanSnapshotItemID("project-a", "group-a", file.Path, "c1"), Source: file.Path,
-			ChecklistID: "c1", Phase: "1", Text: "Imported work", Status: "todo",
-		}},
-	}
-	snapshot.Source.Revision = agentconfig.PlanSnapshotRevision(snapshot.Source.Project, snapshot.Source.Group, snapshot.Source.Plan, snapshot.Files)
+	snapshot := planSnapshotFixture("Imported work", "initial")
 	data, err := json.Marshal(snapshot)
 	if err != nil {
 		t.Fatal(err)

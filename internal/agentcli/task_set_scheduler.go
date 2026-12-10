@@ -20,6 +20,7 @@ type taskSetAssignment struct {
 	MaxAttempts      int                                    `json:"max_attempts"`
 	MaxDuration      string                                 `json:"max_duration"`
 	PermissionPolicy []agentconfig.DelegationPermissionRule `json:"permission_policy"`
+	ContextDigest    string                                 `json:"context_digest"`
 }
 
 func dispatchActiveTaskSet(ctx context.Context, root string, store *delegation.Store) error {
@@ -122,6 +123,7 @@ func taskSetAssignmentDigest(set agentconfig.TaskSet, item agentconfig.TaskSetTa
 	content, err := json.Marshal(taskSetAssignment{
 		Task: item, MaxAttempts: set.Limits.MaxAttempts, MaxDuration: set.Limits.MaxDuration,
 		PermissionPolicy: set.PermissionPolicy,
+		ContextDigest:    agentconfig.AgentContextDigest(set.AgentContext),
 	})
 	if err != nil {
 		return "", err

@@ -226,6 +226,10 @@ func startTask(ctx context.Context, root string, store *delegation.Store, reques
 		_ = failTaskStart(store, request.TaskID, err) //nolint:errcheck
 		return taskStartResult{}, err
 	}
+	if err := materializeTaskSetAgentContext(store, request, workspace.Path); err != nil {
+		_ = failTaskStart(store, request.TaskID, err) //nolint:errcheck
+		return taskStartResult{}, err
+	}
 	if err := store.RecordWorkspace(request.TaskID, root, workspace, request.Include, configSnapshot, policySnapshot); err != nil {
 		_ = failTaskStart(store, request.TaskID, err) //nolint:errcheck
 		return taskStartResult{}, err
@@ -254,6 +258,69 @@ func startTask(ctx context.Context, root string, store *delegation.Store, reques
 		return taskStartResult{}, err
 	}
 	return taskStartResult{ID: request.TaskID, Status: delegation.TaskQueued, Role: request.Role, Deadline: task.Deadline, Workspace: workspace.Path, Plan: request.Plan, Phase: request.Phase, Worker: identity}, nil
+}
+
+func materializeTaskSetAgentContext(store *delegation.Store, request taskStartRequest, workspace string) error {
+	if request.TaskSetRevision == 0 {
+		return nil
+	}
+	approved, err := store.ReadTaskSet(request.TaskSetRevision)
+	if err != nil {
+		return fmt.Errorf("read approved task-set context: %w", err)
+	}
+	if approved.Digest != request.TaskSetDigest {
+		return fmt.Errorf("approved task-set context digest changed before dispatch")
+	}
+	files := approved.TaskSet.AgentContext
+	if _, err := agentconfig.ValidateAgentContextFiles(files); err != nil {
+		return err
+	}
+	root, err := filepath.Abs(workspace)
+	if err != nil {
+		return err
+	}
+	for _, file := range files {
+		if err := writeAgentContextFile(root, file); err != nil {
+			return fmt.Errorf("materialize agent context file %s: %w", file.Path, err)
+		}
+	}
+	return nil
+}
+
+func writeAgentContextFile(root string, file agentconfig.PlanSnapshotFile) error {
+	if _, err := agentconfig.ValidateAgentContextFiles([]agentconfig.PlanSnapshotFile{file}); err != nil {
+		return err
+	}
+	parts := strings.Split(filepath.ToSlash(file.Path), "/")
+	if len(parts) == 0 {
+		return fmt.Errorf("invalid project-relative path")
+	}
+	directory := root
+	for _, part := range parts[:len(parts)-1] {
+		directory = filepath.Join(directory, part)
+		info, err := os.Lstat(directory)
+		if os.IsNotExist(err) {
+			if err := os.Mkdir(directory, 0o700); err != nil {
+				return err
+			}
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+			return fmt.Errorf("parent path is not a regular directory")
+		}
+	}
+	path := filepath.Join(directory, parts[len(parts)-1])
+	info, err := os.Lstat(path)
+	if err == nil && (info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular()) {
+		return fmt.Errorf("target is not a regular file")
+	}
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return os.WriteFile(path, file.Content, 0o600)
 }
 
 func applyTaskSetConfig(config *agentconfig.DelegationConfig, request taskStartRequest) error {

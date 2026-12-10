@@ -56,15 +56,29 @@ func runTaskSetImport(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	var snapshot agentconfig.PlanSnapshot
-	decoder := yaml.NewDecoder(bytes.NewReader(data), yaml.DisallowUnknownField())
-	if err := decoder.Decode(&snapshot); err != nil {
-		return fmt.Errorf("decode plan snapshot: %w", err)
-	}
-	var trailing any
-	if err := decoder.Decode(&trailing); err == nil {
-		return fmt.Errorf("plan snapshot must contain exactly one document")
-	} else if !errors.Is(err, io.EOF) {
-		return fmt.Errorf("decode trailing plan snapshot: %w", err)
+	if json.Valid(data) {
+		decoder := json.NewDecoder(bytes.NewReader(data))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&snapshot); err != nil {
+			return fmt.Errorf("decode plan snapshot: %w", err)
+		}
+		var trailing any
+		if err := decoder.Decode(&trailing); err == nil {
+			return fmt.Errorf("plan snapshot must contain exactly one document")
+		} else if !errors.Is(err, io.EOF) {
+			return fmt.Errorf("decode trailing plan snapshot: %w", err)
+		}
+	} else {
+		decoder := yaml.NewDecoder(bytes.NewReader(data), yaml.DisallowUnknownField())
+		if err := decoder.Decode(&snapshot); err != nil {
+			return fmt.Errorf("decode plan snapshot: %w", err)
+		}
+		var trailing any
+		if err := decoder.Decode(&trailing); err == nil {
+			return fmt.Errorf("plan snapshot must contain exactly one document")
+		} else if !errors.Is(err, io.EOF) {
+			return fmt.Errorf("decode trailing plan snapshot: %w", err)
+		}
 	}
 	if err := agentconfig.ValidatePlanSnapshot(snapshot); err != nil {
 		return err
@@ -89,6 +103,7 @@ func taskSetFromPlanSnapshot(snapshot agentconfig.PlanSnapshot, role string, cap
 		SchemaVersion: agentconfig.TaskSetSchemaVersion,
 		Limits:        limits,
 		Source:        &agentconfig.TaskSetSource{Project: snapshot.Source.Project, Group: snapshot.Source.Group, Plan: snapshot.Source.Plan, Revision: snapshot.Source.Revision},
+		AgentContext:  append(append([]agentconfig.PlanSnapshotFile(nil), snapshot.Files...), snapshot.GuidanceFiles...),
 	}
 	role = strings.TrimSpace(role)
 	for _, item := range snapshot.Items {
@@ -274,7 +289,7 @@ func readProjectTaskSetFile(root, path string) ([]byte, error) {
 }
 
 func readProjectPlanSnapshotFile(root, path string) ([]byte, error) {
-	return readConfinedProjectFile(root, path, "plan snapshot", 1<<20)
+	return readConfinedProjectFile(root, path, "plan snapshot", 96<<20)
 }
 
 func readConfinedProjectFile(root, path, kind string, maxSize int64) ([]byte, error) {

@@ -1,6 +1,8 @@
 package agentconfig
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 	"testing"
 )
@@ -64,7 +66,9 @@ func TestNormalizeTaskSetRejectsOutOfMandateInputs(t *testing.T) {
 }
 
 func TestValidatePlanSnapshotChecksVersionSourcesAndStableItemIdentity(t *testing.T) {
-	file := PlanSnapshotFile{Path: "context/plan/example.md", SHA256: strings.Repeat("a", 64)}
+	content := []byte("plan source")
+	digest := sha256.Sum256(content)
+	file := PlanSnapshotFile{Path: "context/plan/example.md", SHA256: hex.EncodeToString(digest[:]), Content: content}
 	snapshot := PlanSnapshot{
 		SchemaVersion: PlanSnapshotSchemaVersion,
 		Source:        PlanSnapshotSource{Project: "project", Group: "group", Plan: file.Path},
@@ -100,5 +104,29 @@ func TestValidatePlanSnapshotChecksVersionSourcesAndStableItemIdentity(t *testin
 				t.Fatalf("ValidatePlanSnapshot() error = %v, want substring %q", err, test.want)
 			}
 		})
+	}
+}
+
+func TestPlanSnapshotBindsEmbeddedGuidanceContentToRevision(t *testing.T) {
+	planContent := []byte("plan source")
+	planDigest := sha256.Sum256(planContent)
+	plan := PlanSnapshotFile{Path: "context/plan/example.md", SHA256: hex.EncodeToString(planDigest[:]), Content: planContent}
+	guidanceContent := []byte("project instructions")
+	guidanceDigest := sha256.Sum256(guidanceContent)
+	guidance := PlanSnapshotFile{Path: "AGENTS.md", SHA256: hex.EncodeToString(guidanceDigest[:]), Content: guidanceContent}
+	snapshot := PlanSnapshot{
+		SchemaVersion: PlanSnapshotSchemaVersion,
+		Source:        PlanSnapshotSource{Project: "project", Group: "group", Plan: plan.Path},
+		Files:         []PlanSnapshotFile{plan},
+		GuidanceFiles: []PlanSnapshotFile{guidance},
+		Items:         []PlanSnapshotItem{{ID: PlanSnapshotItemID("project", "group", plan.Path, "c1"), Source: plan.Path, ChecklistID: "c1", Text: "Implement the feature", Status: "todo"}},
+	}
+	snapshot.Source.Revision = PlanSnapshotRevision(snapshot.Source.Project, snapshot.Source.Group, snapshot.Source.Plan, snapshot.Files, snapshot.GuidanceFiles)
+	if err := ValidatePlanSnapshot(snapshot); err != nil {
+		t.Fatalf("valid context snapshot rejected: %v", err)
+	}
+	snapshot.GuidanceFiles[0].Content = []byte("changed without a new digest")
+	if err := ValidatePlanSnapshot(snapshot); err == nil || !strings.Contains(err.Error(), "content does not match") {
+		t.Fatalf("tampered guidance was accepted: %v", err)
 	}
 }

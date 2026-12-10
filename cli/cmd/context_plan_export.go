@@ -24,6 +24,9 @@ var contextPlanCmd = &cobra.Command{
 var contextPlanExportCmd = &cobra.Command{
 	Use:   "export <plan>",
 	Short: "Export a versioned plan snapshot as JSON",
+	Long: `Export the selected plan, its linked task files, and project agent context as one versioned JSON snapshot.
+The context includes AGENTS.md, context instructions, role profiles, SDT command references, and all project skills and their resources. File contents and SHA-256 digests are bound to the source revision so imported task worktrees can use the exact approved guidance.
+The snapshot refuses symlinked guidance paths and is limited to 64 MiB of file contents.`,
 	Args:  cobra.ExactArgs(1),
 	RunE:  runContextPlanExport,
 }
@@ -66,6 +69,7 @@ func runContextPlanExport(cmd *cobra.Command, args []string) error {
 	for _, source := range sources {
 		digest := sha256.Sum256(source.data)
 		files = append(files, agentconfig.PlanSnapshotFile{Path: source.path, SHA256: hex.EncodeToString(digest[:])})
+		files[len(files)-1].Content = append([]byte(nil), source.data...)
 		if source.path == planRel && len(linkedTasks) > 0 {
 			continue
 		}
@@ -75,10 +79,15 @@ func runContextPlanExport(cmd *cobra.Command, args []string) error {
 	if len(items) == 0 {
 		return fmt.Errorf("plan %s has no phase checklist items to export", planRel)
 	}
+	guidanceFiles, err := agentContextSnapshotFiles(root)
+	if err != nil {
+		return err
+	}
 	snapshot := agentconfig.PlanSnapshot{
 		SchemaVersion: agentconfig.PlanSnapshotSchemaVersion,
 		Source:        agentconfig.PlanSnapshotSource{Project: cfg.Project, Group: cfg.Group, Plan: planRel},
 		Files:         files,
+		GuidanceFiles: guidanceFiles,
 		Items:         items,
 	}
 	for _, item := range snapshot.Items {
@@ -86,7 +95,7 @@ func runContextPlanExport(cmd *cobra.Command, args []string) error {
 			return fmt.Errorf("%s has a phase checklist item without a stable <!-- c<N> --> anchor; run `sdt context checklist backfill`", item.Source)
 		}
 	}
-	snapshot.Source.Revision = agentconfig.PlanSnapshotRevision(cfg.Project, cfg.Group, planRel, files)
+	snapshot.Source.Revision = agentconfig.PlanSnapshotRevision(cfg.Project, cfg.Group, planRel, files, guidanceFiles)
 	if err := agentconfig.ValidatePlanSnapshot(snapshot); err != nil {
 		return err
 	}
@@ -96,6 +105,122 @@ func runContextPlanExport(cmd *cobra.Command, args []string) error {
 	}
 	outputString(cmd, string(encoded)+"\n")
 	return nil
+}
+
+func agentContextSnapshotFiles(root string) ([]agentconfig.PlanSnapshotFile, error) {
+	paths, err := collectAgentContextPaths(root)
+	if err != nil {
+		return nil, err
+	}
+	files := make([]agentconfig.PlanSnapshotFile, 0, len(paths))
+	for _, path := range paths {
+		data, err := readAgentContextFile(root, path)
+		if err != nil {
+			return nil, err
+		}
+		digest := sha256.Sum256(data)
+		files = append(files, agentconfig.PlanSnapshotFile{Path: path, SHA256: hex.EncodeToString(digest[:]), Content: data})
+	}
+	return files, nil
+}
+
+func collectAgentContextPaths(root string) ([]string, error) {
+	paths := make([]string, 0)
+	for _, path := range []string{"AGENTS.md", "context/essentials.md"} {
+		info, err := os.Lstat(filepath.Join(root, filepath.FromSlash(path)))
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+			return nil, fmt.Errorf("agent context path %s must be a regular file", path)
+		}
+		paths = append(paths, path)
+	}
+	seen := make(map[string]struct{}, len(paths))
+	for _, path := range paths {
+		seen[path] = struct{}{}
+	}
+	for _, directory := range []string{"context/instructions", "context/roles", "context/sdtdocs", ".agents/skills"} {
+		collected, err := collectAgentContextDirectory(root, directory)
+		if err != nil {
+			return nil, err
+		}
+		for _, path := range collected {
+			seen[path] = struct{}{}
+		}
+	}
+	paths = paths[:0]
+	for path := range seen {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	return paths, nil
+}
+
+func collectAgentContextDirectory(root, directory string) ([]string, error) {
+	base := filepath.Join(root, filepath.FromSlash(directory))
+	info, err := os.Lstat(base)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return nil, fmt.Errorf("agent context path %s must be a regular directory", directory)
+	}
+	paths := make([]string, 0)
+	err = filepath.WalkDir(base, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.Type()&os.ModeSymlink != 0 {
+			return fmt.Errorf("agent context contains unsupported symlink %s", path)
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		if !entry.Type().IsRegular() {
+			return fmt.Errorf("agent context contains non-regular file %s", path)
+		}
+		relative, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		paths = append(paths, filepath.ToSlash(relative))
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("collect agent context files under %s: %w", directory, err)
+	}
+	return paths, nil
+}
+
+func readAgentContextFile(root, path string) ([]byte, error) {
+	clean := filepath.ToSlash(filepath.Clean(filepath.FromSlash(path)))
+	if clean != path || !agentContextPathAllowed(path) {
+		return nil, fmt.Errorf("agent context file %q has an invalid project path", path)
+	}
+	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(clean))) // #nosec G304 -- path is derived from fixed, project-confined guidance roots
+	if err != nil {
+		return nil, fmt.Errorf("read agent context file %s: %w", path, err)
+	}
+	return data, nil
+}
+
+func agentContextPathAllowed(path string) bool {
+	if path == "AGENTS.md" || path == "context/essentials.md" {
+		return true
+	}
+	for _, prefix := range []string{"context/instructions/", "context/roles/", "context/sdtdocs/", ".agents/skills/"} {
+		if strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 type planSourceDocument struct {

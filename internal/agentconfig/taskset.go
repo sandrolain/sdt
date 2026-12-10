@@ -18,6 +18,7 @@ type TaskSet struct {
 	Limits           TaskSetLimits              `json:"limits" yaml:"limits"`
 	PermissionPolicy []DelegationPermissionRule `json:"permission_policy,omitempty" yaml:"permission_policy,omitempty"`
 	Source           *TaskSetSource             `json:"source,omitempty" yaml:"source,omitempty"`
+	AgentContext     []PlanSnapshotFile         `json:"agent_context,omitempty" yaml:"agent_context,omitempty"`
 	Tasks            []TaskSetTask              `json:"tasks" yaml:"tasks"`
 }
 
@@ -50,6 +51,9 @@ func NormalizeTaskSet(set TaskSet) (TaskSet, error) {
 	if err := validateTaskSetSource(set.Source); err != nil {
 		return TaskSet{}, err
 	}
+	if _, err := ValidateAgentContextFiles(set.AgentContext); err != nil {
+		return TaskSet{}, err
+	}
 	if err := normalizeTaskSetTasks(set.Tasks); err != nil {
 		return TaskSet{}, err
 	}
@@ -57,6 +61,7 @@ func NormalizeTaskSet(set TaskSet) (TaskSet, error) {
 		a, b := set.PermissionPolicy[i], set.PermissionPolicy[j]
 		return strings.Join([]string{a.Capability, a.Operation, a.Scope}, "\x00") < strings.Join([]string{b.Capability, b.Operation, b.Scope}, "\x00")
 	})
+	sort.Slice(set.AgentContext, func(i, j int) bool { return set.AgentContext[i].Path < set.AgentContext[j].Path })
 	return set, nil
 }
 
