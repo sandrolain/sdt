@@ -122,14 +122,19 @@ func TestWriteAgentContextFilesCreatesBoundedProjectPaths(t *testing.T) {
 }
 
 func TestApprovedTaskSetContextIsMaterializedIntoTaskWorkspace(t *testing.T) {
-	content := []byte("approved project guidance")
-	digest := sha256.Sum256(content)
-	file := agentconfig.PlanSnapshotFile{Path: ".agents/skills/reviewer/SKILL.md", SHA256: hex.EncodeToString(digest[:]), Content: content}
+	files := []agentconfig.PlanSnapshotFile{
+		approvedContextFile("context/plan/p.md", "approved plan revision"),
+		approvedContextFile("AGENTS.md", "project instructions"),
+		approvedContextFile("context/instructions/development.md", "development contract"),
+		approvedContextFile("context/roles/reviewer.md", "reviewer role"),
+		approvedContextFile(".agents/skills/reviewer/SKILL.md", "review skill"),
+		approvedContextFile(".agents/skills/reviewer/references/checklist.md", "nested skill resource"),
+	}
 	set, err := agentconfig.NormalizeTaskSet(agentconfig.TaskSet{
 		SchemaVersion: agentconfig.TaskSetSchemaVersion,
 		Limits:        agentconfig.TaskSetLimits{MaxParallel: 1, MaxAttempts: 1, MaxDuration: "1m"},
 		Source:        &agentconfig.TaskSetSource{Project: "project", Group: "group", Plan: "context/plan/p.md", Revision: strings.Repeat("a", 64)},
-		AgentContext:  []agentconfig.PlanSnapshotFile{file},
+		AgentContext:  files,
 		Tasks:         []agentconfig.TaskSetTask{{ID: "task-1", Role: "reviewer", Brief: "Review"}},
 	})
 	if err != nil {
@@ -145,10 +150,18 @@ func TestApprovedTaskSetContextIsMaterializedIntoTaskWorkspace(t *testing.T) {
 	if err := materializeTaskSetAgentContext(store, request, workspace); err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(filepath.Join(workspace, filepath.FromSlash(file.Path)))
-	if err != nil || string(got) != string(content) {
-		t.Fatalf("materialized approved skill = %q, %v", got, err)
+	for _, file := range files {
+		got, err := os.ReadFile(filepath.Join(workspace, filepath.FromSlash(file.Path)))
+		if err != nil || string(got) != string(file.Content) {
+			t.Errorf("materialized approved context %s = %q, %v", file.Path, got, err)
+		}
 	}
+}
+
+func approvedContextFile(path, content string) agentconfig.PlanSnapshotFile {
+	data := []byte(content)
+	digest := sha256.Sum256(data)
+	return agentconfig.PlanSnapshotFile{Path: path, SHA256: hex.EncodeToString(digest[:]), Content: data}
 }
 
 func TestTaskSetImportBuildsUnapprovedCandidateFromPendingSnapshotItems(t *testing.T) {
