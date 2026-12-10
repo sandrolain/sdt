@@ -19,7 +19,7 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
 | checksum | `sdt sha256 <file> --hex` | `shasum` |
 | listing | `sdt ls --stat` | `ls -la` |
 | ingestion queue | `sdt context ingest list` | `ls` of context/ingestion |
-| agent contracts | `sdt agent contracts list` | guesswork |
+| agent contracts | `sdtagent contracts list` | guesswork |
 | paths by glob | `sdt find <glob>` | `find` |
 | tree search, one file | `sdt grep <p> [--path <f>]` | `grep -r`/`grep -n` |
 | web page | `sdt crawldown <url>` | fetcher |
@@ -28,6 +28,7 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
 | append, table row, fence | `sdt context edit --append/--row/--fence` | `cat >>`/`python3` |
 | literal, pattern, batch or block | `sdt edit --old/--new [--regex] [--lines a:b] [--from-marker/--to-marker]` | `python3`/`sed -i` |
 | document state | `sdt context check/status/close` | none |
+| freeze a plan revision for agent import | `sdt context plan export <plan>` | manual task-set transcription |
 | what SDT actually did | `sdt gain` | guesswork |
 | track delegated work | `sdtagent task start --role <role> --brief <goal> --plan <ref> --phase <phase>` | manual agent handoffs and status polling |
 | resume delegated work | `sdtagent task list` | manual task-state reconstruction |

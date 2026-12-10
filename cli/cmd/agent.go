@@ -617,8 +617,7 @@ Create and manage work files with ` + "`sdt context`" + `:
   path without creating anything
 - ` + "`sdt context list --type " + ctxListHelpText() + "`" + ` — list existing files
 - ` + "`sdt context task add \"<step>\" [--phase <n>] [--stream <label>]`" + ` / ` + "`done|block|wip <id>`" + ` — manage a
-  plan task checklist (one file per plan, phases as sections)
-`
+  plan task checklist (one file per plan, phases as sections)`
 }
 
 // briefingScaffoldTemplate is the starter briefing `agent init` writes so a

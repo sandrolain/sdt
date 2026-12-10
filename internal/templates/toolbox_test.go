@@ -18,7 +18,11 @@ func TestToolboxRowsAreCommittedToList(t *testing.T) {
 		if row.Operation == "" || row.Display == "" || row.Command == "" || row.Replaces == "" {
 			t.Errorf("row %+v has an empty field", row)
 		}
-		if !strings.Contains(row.Display, "sdt "+row.Command) {
+		executable := row.Executable
+		if executable == "" {
+			executable = "sdt"
+		}
+		if !strings.Contains(row.Display, executable+" "+row.Command) {
 			t.Errorf("row %q: display %q does not invoke %q", row.Operation, row.Display, row.Command)
 		}
 		if seen[row.Operation] {
