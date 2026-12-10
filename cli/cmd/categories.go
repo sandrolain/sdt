@@ -30,9 +30,11 @@ var commandCategories map[*cobra.Command]commandCategory
 
 func init() {
 	commandCategories = map[*cobra.Command]commandCategory{
-		agentCmd:   {id: categoryProjectAgents},
-		configCmd:  {id: categoryProjectAgents},
-		contextCmd: {id: categoryProjectAgents},
+		agentInitCmd:   {id: categoryProjectAgents},
+		agentCmd:       {id: categoryProjectAgents},
+		configCmd:      {id: categoryProjectAgents},
+		contextCmd:     {id: categoryProjectAgents},
+		agentCensusCmd: {id: categorySDTDiagnostics},
 
 		chunkCmd:    {id: categoryKnowledgeLearning},
 		learnCmd:    {id: categoryKnowledgeLearning},

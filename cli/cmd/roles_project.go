@@ -385,7 +385,7 @@ func roleProjectLayer(r roleDescriptor, f roleProjectFacts) string {
 		UserAnswers: f.UserAnswers,
 		Assumptions: f.Assumptions,
 	}
-	return templates.Must("roles/project-layer.md.tmpl", data, roleFuncMap())
+	return strings.TrimSuffix(templates.Must("roles/project-layer.md.tmpl", data, roleFuncMap()), "\n")
 }
 
 // tagged renders a fact line with (repo) when derived, (assumption) when not.

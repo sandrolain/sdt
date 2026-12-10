@@ -244,6 +244,7 @@ the derived indexes.
   rename · rm · clean                       move, retire or discard one
   list · worklog · search · map · status · resume     worklog reports, corpus contents and execution state
   path · template · docs                    a document path, a type contract, the command docs
+  doctor · verify · refresh · roles         health, contract, rerender, generated role assets
   task · check · checklist · close · deprecate
                                             run a plan: checklists, item states, the close
   relations · uid                           typed parent links and document identity
