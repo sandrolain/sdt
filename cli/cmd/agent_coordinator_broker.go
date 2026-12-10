@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sandrolain/sdt/internal/agentcli"
 	"github.com/sandrolain/sdt/internal/contextwiki"
 	"github.com/sandrolain/sdt/internal/delegation"
 	"github.com/spf13/cobra"
@@ -878,15 +879,34 @@ func coordinatorProjectScope(root string, roles []string) (delegation.Coordinato
 	if len(roles) == 0 {
 		return empty, nil
 	}
-	plan, content, found, err := coordinatorActivePlan(root)
+	plan, _, found, err := coordinatorActivePlan(root)
 	if err != nil {
 		return delegation.CoordinatorScope{}, err
 	}
 	if !found {
 		return empty, nil
 	}
-	_, body := contextwiki.SplitFrontmatter(content)
-	return coordinatorScopeFromPlan(plan, strings.Split(body, "\n"), roles, empty), nil
+	cfg, _, err := findProjectConfigAt()
+	if err != nil {
+		return delegation.CoordinatorScope{}, err
+	}
+	if cfg == nil || cfg.Project == "" || cfg.Group == "" {
+		return delegation.CoordinatorScope{}, fmt.Errorf("coordinator plan export requires project and group in .sdt.yaml")
+	}
+	snapshot, err := buildPlanSnapshot(root, cfg.Project, cfg.Group, plan)
+	if err != nil {
+		return delegation.CoordinatorScope{}, err
+	}
+	scope, err := agentcli.CoordinatorScopeFromPlanSnapshot(snapshot, roles)
+	if err != nil {
+		return delegation.CoordinatorScope{}, err
+	}
+	contextRoot, err := agentcli.MaterializeCoordinatorSnapshot(delegation.NewStore(root).Root(), snapshot)
+	if err != nil {
+		return delegation.CoordinatorScope{}, err
+	}
+	scope.GuidanceRoot = contextRoot
+	return scope, nil
 }
 
 func coordinatorActivePlan(root string) (string, string, bool, error) {
@@ -920,54 +940,4 @@ func coordinatorActivePlan(root string) (string, string, bool, error) {
 		}
 	}
 	return activePath, activeContent, activeCount == 1, nil
-}
-
-func coordinatorScopeFromPlan(plan string, lines []string, roles []string, empty delegation.CoordinatorScope) delegation.CoordinatorScope {
-	for index, line := range lines {
-		heading := strings.TrimSpace(line)
-		if !strings.HasPrefix(heading, "## Phase ") {
-			continue
-		}
-		phase := strings.TrimPrefix(heading, "## ")
-		items := coordinatorPhaseItems(lines, index+1, plan, phase, roles)
-		if len(items) > 0 {
-			return delegation.CoordinatorScope{Plan: plan, Phase: phase, Items: items}
-		}
-	}
-	return empty
-}
-
-func coordinatorPhaseItems(lines []string, start int, plan, phase string, roles []string) map[string]delegation.CoordinatorWorkItem {
-	items := make(map[string]delegation.CoordinatorWorkItem)
-	for i := start; i < len(lines) && !strings.HasPrefix(strings.TrimSpace(lines[i]), "## "); i++ {
-		itemLine := strings.TrimSpace(lines[i])
-		if !strings.HasPrefix(itemLine, "- [ ] ") {
-			continue
-		}
-		brief, id, ok := coordinatorPlanChecklistItem(strings.TrimSpace(strings.TrimPrefix(itemLine, "- [ ] ")))
-		if !ok {
-			continue
-		}
-		items[id] = delegation.CoordinatorWorkItem{ID: id, Brief: brief, Plan: plan, Phase: phase, Roles: append([]string(nil), roles...)}
-		if len(items) >= 50 {
-			break
-		}
-	}
-	return items
-}
-
-func coordinatorPlanChecklistItem(brief string) (string, string, bool) {
-	start := strings.LastIndex(brief, "<!-- c")
-	if start < 0 {
-		return "", "", false
-	}
-	end := strings.Index(brief[start:], " -->")
-	if end < 0 {
-		return "", "", false
-	}
-	id := brief[start+5 : start+end]
-	if len(id) < 2 || id[0] != 'c' {
-		return "", "", false
-	}
-	return strings.TrimSpace(brief[:start]), id, true
 }

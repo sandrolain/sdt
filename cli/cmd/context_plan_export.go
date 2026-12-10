@@ -27,8 +27,8 @@ var contextPlanExportCmd = &cobra.Command{
 	Long: `Export the selected plan, its linked task files, and project agent context as one versioned JSON snapshot.
 The context includes AGENTS.md, context instructions, role profiles, SDT command references, and all project skills and their resources. File contents and SHA-256 digests are bound to the source revision so imported task worktrees can use the exact approved guidance.
 The snapshot refuses symlinked guidance paths and is limited to 64 MiB of file contents.`,
-	Args:  cobra.ExactArgs(1),
-	RunE:  runContextPlanExport,
+	Args: cobra.ExactArgs(1),
+	RunE: runContextPlanExport,
 }
 
 func runContextPlanExport(cmd *cobra.Command, args []string) error {
@@ -39,25 +39,38 @@ func runContextPlanExport(cmd *cobra.Command, args []string) error {
 	if cfg == nil || cfg.Project == "" || cfg.Group == "" {
 		return fmt.Errorf("plan export requires project and group in .sdt.yaml")
 	}
-	planPath, planRel, err := resolvePlanExportPath(root, args[0])
+	snapshot, err := buildPlanSnapshot(root, cfg.Project, cfg.Group, args[0])
 	if err != nil {
 		return err
+	}
+	encoded, err := json.MarshalIndent(snapshot, "", "  ")
+	if err != nil {
+		return err
+	}
+	outputString(cmd, string(encoded)+"\n")
+	return nil
+}
+
+func buildPlanSnapshot(root, project, group, reference string) (agentconfig.PlanSnapshot, error) {
+	planPath, planRel, err := resolvePlanExportPath(root, reference)
+	if err != nil {
+		return agentconfig.PlanSnapshot{}, err
 	}
 	planData, err := os.ReadFile(planPath) //#nosec G304 -- resolved and confined to the project root
 	if err != nil {
-		return err
+		return agentconfig.PlanSnapshot{}, err
 	}
 	planContent := string(planData)
 	if parseFrontmatterField(planContent, "kind") != ctxTypePlan {
-		return fmt.Errorf("%s is not a plan document", planRel)
+		return agentconfig.PlanSnapshot{}, fmt.Errorf("%s is not a plan document", planRel)
 	}
 	linkedTasks, err := linkedPlanTaskFiles(root, planRel)
 	if err != nil {
-		return err
+		return agentconfig.PlanSnapshot{}, err
 	}
-	planItems := planChecklistItems(cfg.Project, cfg.Group, planRel, planContent)
+	planItems := planChecklistItems(project, group, planRel, planContent)
 	if len(linkedTasks) > 0 && len(planItems) > 0 {
-		return fmt.Errorf("plan %s and linked task files both contain phase checklists; export is ambiguous", planRel)
+		return agentconfig.PlanSnapshot{}, fmt.Errorf("plan %s and linked task files both contain phase checklists; export is ambiguous", planRel)
 	}
 	sources := []planSourceDocument{{path: planRel, data: planData, content: planContent}}
 	if len(linkedTasks) > 0 {
@@ -73,38 +86,33 @@ func runContextPlanExport(cmd *cobra.Command, args []string) error {
 		if source.path == planRel && len(linkedTasks) > 0 {
 			continue
 		}
-		items = append(items, planChecklistItems(cfg.Project, cfg.Group, source.path, source.content)...)
+		items = append(items, planChecklistItems(project, group, source.path, source.content)...)
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
 	if len(items) == 0 {
-		return fmt.Errorf("plan %s has no phase checklist items to export", planRel)
+		return agentconfig.PlanSnapshot{}, fmt.Errorf("plan %s has no phase checklist items to export", planRel)
 	}
 	guidanceFiles, err := agentContextSnapshotFiles(root)
 	if err != nil {
-		return err
+		return agentconfig.PlanSnapshot{}, err
 	}
 	snapshot := agentconfig.PlanSnapshot{
 		SchemaVersion: agentconfig.PlanSnapshotSchemaVersion,
-		Source:        agentconfig.PlanSnapshotSource{Project: cfg.Project, Group: cfg.Group, Plan: planRel},
+		Source:        agentconfig.PlanSnapshotSource{Project: project, Group: group, Plan: planRel},
 		Files:         files,
 		GuidanceFiles: guidanceFiles,
 		Items:         items,
 	}
 	for _, item := range snapshot.Items {
 		if item.ID == "" {
-			return fmt.Errorf("%s has a phase checklist item without a stable <!-- c<N> --> anchor; run `sdt context checklist backfill`", item.Source)
+			return agentconfig.PlanSnapshot{}, fmt.Errorf("%s has a phase checklist item without a stable <!-- c<N> --> anchor; run `sdt context checklist backfill`", item.Source)
 		}
 	}
-	snapshot.Source.Revision = agentconfig.PlanSnapshotRevision(cfg.Project, cfg.Group, planRel, files, guidanceFiles)
+	snapshot.Source.Revision = agentconfig.PlanSnapshotRevision(project, group, planRel, files, guidanceFiles)
 	if err := agentconfig.ValidatePlanSnapshot(snapshot); err != nil {
-		return err
+		return agentconfig.PlanSnapshot{}, err
 	}
-	encoded, err := json.MarshalIndent(snapshot, "", "  ")
-	if err != nil {
-		return err
-	}
-	outputString(cmd, string(encoded)+"\n")
-	return nil
+	return snapshot, nil
 }
 
 func agentContextSnapshotFiles(root string) ([]agentconfig.PlanSnapshotFile, error) {

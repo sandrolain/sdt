@@ -23,6 +23,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
+const planSnapshotTodoStatus = "todo"
+
 func NewTaskSetCommand() *cobra.Command {
 	command := &cobra.Command{Use: "set", Short: "Approve and inspect bounded task sets"}
 	importCommand := &cobra.Command{Use: "import", Short: "Build an unapproved task set from a frozen SDT plan snapshot", Args: cobra.NoArgs, RunE: runTaskSetImport}
@@ -107,7 +109,7 @@ func taskSetFromPlanSnapshot(snapshot agentconfig.PlanSnapshot, role string, cap
 	}
 	role = strings.TrimSpace(role)
 	for _, item := range snapshot.Items {
-		if item.Status != "todo" {
+		if item.Status != planSnapshotTodoStatus {
 			continue
 		}
 		set.Tasks = append(set.Tasks, agentconfig.TaskSetTask{

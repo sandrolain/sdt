@@ -5,6 +5,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +19,33 @@ import (
 func coordinatorTimerCLIProject(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
+	t.Cleanup(func() {
+		snapshotRoot := filepath.Join(root, ".sdt", "delegation", "coordinator-context")
+		rootFS, err := os.OpenRoot(snapshotRoot)
+		if os.IsNotExist(err) {
+			return
+		}
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		walkErr := fs.WalkDir(rootFS.FS(), ".", func(path string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			mode := os.FileMode(0o600)
+			if entry.IsDir() {
+				mode = 0o700
+			}
+			return rootFS.Chmod(path, mode)
+		})
+		if err := rootFS.Close(); err != nil {
+			t.Error(err)
+		}
+		if walkErr != nil {
+			t.Error(walkErr)
+		}
+	})
 	t.Chdir(root)
 	cfg := ProjectConfig{Project: "timer-test", Group: "timer-test", Delegation: validDelegationConfig()}
 	cfg.Delegation.Agents[0].Roles = []string{"backend"}

@@ -224,13 +224,15 @@ func TestCoordinatorChatApprovalBindsPlanSnapshotAndRevalidatesBeforeDispatch(t 
 func TestCoordinatorPromptCarriesReadOnlyHostTaskFactsWithoutAuthority(t *testing.T) {
 	scope := CoordinatorScope{
 		Plan: "none", Phase: "none", Items: map[string]CoordinatorWorkItem{},
-		TaskFacts: []CoordinatorTaskFact{{ID: "task-7", Brief: "Review the parser", Status: "running", Plan: "context/plan/current.md"}},
+		GuidanceRoot: "/project/.sdt/agent/coordinator-context/approved-revision",
+		TaskFacts:    []CoordinatorTaskFact{{ID: "task-7", Brief: "Review the parser", Status: "running", Plan: "context/plan/current.md"}},
 	}
 	prompt, err := coordinatorPrompt(CoordinatorEvent{ID: "status-question", Kind: CoordinatorEventUserMessage, Payload: json.RawMessage(`{"text":"Which task is running?"}`)}, scope)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(prompt, `"id":"task-7"`) || !strings.Contains(prompt, "read-only host task facts") {
+	if !strings.Contains(prompt, `"id":"task-7"`) || !strings.Contains(prompt, "read-only host task facts") ||
+		!strings.Contains(prompt, scope.GuidanceRoot) || !strings.Contains(prompt, "frozen AGENTS.md") {
 		t.Fatalf("host facts or their authority boundary are absent from prompt: %s", prompt)
 	}
 }
