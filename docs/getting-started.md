@@ -2,11 +2,15 @@
 
 ## Install and initialize
 
-Install the matching Linux or macOS archive from the
-[latest release](https://github.com/sandrolain/sdt/releases/latest), unpack it,
-and put `sdt`, `sdtagent` and `sdtviewer` together in a directory on `PATH`.
-To build and install from source, use Go 1.27.4 or later and Bun from a clean
-checkout:
+Install the matching Linux or macOS archive and `checksums.txt` from the
+[latest release](https://github.com/sandrolain/sdt/releases/latest). Calculate the
+archive's SHA-256 (`shasum -a 256 <archive>` on macOS, `sha256sum <archive>` on Linux)
+and compare it with the matching filename in `checksums.txt`. Then unpack it and put
+`sdt`, `sdtagent` and `sdtviewer` together in a directory on `PATH`.
+
+To build and install from source, install Go 1.27.4 or later, Bun and Task (go-task).
+Start from a clean checkout: the versioned install refuses a dirty working tree, so
+commit or stash local changes first.
 
 ```sh
 git clone https://github.com/sandrolain/sdt
@@ -16,7 +20,10 @@ cd your-project
 sdt init --project my-project --group my-project --yes
 ```
 
-The setup creates `.sdt.yaml`, `AGENTS.md`, and the `context/` directory. Review the generated instructions before using them with an agent.
+The setup creates `.sdt.yaml`, `AGENTS.md`, and the `context/` directory. Review the
+generated instructions before using them with an agent. Go is not required when using
+an installed release. Confirm all three commands are on `PATH` with `sdt version`,
+`sdtagent version` and `sdtviewer --version`.
 
 ## Record and deliver a change
 
@@ -43,10 +50,21 @@ sdt context close "$plan"
 The `sdt` CLI manages project documents and the corpus. `sdtviewer` serves the corpus locally in your browser, while `sdtagent` owns direct ACP sessions and delegated task execution. From the project root or a nested directory, start the viewer with:
 
 ```sh
-/path/to/sdt/bin/sdtviewer serve --root /path/to/your-project --open
+sdtviewer serve --open
 ```
 
-The viewer binds to loopback by default. Configure the ACP command under `agent.command` in `.sdt.yaml` to use the chat panel. Project discovery walks upward to the nearest `.sdt.yaml`, stops at a nested `.git` boundary, and resolves symlinks before deriving the project root. The viewer can select a root explicitly with `--root`.
+From another directory, select the project explicitly:
+
+```sh
+sdtviewer serve --root /path/to/your-project --open
+```
+
+The viewer binds to loopback by default. Configure the ACP command under
+`agent.command` in `.sdt.yaml` to use the chat panel. An authorized state read may
+start the `sdtagent` task broker; it does not start the provider. The provider starts
+only when you activate it in the chat panel. Project discovery walks upward to the
+nearest `.sdt.yaml`, stops at a nested `.git` boundary, and resolves symlinks before
+deriving the project root.
 
 After changing delegated ACP declarations in `.sdt.yaml`, activate them with `sdtagent task broker reload`. The broker stores an active revision and digest; editing the file does not reload the active configuration automatically.
 

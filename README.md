@@ -24,13 +24,24 @@
 
 ## Quickstart
 
-Download the archive for your macOS or Linux architecture from the
-[latest release](https://github.com/sandrolain/sdt/releases/latest), unpack it,
+Download the archive for your macOS or Linux architecture and `checksums.txt` from the
+[latest release](https://github.com/sandrolain/sdt/releases/latest). Calculate the
+archive's SHA-256 (`shasum -a 256 <archive>` on macOS, `sha256sum <archive>` on Linux)
+and compare it with the matching filename in `checksums.txt`. Then unpack the archive
 and place `sdt`, `sdtagent` and `sdtviewer` in a directory on `PATH`.
 
-To build and install all three from source, install Go 1.27.4 or later and
-[Bun](https://bun.sh/). Run this from a clean checkout; the versioned install
-refuses a dirty working tree:
+Confirm the installed executables are reachable:
+
+```bash
+sdt version
+sdtagent version
+sdtviewer --version
+```
+
+To build and install all three from source, install Go 1.27.4 or later,
+[Bun](https://bun.sh/), and Task (go-task). Start from a clean checkout: the
+versioned install refuses a dirty working tree, so commit or stash local changes
+first.
 
 ```bash
 git clone https://github.com/sandrolain/sdt
@@ -45,7 +56,10 @@ cd your-project
 sdt init --project my-project --group my-project --yes
 ```
 
-Bootstrap writes `.sdt.yaml`, `AGENTS.md` and the `context/` skeleton — conventions agents read first (`--project`/`--group` name the project and its grouping scope; `--yes` takes the defaults). Requires Go 1.27+. Then put one real question in:
+Bootstrap writes `.sdt.yaml`, `AGENTS.md` and the `context/` skeleton — conventions
+agents read first (`--project`/`--group` name the project and its grouping scope;
+`--yes` takes the defaults). Go is not needed to use an installed release. Then put
+one real question in:
 
 ```bash
 sdt context new --type analysis --title "Why checkout drops sessions on Safari" \
@@ -74,18 +88,18 @@ and due schedules independently of `sdtviewer`.
 
 ## Keep the project Coordinator running on macOS
 
-Run the supervised Coordinator with `sdtagent coordinator broker
-supervised`. The process stays in the foreground; launchd restarts it after an
-unexpected exit, with a 30-second throttle.
+Run the supervised Coordinator with `sdtagent coordinator broker supervised`. The
+process stays in the foreground; launchd restarts it after an unexpected exit, with a
+30-second throttle.
 
-The Coordinator service consumes durable project events and due schedules even
-while `sdtviewer` is closed. Configure `agent.command` and at least one role under
-`delegation.agents` in the project's `.sdt.yaml`, then install a per-user
-LaunchAgent. The supervised command stays in the foreground; launchd restarts it
-after an unexpected exit, with a 30-second throttle.
+The Coordinator service consumes durable project events and due schedules even while
+`sdtviewer` is closed. Configure `agent.command` and at least one role under
+`delegation.agents` in the project's `.sdt.yaml`, then install a per-user LaunchAgent.
 
 Create `~/Library/LaunchAgents/com.sdt.coordinator.project.plist`, replacing the
-example paths with absolute paths for the installed `sdt` binary and project:
+example paths with absolute paths for the installed `sdtagent` executable and project.
+Ensure `PATH` includes the directory containing the configured ACP provider, or use
+an absolute provider path in `.sdt.yaml`:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -122,10 +136,10 @@ cd /absolute/path/to/project
 sdtagent coordinator broker status
 ```
 
-The viewer reports broker health and whether each handoff is waiting or has a
-native task receipt. `sdtagent coordinator broker start` does not create a
-second consumer while the supervised service is live. Stop it by unloading the
-LaunchAgent; a manual `broker stop` is refused while launchd owns the service:
+The viewer reports broker health and whether each handoff is waiting or has a native
+task receipt. `sdtagent coordinator broker start` does not create a second consumer
+while the supervised service is live. Stop it by unloading the LaunchAgent; a manual
+`broker stop` is refused while launchd owns the service:
 
 ```bash
 launchctl bootout "gui/$(id -u)/com.sdt.coordinator.project"
@@ -133,8 +147,8 @@ cd /absolute/path/to/project
 sdtagent coordinator broker status
 ```
 
-To remove the setup, unload it first and then remove the plist. These commands
-affect only this user's project service; they do not stop the interactive viewer.
+To remove the setup, unload it first and then remove the plist. These commands affect
+only this user's project service; they do not stop the interactive viewer.
 
 ## What sdt is not
 
@@ -187,7 +201,10 @@ Standalone `sdtviewer` (source-built, see Quickstart) serves the corpus read-onl
 
 ### Agent chat (optional)
 
-The project declares which ACP agent it runs. The viewer starts or attaches to the per-project `sdtagent` broker when a reader first asks:
+The project declares its ACP agent in `.sdt.yaml`. An authorized state read can start
+or attach to the per-project `sdtagent` task broker; that does not start the configured
+provider. Open the chat panel and choose its explicit start action to launch the
+provider:
 
 ```yaml
 # .sdt.yaml
@@ -196,7 +213,7 @@ agent:
   model: "opencode/big-pickle"   # optional: absent means the agent's own default
 ```
 
-`sdtagent` starts the configured ACP process. `sdtviewer` proxies chat through a private, versioned Unix socket and keeps the browser-facing API on loopback with same-origin checks. The ACP bridge asks for approval on tool requests, confines file callbacks to the project root and refuses terminals. Architecture: `context/architecture/agent-bridge-acp-chat-panel.md`.
+`sdtviewer` proxies chat through a private, versioned Unix socket and keeps the browser-facing API on loopback with same-origin checks. The ACP bridge asks for approval on tool requests, confines file callbacks to the project root and refuses terminals. Architecture: `context/architecture/agent-bridge-acp-chat-panel.md`.
 
 ## Features
 
