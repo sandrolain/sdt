@@ -104,16 +104,15 @@ tasks:
 
   install:
     desc: Install the CLI with version metadata from a clean Git checkout
-    deps: [verify:vars]
+    deps: [build]
     cmds:
       - |
         sh -c 'if [ -n "$(git status --porcelain)" ]; then echo "refusing versioned install: working tree is dirty" >&2; exit 1; fi'
-      - go install -ldflags="-s -w -X main.version={{.VERSION}} -X main.commit={{.COMMIT}} -X main.date={{.BUILD_DATE}}" .
+      - cp {{.BINARY_PATH}} $(go env GOPATH)/bin/sdt
 
   build-and-install:
     desc: Build and install all three SDT executables with version metadata
     cmds:
-      - task: build
       - task: install
       - task: install-agent
       - task: install-viewer
