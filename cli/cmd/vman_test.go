@@ -28,8 +28,22 @@ func TestVManPatch(t *testing.T) {
 
 func TestVManMajor_increment(t *testing.T) {
 	out := execute(t, vmajCmd, []byte("1.2.3"), "--action", "++")
-	if strings.TrimSpace(string(out)) != "2.2.3" {
-		t.Errorf("expected 2.2.3, got %s", out)
+	if strings.TrimSpace(string(out)) != "2.0.0" {
+		t.Errorf("expected 2.0.0, got %s", out)
+	}
+}
+
+func TestVManMinor_increment(t *testing.T) {
+	out := execute(t, vminCmd, []byte("1.2.3"), "--action", "++")
+	if strings.TrimSpace(string(out)) != "1.3.0" {
+		t.Errorf("expected 1.3.0, got %s", out)
+	}
+}
+
+func TestVManPatch_increment(t *testing.T) {
+	out := execute(t, vpatCmd, []byte("1.2.3"), "--action", "++")
+	if strings.TrimSpace(string(out)) != "1.2.4" {
+		t.Errorf("expected 1.2.4, got %s", out)
 	}
 }
 

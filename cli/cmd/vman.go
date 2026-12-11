@@ -32,6 +32,9 @@ func verOut(cmd *cobra.Command, args []string, i int) {
 	switch act {
 	case "++":
 		s[i] = s[i] + 1
+		for j := i + 1; j < len(s); j++ {
+			s[j] = 0
+		}
 	case "--":
 		s[i] = s[i] - 1
 	}
