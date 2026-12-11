@@ -200,7 +200,11 @@ func loadAgentConfigCandidate(root string) ([]byte, error) {
 }
 
 func decodeIPCRequest(w http.ResponseWriter, r *http.Request, target any) error {
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024))
+	return decodeIPCRequestLimit(w, r, target, 64*1024)
+}
+
+func decodeIPCRequestLimit(w http.ResponseWriter, r *http.Request, target any, maxBytes int64) error {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBytes))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
 		return err

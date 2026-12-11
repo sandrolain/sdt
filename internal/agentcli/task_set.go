@@ -25,6 +25,13 @@ import (
 
 const planSnapshotTodoStatus = "todo"
 
+const (
+	maxPlanSnapshotInputBytes int64 = 96 << 20
+	// An imported task set base64-encodes snapshot file contents and adds the
+	// task-set envelope. Keep enough room for the full bounded snapshot.
+	maxTaskSetInputBytes int64 = ((maxPlanSnapshotInputBytes + 2) / 3 * 4) + (1 << 20)
+)
+
 func NewTaskSetCommand() *cobra.Command {
 	command := &cobra.Command{Use: "set", Short: "Approve and inspect bounded task sets"}
 	importCommand := &cobra.Command{Use: "import", Short: "Build an unapproved task set from a frozen SDT plan snapshot", Args: cobra.NoArgs, RunE: runTaskSetImport}
@@ -150,16 +157,9 @@ func runTaskSetApprove(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	var input agentconfig.TaskSet
-	decoder := yaml.NewDecoder(bytes.NewReader(data), yaml.DisallowUnknownField())
-	if err := decoder.Decode(&input); err != nil {
-		return fmt.Errorf("decode task-set input: %w", err)
-	}
-	var trailing any
-	if err := decoder.Decode(&trailing); err == nil {
-		return fmt.Errorf("task-set input must contain exactly one document")
-	} else if !errors.Is(err, io.EOF) {
-		return fmt.Errorf("decode trailing task-set input: %w", err)
+	input, err := decodeTaskSetInput(data)
+	if err != nil {
+		return err
 	}
 	if _, err := agentconfig.NormalizeTaskSet(input); err != nil {
 		return err
@@ -190,12 +190,41 @@ func runTaskSetApprove(cmd *cobra.Command, _ []string) error {
 	}{RequestID: receipt.RequestID, taskSetApproveResult: result})
 }
 
+func decodeTaskSetInput(data []byte) (agentconfig.TaskSet, error) {
+	var input agentconfig.TaskSet
+	if json.Valid(data) {
+		decoder := json.NewDecoder(bytes.NewReader(data))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&input); err != nil {
+			return agentconfig.TaskSet{}, fmt.Errorf("decode task-set input: %w", err)
+		}
+		var trailing any
+		if err := decoder.Decode(&trailing); err == nil {
+			return agentconfig.TaskSet{}, fmt.Errorf("task-set input must contain exactly one document")
+		} else if !errors.Is(err, io.EOF) {
+			return agentconfig.TaskSet{}, fmt.Errorf("decode trailing task-set input: %w", err)
+		}
+		return input, nil
+	}
+	decoder := yaml.NewDecoder(bytes.NewReader(data), yaml.DisallowUnknownField())
+	if err := decoder.Decode(&input); err != nil {
+		return agentconfig.TaskSet{}, fmt.Errorf("decode task-set input: %w", err)
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err == nil {
+		return agentconfig.TaskSet{}, fmt.Errorf("task-set input must contain exactly one document")
+	} else if !errors.Is(err, io.EOF) {
+		return agentconfig.TaskSet{}, fmt.Errorf("decode trailing task-set input: %w", err)
+	}
+	return input, nil
+}
+
 func (api taskAPI) handleTaskSetApprove(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var request taskSetApproveRequest
-	if err := decodeIPCRequest(w, r, &request); err != nil {
+	if err := decodeIPCRequestLimit(w, r, &request, maxTaskSetInputBytes); err != nil {
 		http.Error(w, "invalid task-set approval request", http.StatusBadRequest)
 		return
 	}
@@ -287,11 +316,11 @@ func runTaskSetShow(cmd *cobra.Command, args []string) error {
 }
 
 func readProjectTaskSetFile(root, path string) ([]byte, error) {
-	return readConfinedProjectFile(root, path, "task-set", 64<<10)
+	return readConfinedProjectFile(root, path, "task-set", maxTaskSetInputBytes)
 }
 
 func readProjectPlanSnapshotFile(root, path string) ([]byte, error) {
-	return readConfinedProjectFile(root, path, "plan snapshot", 96<<20)
+	return readConfinedProjectFile(root, path, "plan snapshot", maxPlanSnapshotInputBytes)
 }
 
 func readConfinedProjectFile(root, path, kind string, maxSize int64) ([]byte, error) {

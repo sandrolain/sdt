@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -95,6 +96,73 @@ func TestTaskSetApprovalRejectsInvalidInputAndReplaysReceipt(t *testing.T) {
 	active, err := store.ReadActiveTaskSet()
 	if err != nil || active.Revision != 1 {
 		t.Fatalf("active task set after rejected conflict = %+v, %v", active, err)
+	}
+}
+
+func TestTaskSetApprovalAcceptsBoundedLargeGuidanceContext(t *testing.T) {
+	store := delegation.NewOrchestrationStore(t.TempDir())
+	if _, err := store.ActivateConfig([]byte("{\"delegation\":{}}")); err != nil {
+		t.Fatal(err)
+	}
+	set := taskSetForScheduler()
+	set.AgentContext = []agentconfig.PlanSnapshotFile{
+		approvedContextFile(".agents/skills/reviewer/SKILL.md", strings.Repeat("guidance ", 12*1024)),
+	}
+	request := taskSetApproveRequest{RequestID: "approve-guidance", TaskSet: set}
+	encoded, err := json.Marshal(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(encoded) <= 64*1024 {
+		t.Fatalf("approval request size = %d bytes, want more than the former 64 KiB limit", len(encoded))
+	}
+
+	response := postTaskSetApproval(t, taskAPI{store: store}, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("approval status = %d, want 200; body=%s", response.Code, response.Body.String())
+	}
+	active, err := store.ReadActiveTaskSet()
+	if err != nil {
+		t.Fatal(err)
+	}
+	approved, err := store.ReadTaskSet(active.Revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(approved.TaskSet.AgentContext) != 1 || !bytes.Equal(approved.TaskSet.AgentContext[0].Content, set.AgentContext[0].Content) {
+		t.Fatal("approved task set did not retain the complete guidance file")
+	}
+}
+
+func TestReadProjectTaskSetFileAcceptsSnapshotSizedContext(t *testing.T) {
+	root := t.TempDir()
+	set := taskSetForScheduler()
+	set.AgentContext = []agentconfig.PlanSnapshotFile{
+		approvedContextFile("context/instructions/development.md", strings.Repeat("contract ", 12*1024)),
+	}
+	data, err := json.Marshal(set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data) <= 64*1024 {
+		t.Fatalf("task-set file size = %d bytes, want more than the former 64 KiB limit", len(data))
+	}
+	if err := os.WriteFile(filepath.Join(root, "task-set.json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := readProjectTaskSetFile(root, "task-set.json")
+	if err != nil {
+		t.Fatalf("read bounded task-set input: %v", err)
+	}
+	if !bytes.Equal(got, data) {
+		t.Fatalf("read task-set length = %d, want %d", len(got), len(data))
+	}
+	decoded, err := decodeTaskSetInput(got)
+	if err != nil {
+		t.Fatalf("decode JSON task-set with guidance context: %v", err)
+	}
+	if len(decoded.AgentContext) != 1 || !bytes.Equal(decoded.AgentContext[0].Content, set.AgentContext[0].Content) {
+		t.Fatal("decoded JSON task set did not preserve the guidance bytes")
 	}
 }
 
