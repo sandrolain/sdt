@@ -121,7 +121,7 @@ func TestLintFrontmatterSyntaxSeverity(t *testing.T) {
 
 func TestLintDocMalformedFrontmatterIsCritical(t *testing.T) {
 	dir := runInTempDir(t)
-	path := filepath.Join("context", "tmp", "malformed-frontmatter.md")
+	path := filepath.Join("context", ".tmp", "malformed-frontmatter.md")
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		t.Fatal(err)
 	}

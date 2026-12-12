@@ -102,8 +102,8 @@ updated: 2026-09-14T09:30:00Z
 - item
 `)
 	writeFixture(t, root, "context/wiki/flow.mmd", "flowchart TD\n  A-->B\n")
-	writeFixture(t, root, "context/refs/clone.mmd", "flowchart LR\n  X-->Y\n")
-	writeFixture(t, root, "context/tmp/scratch.md", `---
+	writeFixture(t, root, "context/.refs/clone.mmd", "flowchart LR\n  X-->Y\n")
+	writeFixture(t, root, "context/.tmp/scratch.md", `---
 kind: wiki
 title: Scratch
 ---
@@ -111,7 +111,7 @@ title: Scratch
 scratch
 `)
 	writeFixture(t, root, "context/scripts/behind.md", "not a corpus file")
-	writeFixture(t, root, "context/refs/clone.md", `---
+	writeFixture(t, root, "context/.refs/clone.md", `---
 kind: wiki
 title: Refs clone page
 ---
@@ -535,9 +535,9 @@ func TestTreeMermaidEntry(t *testing.T) {
 func assertExcludedPaths(t *testing.T, byPath map[string]treeEntry) {
 	t.Helper()
 	for _, p := range []string{
-		"context/tmp/scratch.md",
+		"context/.tmp/scratch.md",
 		"context/scripts/behind.md",
-		"context/refs/clone.md",
+		"context/.refs/clone.md",
 		"context/sdtdocs/README.md",
 		"context/README.md",
 		"docs/sdt_tokens.md",
@@ -681,7 +681,7 @@ func TestDocMermaid(t *testing.T) {
 func TestDocMermaidRejects(t *testing.T) {
 	root := makeCorpus(t)
 	h, _ := newHandler(root)
-	for _, path := range []string{"context/refs/clone.mmd", "../outside.mmd"} {
+	for _, path := range []string{"context/.refs/clone.mmd", "../outside.mmd"} {
 		req := httptest.NewRequest(http.MethodGet, "/api/doc?path="+url.QueryEscape(path), nil)
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
@@ -746,7 +746,7 @@ func TestDocExcludedCorpus(t *testing.T) {
 	for _, path := range []string{
 		"context/sdtdocs/README.md",
 		"context/README.md",
-		"context/refs/clone.md",
+		"context/.refs/clone.md",
 	} {
 		req := httptest.NewRequest(http.MethodGet, "/api/doc?path="+url.QueryEscape(path), nil)
 		rec := httptest.NewRecorder()

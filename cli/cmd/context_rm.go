@@ -278,8 +278,8 @@ func outputRmResult(cmd *cobra.Command, res ctxRmResult) {
 
 var contextRmCmd = &cobra.Command{
 	Use:   "rm <ref>",
-	Short: "Discard a document by moving it into context/trash",
-	Long: `Discard a document: move the file into ` + "`context/trash`" + `, leaving its bytes
+	Short: "Discard a document by moving it into context/.trash",
+	Long: `Discard a document: move the file into ` + "`context/.trash`" + `, leaving its bytes
 untouched.
 
 WHEN — the file itself must go: a wrong capture, a scratch document, something the
@@ -287,12 +287,12 @@ session created and should not have. This is an **editing** command, not a
 management one; ` + "`sdt context deprecate`" + ` is the command for "keep it, stop
 trusting it".
 
-For a complete disposable capture bundle, pass a directory below ` + "`context/tmp/`" + `.
-The directory moves to the matching path below ` + "`context/trash/`" + `; symlinks and an
+For a complete disposable capture bundle, pass a directory below ` + "`context/.tmp/`" + `.
+The directory moves to the matching path below ` + "`context/.trash/`" + `; symlinks and an
 existing destination are refused before the move. A rejected bundle remains in
 place. Install the optional local staged-path guard with
 ` + "`git config core.hooksPath .githooks`" + `; CI checks introduced committed paths.
-Both checks detect additions under ` + "`context/tmp/`" + ` and ` + "`context/trash/`" + `, including
+Both checks detect additions under ` + "`context/.tmp/`" + ` and ` + "`context/.trash/`" + `, including
 force-added files. Git hooks can be bypassed with ` + "`--no-verify`" + `; CI blocks
 integration, not local commits.
 

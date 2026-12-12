@@ -188,8 +188,8 @@ func TestScanNamesMaterialsWithoutFrontmatter(t *testing.T) {
 func TestScanSkipsExcludedDirs(t *testing.T) {
 	root := t.TempDir()
 	writeDoc(t, root, "context/analysis/keep.md", "---\nkind: analysis\n---\nbody\n")
-	writeDoc(t, root, "context/refs/big/ignore.md", "---\nkind: analysis\n---\nbody\n")
-	writeDoc(t, root, "context/tmp/ignore.md", "---\nkind: analysis\n---\nbody\n")
+	writeDoc(t, root, "context/.refs/big/ignore.md", "---\nkind: analysis\n---\nbody\n")
+	writeDoc(t, root, "context/.tmp/ignore.md", "---\nkind: analysis\n---\nbody\n")
 
 	res, err := Scan(root, nil)
 	if err != nil {

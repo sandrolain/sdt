@@ -32,7 +32,7 @@ instruction files and temporary files for this project.
   - `context/worklog/<YYYYMMDD-HHMMSS>-<slug>.md`
   - `context/notes/<YYYYMMDD-HHMMSS>-<slug>.md`
   - `context/tasks/<YYYYMMDD-HHMMSS>-<slug-plan>.md` — task checklist, phases as sections (`-<stream>.md` on a split)
-  - `context/trash/<relative path>` — what `sdt context rm` discarded, and the
+  - `context/.trash/<relative path>` — what `sdt context rm` discarded, and the
     obsolete generated files `sdt init --force` moves aside
 - `architecture/` files are living documents without a date; decisions are
   append-only and numbered (`decisions/0001-<slug>.md`).

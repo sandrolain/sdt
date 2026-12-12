@@ -132,7 +132,7 @@ write, the merge and the closeout.
 
 For a source with eight or more chapters, extract in **dependency-tier batches**
 (independent chapters first, then those that depend on them), not one giant
-pass: write each batch's intermediate output under `context/tmp/`, give every
+pass: write each batch's intermediate output under `context/.tmp/`, give every
 batch the same output contract (the section contract above), then verify and
 fold-in in the main session. The tiering follows the source's dependency
 structure, never a fixed chunk count.
@@ -160,7 +160,7 @@ one artifact spans them — the **index page**:
 - The reference's **section files** are the *load-on-demand navigable layer*:
   they keep the source's own order and load on demand. They
   carry the source's structure with provenance, and they are not the knowledge
-  layer. They live under `context/refs/reference/<source-slug>/`, outside the
+  layer. They live under `context/.refs/reference/<source-slug>/`, outside the
   linted wiki; one file per source-native section, or a declared chapter bundle
   named in the receipt. Every file cites its artifact range.
 - The **index page** in `context/wiki/` is the source's own page — one per source.

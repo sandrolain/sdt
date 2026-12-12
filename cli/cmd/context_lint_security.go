@@ -130,7 +130,7 @@ type sourceInstructionScan struct {
 
 // lintSourceInstructionFiles reports the source tree's loadable instruction
 // files and the runtimes' configuration directories. It walks context/ingestion/
-// and context/refs/ because the corpus scan never visits the immutable sources,
+// and context/.refs/ because the corpus scan never visits the immutable sources,
 // and it is part of the opt-in `--security` pass only: the default lint is
 // unchanged.
 //

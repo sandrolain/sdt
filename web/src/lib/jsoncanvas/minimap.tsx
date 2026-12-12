@@ -1,7 +1,7 @@
 /**
  * SVG minimap for the shared JSON Canvas view.
  *
- * Adapted from `context/refs/react/jc-vite/src/JsonCanvas.jsx` (MIT): an overview
+ * Adapted from `context/.refs/react/jc-vite/src/JsonCanvas.jsx` (MIT): an overview
  * of every node with the current viewport rectangle; a click jumps the view. Pure
  * presentational component — the host owns the view state.
  */

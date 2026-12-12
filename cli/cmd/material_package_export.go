@@ -684,7 +684,7 @@ func packageAssetLink(root, source, dest, link, prefix string, included map[stri
 	if assetSource == ".." || strings.HasPrefix(assetSource, "../") {
 		return "", false, fmt.Errorf("asset link %q escapes the project", link)
 	}
-	if strings.HasPrefix(assetSource, "context/refs/") || strings.HasPrefix(assetSource, "context/learning/") {
+	if strings.HasPrefix(assetSource, "context/.refs/") || strings.HasPrefix(assetSource, "context/learning/") {
 		return "", false, fmt.Errorf("asset link %q points into private or source material", link)
 	}
 	assetData, err := readPackageFile(root, assetSource)

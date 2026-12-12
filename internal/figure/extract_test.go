@@ -64,9 +64,9 @@ func writeBook(t *testing.T, dir, markdown string, chapterXHTML string) (epub, c
 func optsFor(epub, converted, out string, strict bool) Options {
 	return Options{
 		EPUBPath:         epub,
-		SourceDisplay:    "context/refs/fixturebook.epub",
+		SourceDisplay:    "context/.refs/fixturebook.epub",
 		ConvertedPath:    converted,
-		ConvertedDisplay: "context/refs/converted/fixturebook-000000000000.md",
+		ConvertedDisplay: "context/.refs/converted/fixturebook-000000000000.md",
 		OutDir:           out,
 		StrictPosition:   strict,
 	}
@@ -405,20 +405,20 @@ func TestNormMirrorsTheScript(t *testing.T) {
 // ── golden (c4) ──────────────────────────────────────────────────────────────
 
 // TestGoldenReextractManifestFieldIdentical re-runs the extraction of the two
-// already-extracted books into context/tmp/figure-golden/ and asserts the
+// already-extracted books into context/.tmp/figure-golden/ and asserts the
 // manifest is field-identical to the manifest the pilot left behind.
 func TestGoldenReextractManifestFieldIdentical(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)
 	}
-	goldenDir := filepath.Join(root, "context", "tmp", "figure-golden")
+	goldenDir := filepath.Join(root, "context", ".tmp", "figure-golden")
 	if err := os.MkdirAll(goldenDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"learningdomain-drivendesign", "softwarearchitecturemetrics"} {
 		t.Run(id, func(t *testing.T) {
-			epub := filepath.Join(root, "context", "refs", id+".epub")
+		epub := filepath.Join(root, "context", ".refs", id+".epub")
 			previousPath := filepath.Join(root, "context", "assets", "figures", id, "manifest.json")
 			for _, p := range []string{epub, previousPath} {
 				if _, err := os.Stat(p); err != nil {

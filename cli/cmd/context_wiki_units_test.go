@@ -26,7 +26,7 @@ one
 
 func writeUnitsArtifact(t *testing.T) {
 	t.Helper()
-	writeCtxDoc(t, "context/refs/converted/book-abcdef123456.md", unitsArtifact)
+	writeCtxDoc(t, "context/.refs/converted/book-abcdef123456.md", unitsArtifact)
 }
 
 func TestWikiUnitsCountsAndSkipsFences(t *testing.T) {
@@ -61,7 +61,7 @@ func TestWikiUnitsRefusesOutsidePath(t *testing.T) {
 
 func TestWikiUnitsContainerRegex(t *testing.T) {
 	setupContextProject(t)
-	writeCtxDoc(t, "context/refs/converted/fr-abcdef123456.md", "---\nsource: t\n---\n\n# Chapitre 1. Un\n\n## Section\n\ntexte\n")
+	writeCtxDoc(t, "context/.refs/converted/fr-abcdef123456.md", "---\nsource: t\n---\n\n# Chapitre 1. Un\n\n## Section\n\ntexte\n")
 	out := execute(t, contextWikiUnitsCmd, nil, "refs/converted/fr-abcdef123456.md", "--containers", "^Chapitre", "--format", "json")
 	var report wikiUnitsReport
 	if err := json.Unmarshal(out, &report); err != nil {
@@ -74,7 +74,7 @@ func TestWikiUnitsContainerRegex(t *testing.T) {
 
 func TestResolveCorpusFilePrefersContextRelative(t *testing.T) {
 	setupContextProject(t)
-	writeCtxDoc(t, "context/refs/converted/x-abcdef123456.md", "---\nsource: t\n---\n\n# A\n")
+	writeCtxDoc(t, "context/.refs/converted/x-abcdef123456.md", "---\nsource: t\n---\n\n# A\n")
 	path, err := resolveCorpusFile("refs/converted/x-abcdef123456.md")
 	if err != nil {
 		t.Fatalf("resolve: %v", err)

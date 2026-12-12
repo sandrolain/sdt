@@ -47,7 +47,7 @@ func CitationsFor(root, keptFile string) ([]string, error) {
 		}
 		if d.IsDir() {
 			switch filepath.Base(path) {
-			case "refs", "tmp", "trash":
+			case ".refs", "refs", ".tmp", "tmp", ".trash", "trash":
 				return filepath.SkipDir
 			}
 			return nil
@@ -82,7 +82,7 @@ func relToRoot(root, path string) string {
 	return filepath.ToSlash(filepath.Join("context", rel))
 }
 
-// corpusRoot walks up from the corpus directory (context/refs/converted) to the
+// corpusRoot walks up from the corpus directory (context/.refs/converted) to the
 // project root — the three directories above it — so the guard and the scan can
 // see the documents that cite the artifacts it guards.
 func corpusRoot(dir string) string {

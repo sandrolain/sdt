@@ -81,9 +81,9 @@ func pageStampJSON(pages int, stamps map[int]string) string {
 func pdfOptsFor(pdf, converted, out string, strict bool) Options {
 	return Options{
 		EPUBPath:         pdf,
-		SourceDisplay:    "context/refs/fixturebook.pdf",
+		SourceDisplay:    "context/.refs/fixturebook.pdf",
 		ConvertedPath:    converted,
-		ConvertedDisplay: "context/refs/converted/fixturebook-000000000000.md",
+		ConvertedDisplay: "context/.refs/converted/fixturebook-000000000000.md",
 		OutDir:           out,
 		StrictPosition:   strict,
 	}

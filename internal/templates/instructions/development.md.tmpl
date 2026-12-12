@@ -30,7 +30,7 @@ that affect future maintenance.
 
 - Before writing non-trivial code, evaluate existing libraries:
   1. state the capability needed in one line;
-  2. search the web and the local docs under `context/refs/` for candidates;
+  2. search the web and the local docs under `context/.refs/` for candidates;
   3. shortlist 2-3 options with maintenance status, license, latest version,
      footprint and API fit;
   4. present the shortlist to the user and ask which to use; "write it ourselves"
@@ -41,14 +41,14 @@ that affect future maintenance.
 ## Library documentation — local, updated copy
 
 - For every library the project adopts, keep an updated local copy of its docs
-  under `context/refs/web/<lib>/`, fetched with
-  `sdt crawldown <docs-url> --output context/refs/web/<lib>` — web pages are
+  under `context/.refs/web/<lib>/`, fetched with
+  `sdt crawldown <docs-url> --output context/.refs/web/<lib>` — web pages are
   captured only through `sdt crawldown` (see the AGENTS.md HARD RULES). Store a
   version marker (fetched version + date).
-- Other routes: package snapshots `context/refs/packages/<topic>/`, local files
-  `context/refs/files/<topic>/`, repository checkouts
-  `context/refs/_repositories/<host>/<owner>/<repo>/<revision>/`; ingestion
-  archives use `context/refs/ingestion/`.
+- Other routes: package snapshots `context/.refs/packages/<topic>/`, local files
+  `context/.refs/files/<topic>/`, repository checkouts
+  `context/.refs/_repositories/<host>/<owner>/<repo>/<revision>/`; ingestion
+  archives use `context/.refs/ingestion/`.
 - Before using a library, check its latest version (changelog/releases) against
   what you know; APIs change — do not code against a stale API.
 - Before pinning a third-party API in a plan's Design contract, verify the API
@@ -124,7 +124,7 @@ apply: no complexity linter → keep the function readable.
 - **Send an output somewhere, do not print it into the thread.** A tool run
   whose output nobody will read again does not belong in the main thread: write
   it to a file and report the path. Two destinations, chosen by lifetime —
-  `context/tmp/` for a throwaway output, `context/refs/<topic>/` for one worth
+  `context/.tmp/` for a throwaway output, `context/.refs/<topic>/` for one worth
   citing later. The claim is an avoidance, not an erasure: an agent cannot delete
   bytes already in its transcript, so the rule keeps the next one out. This is
   the other half of the compression rules above — those reduce an artefact

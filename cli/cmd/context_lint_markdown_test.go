@@ -61,7 +61,7 @@ func TestFrontmatterBody(t *testing.T) {
 
 func TestLintDocChecksMarkdownWithoutLegacyFrontmatter(t *testing.T) {
 	runInTempDir(t)
-	path := "context/tmp/legacy.md"
+	path := "context/.tmp/legacy.md"
 	writeCtxDoc(t, path, "# legacy heading\n")
 	issues := lintDoc(path)
 	if len(issues) != 2 || issues[0].Message != "missing YAML frontmatter" || !strings.Contains(issues[1].Message, "markdown H1") {
@@ -73,8 +73,8 @@ func TestResolveContextLintPath(t *testing.T) {
 	runInTempDir(t)
 	writeCtxDoc(t, "context/plan/example.md", "---\nkind: plan\nsummary: example\n---\n")
 	writeCtxDoc(t, "context/index.md", "---\nkind: index\nsummary: index\n---\n")
-	writeCtxDoc(t, "context/tmp/scratch.md", "---\nkind: tmp\nsummary: scratch\n---\n")
-	writeCtxDoc(t, "context/refs/external.md", "---\nkind: reference\nsummary: external\n---\n")
+	writeCtxDoc(t, "context/.tmp/scratch.md", "---\nkind: tmp\nsummary: scratch\n---\n")
+	writeCtxDoc(t, "context/.refs/external.md", "---\nkind: reference\nsummary: external\n---\n")
 	writeCtxDoc(t, "context/wiki/page.md", "---\nkind: wiki\nsummary: wiki\nstatus: draft\n---\n")
 	writeCtxDoc(t, "context/plan/nested/page.md", "---\nkind: plan\nsummary: nested\n---\n")
 

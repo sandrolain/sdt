@@ -30,7 +30,7 @@ func TestResearchSynthesizeToStdout(t *testing.T) {
 		t.Errorf("expected one cited source:\n%s", out)
 	}
 	// Nothing was written to disk by a stdout synthesis.
-	entries, _ := os.ReadDir(filepath.Join(root, "context", "tmp"))
+	entries, _ := os.ReadDir(filepath.Join(root, "context", ".tmp"))
 	for _, e := range entries {
 		if strings.HasSuffix(e.Name(), ".md") {
 			t.Errorf("stdout synthesis must not write a file: %s", e.Name())
@@ -40,7 +40,7 @@ func TestResearchSynthesizeToStdout(t *testing.T) {
 
 func TestResearchSynthesizeWritesTransientTarget(t *testing.T) {
 	root, runID := synthesizedRun(t)
-	out := filepath.Join("context", "tmp", "draft.md")
+	out := filepath.Join("context", ".tmp", "draft.md")
 
 	execute(t, researchSynthesizeCmd, nil, "--run", runID, "--out", out)
 
@@ -61,7 +61,7 @@ func TestResearchSynthesizeRefusesNonTransientTarget(t *testing.T) {
 	execute(t, researchVerifyCmd, nil, "--run", runID)
 
 	if code := runSynthesize(t, "--run", runID, "--out", "context/analysis/evil.md"); code == 0 {
-		t.Fatal("writing outside context/tmp or *.draft.md must be refused")
+		t.Fatal("writing outside context/.tmp or *.draft.md must be refused")
 	}
 }
 

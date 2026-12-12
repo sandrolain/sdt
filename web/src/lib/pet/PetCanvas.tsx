@@ -2,7 +2,7 @@
  * The React face of a pet: a host element, a canvas created inside it, and the controller
  * lifecycle around them.
  *
- * Vendored from `context/refs/react/pet-react/PetCanvas.tsx` (this project's own
+ * Vendored from `context/.refs/react/pet-react/PetCanvas.tsx` (this project's own
  * material), with comments translated and three changes the panel needs:
  *
  * - `onUnavailable` is called when the browser cannot give the canvas a context, instead of

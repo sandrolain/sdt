@@ -17,7 +17,7 @@ import (
 
 // researchRoot returns the project root (the directory holding .sdt.yaml), or
 // the current directory when no project config is found. The run area is
-// context/tmp/research under it.
+// context/.tmp/research under it.
 func researchRoot() (string, error) {
 	dir, err := os.Getwd()
 	if err != nil {
@@ -79,7 +79,7 @@ var researchCmd = &cobra.Command{
 	Short: "Auditable research runs: manifest, provenance and resume",
 	Long: `Manage research runs with an auditable YAML manifest.
 
-A run lives under context/tmp/research/<run-id>/ and records its query, budget,
+A run lives under context/.tmp/research/<run-id>/ and records its query, budget,
 checkpoint and one entry per source (canonical URL, provenance, status). The
 content acquisition and verification stages are added by later commands; this
 group creates a run and inspects it.`,
@@ -90,7 +90,7 @@ group creates a run and inspects it.`,
 var researchInitCmd = &cobra.Command{
 	Use:   "init",
 	Short: "Create a research run",
-	Long: `Create a new research run under context/tmp/research/<run-id>/ with its
+	Long: `Create a new research run under context/.tmp/research/<run-id>/ with its
 manifest and provenance sidecar. --query is the question the run answers;
 --scope narrows it; --objective is the kebab-case grouping key that names the
 run's archive directory (derived from the query when omitted). The run id is

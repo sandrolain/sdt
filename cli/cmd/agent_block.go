@@ -240,7 +240,7 @@ func agentWriteGeneratedFileWithFrontmatterPolicy(path, name, templateBody strin
 }
 
 // agentArchiveGenerated moves an obsolete generated file to
-// context/trash/<base>-DEPRECATED-<stamp>.md with a loud header,
+// context/.trash/<base>-DEPRECATED-<stamp>.md with a loud header,
 // preserving history. It reports skipped when the file is already gone or
 // already deprecated, and error when either the write or the removal fails.
 

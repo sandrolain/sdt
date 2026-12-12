@@ -18,7 +18,7 @@ func writeBatch(t *testing.T, dir, body string) string {
 
 func TestContextNewBatchCreatesEveryEntry(t *testing.T) {
 	dir := runInTempDir(t)
-	writeTestFile(t, filepath.Join(dir, "context/tmp/body.md"), "## Summary\n\nAlpha body.\n")
+	writeTestFile(t, filepath.Join(dir, "context/.tmp/body.md"), "## Summary\n\nAlpha body.\n")
 	path := writeBatch(t, dir, `- kind: wiki
   type: entity
   title: Alpha

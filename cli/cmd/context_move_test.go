@@ -31,7 +31,7 @@ func buildPhase3Fixtures(t *testing.T) {
 	fixtureDoc(t, phase3DecisionDoc, "decision", "proposed", "")
 	fixtureDoc(t, phase3PlanDoc, "plan", "active", "")
 	fixtureDoc(t, phase3TaskDoc, "tasks", "pending", "")
-	writeTestFile(t, "context/tmp/scratch.txt", "scratch\n")
+	writeTestFile(t, "context/.tmp/scratch.txt", "scratch\n")
 }
 
 func TestContextRename(t *testing.T) {

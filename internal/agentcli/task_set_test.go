@@ -479,10 +479,10 @@ func TestTaskSetImportCommandReadsConfinedSnapshotAndDoesNotApprove(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(project, "context", "tmp"), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(project, "context", ".tmp"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(project, "context", "tmp", "snapshot.json"), data, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(project, "context", ".tmp", "snapshot.json"), data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(project)
@@ -490,7 +490,7 @@ func TestTaskSetImportCommandReadsConfinedSnapshotAndDoesNotApprove(t *testing.T
 	var output bytes.Buffer
 	root.SetOut(&output)
 	root.SetErr(&bytes.Buffer{})
-	root.SetArgs([]string{"task", "set", "import", "--file", "context/tmp/snapshot.json", "--role", "reviewer", "--capability", "read", "--max-parallel", "1", "--max-attempts", "1", "--max-duration", "1m", "--format", "json"})
+	root.SetArgs([]string{"task", "set", "import", "--file", "context/.tmp/snapshot.json", "--role", "reviewer", "--capability", "read", "--max-parallel", "1", "--max-attempts", "1", "--max-duration", "1m", "--format", "json"})
 	if err := root.Execute(); err != nil {
 		t.Fatal(err)
 	}

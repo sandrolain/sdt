@@ -16,7 +16,7 @@ var fixtureNow = time.Date(2026, 10, 21, 12, 0, 0, 0, time.UTC)
 func tempCorpusRoot(t *testing.T) (root string, dir string) {
 	t.Helper()
 	root = t.TempDir()
-	dir = filepath.Join(root, "context", "refs", "converted")
+	dir = filepath.Join(root, "context", ".refs", "converted")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -70,9 +70,9 @@ func TestFindCitationsReturnsOnlyCorpusCitations(t *testing.T) {
 		"claim (refs/converted/"+name+"@d30449b9)\n")
 	// Scratch and capture trees must never count: a tmp copy of a citing page is
 	// not a claim.
-	writeFixture(t, filepath.Join(root, "context", "tmp", "sketch.md"),
+	writeFixture(t, filepath.Join(root, "context", ".tmp", "sketch.md"),
 		"refs/converted/"+name+"@d30449b9\n")
-	writeFixture(t, filepath.Join(root, "context", "refs", "captures", "old.md"),
+	writeFixture(t, filepath.Join(root, "context", ".refs", "captures", "old.md"),
 		"refs/converted/"+name+"@d30449b9\n")
 
 	citations, err := CitationsFor(root, name)

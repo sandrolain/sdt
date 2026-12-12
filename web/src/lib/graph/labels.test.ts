@@ -41,7 +41,7 @@ describe("labelBox", () => {
   });
 
   it("hard-splits one very long word, which no space would ever wrap", () => {
-    const box = labelBox("context/refs/a-very-long-directory-name/another/deep/path/to/a/file.md");
+    const box = labelBox("context/.refs/a-very-long-directory-name/another/deep/path/to/a/file.md");
     expect(box.lines.length).toBe(2);
     expect(box.truncated).toBe(true);
     for (const line of box.lines) {

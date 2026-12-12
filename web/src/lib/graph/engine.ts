@@ -1,7 +1,7 @@
 /**
  * GraphEngine — the ported three.js graph view core.
  *
- * Faithfully ported from `context/refs/react/graph-react/src/KnowledgeGraph.jsx`
+ * Faithfully ported from `context/.refs/react/graph-react/src/KnowledgeGraph.jsx`
  * (`GraphEngine` 235-1362), which the project owns; the port keeps the reference
  * algorithms and visual behaviour (force/groups/radial layouts, the 2D↔3D morph,
  * CPU screen-space picking, the DOM label layer, camera framing and SVG export)

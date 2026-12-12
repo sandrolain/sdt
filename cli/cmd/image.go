@@ -282,7 +282,7 @@ skipped), differing pixels, their ratio, the largest per-channel delta, the
 changed bounding box, and the threshold used. ` + "`--out <file>`" + ` writes a PNG with
 the differing pixels marked. Supported decoders: png, jpeg, gif.
 
-EXAMPLE — sdt image diff before.png after.png --threshold 8 --out context/tmp/diff.png`,
+EXAMPLE — sdt image diff before.png after.png --threshold 8 --out context/.tmp/diff.png`,
 	Run: func(cmd *cobra.Command, args []string) {
 		if len(args) != 2 {
 			exitWithError(cmd, fmt.Errorf("two images required: sdt image diff <a> <b>"))

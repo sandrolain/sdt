@@ -148,7 +148,7 @@ func TestValidateRepoDestinationRejectsSymlink(t *testing.T) {
 	if err := os.Symlink(outside, link); err != nil {
 		t.Skipf("symlink unavailable: %v", err)
 	}
-	if err := validateRepoDestination(root, filepath.Join(root, "context", "refs")); err == nil {
+	if err := validateRepoDestination(root, filepath.Join(root, "context", ".refs")); err == nil {
 		t.Fatal("destination through a symlink was accepted")
 	}
 }
@@ -272,7 +272,7 @@ func TestRepoCaptureAndRestoreUsePinnedReceiptAndRefuseDuplicates(t *testing.T) 
 	commit := strings.Repeat("a", 40)
 	source := repoSource{ref: "fixture.md", url: "https://github.com/acme/widget", commit: commit, status: "gone"}
 	root := filepath.Join(temp, "capture-project")
-	if err := os.MkdirAll(filepath.Join(root, "context", "tmp"), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "context", ".tmp"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -342,7 +342,7 @@ func TestRepoInspectUsesPinnedFileTreeSearchAndHistory(t *testing.T) {
 	}
 	t.Setenv("SDT_REPO_GIT_ARCHIVE", archivePath)
 	root := filepath.Join(temp, "project")
-	if err := os.MkdirAll(filepath.Join(root, "context", "tmp"), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "context", ".tmp"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	source := repoSource{ref: "fixture.md", url: "https://github.com/acme/widget", commit: strings.Repeat("a", 40)}

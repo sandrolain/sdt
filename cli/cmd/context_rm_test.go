@@ -155,37 +155,37 @@ func TestRemovableDocumentRefusesAPathOutsideTheCorpus(t *testing.T) {
 
 func TestRmMovesTemporaryBundleAndPreservesNestedPaths(t *testing.T) {
 	runInTempDir(t)
-	writeTestFile(t, "context/tmp/research/run-1/raw/page.md", "captured page\n")
-	writeTestFile(t, "context/tmp/research/run-1/manifest.json", "{}\n")
+	writeTestFile(t, "context/.tmp/research/run-1/raw/page.md", "captured page\n")
+	writeTestFile(t, "context/.tmp/research/run-1/manifest.json", "{}\n")
 
 	out := string(execute(t, contextRmCmd, nil, "tmp/research/run-1"))
-	if !strings.Contains(out, "context/trash/research/run-1") {
+	if !strings.Contains(out, "context/.trash/research/run-1") {
 		t.Fatalf("move report must name the preserved trash path: %q", out)
 	}
 	if !strings.Contains(out, "references were not scanned for this bundle") {
 		t.Fatalf("bundle report must not claim a reference scan: %q", out)
 	}
-	if _, err := os.Stat("context/tmp/research/run-1"); !os.IsNotExist(err) {
+	if _, err := os.Stat("context/.tmp/research/run-1"); !os.IsNotExist(err) {
 		t.Fatalf("bundle source remains after move (err=%v)", err)
 	}
-	if got := mustReadFile(t, "context/trash/research/run-1/raw/page.md"); got != "captured page\n" {
+	if got := mustReadFile(t, "context/.trash/research/run-1/raw/page.md"); got != "captured page\n" {
 		t.Fatalf("moved payload = %q", got)
 	}
 }
 
 func TestRmBundleRefusesCollisionWithoutMovingSource(t *testing.T) {
 	runInTempDir(t)
-	writeTestFile(t, "context/tmp/web/topic/bundle/page.md", "source\n")
-	writeTestFile(t, "context/trash/web/topic/bundle/old.md", "existing\n")
+	writeTestFile(t, "context/.tmp/web/topic/bundle/page.md", "source\n")
+	writeTestFile(t, "context/.trash/web/topic/bundle/old.md", "existing\n")
 
-	source, err := filepath.Abs("context/tmp/web/topic/bundle")
+	source, err := filepath.Abs("context/.tmp/web/topic/bundle")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ctxBundleDestination(source); err == nil || !strings.Contains(err.Error(), "destination already exists") {
 		t.Fatalf("expected collision refusal, got %v", err)
 	}
-	if got := mustReadFile(t, "context/tmp/web/topic/bundle/page.md"); got != "source\n" {
+	if got := mustReadFile(t, "context/.tmp/web/topic/bundle/page.md"); got != "source\n" {
 		t.Fatalf("source was changed after collision: %q", got)
 	}
 }
@@ -193,17 +193,17 @@ func TestRmBundleRefusesCollisionWithoutMovingSource(t *testing.T) {
 func TestRmBundleRejectsSymlinkEscape(t *testing.T) {
 	runInTempDir(t)
 	outside := t.TempDir()
-	if err := os.MkdirAll("context/tmp/web/topic", 0o750); err != nil {
+	if err := os.MkdirAll("context/.tmp/web/topic", 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(outside, "context/tmp/web/topic/escape"); err != nil {
+	if err := os.Symlink(outside, "context/.tmp/web/topic/escape"); err != nil {
 		t.Skipf("symlink unavailable: %v", err)
 	}
 
-	if err := ctxValidateBundleTree("context/tmp/web/topic"); err == nil || !strings.Contains(err.Error(), "contains a symlink") {
+	if err := ctxValidateBundleTree("context/.tmp/web/topic"); err == nil || !strings.Contains(err.Error(), "contains a symlink") {
 		t.Fatalf("expected symlink refusal, got %v", err)
 	}
-	if _, err := os.Lstat("context/tmp/web/topic/escape"); err != nil {
+	if _, err := os.Lstat("context/.tmp/web/topic/escape"); err != nil {
 		t.Fatalf("source symlink should remain recoverable: %v", err)
 	}
 }
@@ -211,10 +211,10 @@ func TestRmBundleRejectsSymlinkEscape(t *testing.T) {
 func TestRmBundlePathRejectsSymlinkedDirectory(t *testing.T) {
 	runInTempDir(t)
 	outside := t.TempDir()
-	if err := os.MkdirAll("context/tmp/web", 0o750); err != nil {
+	if err := os.MkdirAll("context/.tmp/web", 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(outside, "context/tmp/web/escape"); err != nil {
+	if err := os.Symlink(outside, "context/.tmp/web/escape"); err != nil {
 		t.Skipf("symlink unavailable: %v", err)
 	}
 	if _, ok, err := ctxTmpBundlePath("tmp/web/escape"); err == nil || !ok {

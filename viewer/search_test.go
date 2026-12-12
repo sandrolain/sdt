@@ -254,7 +254,7 @@ created: 2026-09-11
 
 a note page mentioning tokens.
 `)
-	writeFixture(t, root, "context/tmp/scratch.md", `---
+	writeFixture(t, root, "context/.tmp/scratch.md", `---
 kind: wiki
 title: Scratch
 created: 2026-09-01

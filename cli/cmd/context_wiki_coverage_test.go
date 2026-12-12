@@ -77,7 +77,7 @@ Alpha is the first concept.
 
 func writeCovRunFixture(t *testing.T) {
 	t.Helper()
-	writeCtxDoc(t, "context/refs/converted/book-abcdef123456.md", covRunArtifact)
+	writeCtxDoc(t, "context/.refs/converted/book-abcdef123456.md", covRunArtifact)
 	writeCtxDoc(t, "context/wiki/sources/book.md", covRunIndexPage)
 	writeCtxDoc(t, "context/wiki/architecture/alpha.md", covRunConcept)
 }

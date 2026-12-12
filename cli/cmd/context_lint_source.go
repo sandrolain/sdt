@@ -86,11 +86,22 @@ func capturePathResolves(content string) bool {
 	if capture == "" || !filepath.IsLocal(path) {
 		return false
 	}
+	if strings.HasPrefix(filepath.ToSlash(path), "refs/") {
+		path = physicalContextReference(filepath.ToSlash(path))
+		rel, err := filepath.Rel(sdtWorkDir, path)
+		if err != nil {
+			return false
+		}
+		path = rel
+	}
 	root, err := os.OpenRoot(sdtWorkDir)
 	if err != nil {
 		return false
 	}
 	_, err = root.Stat(path)
+	if os.IsNotExist(err) && strings.HasPrefix(filepath.ToSlash(capture), "refs/") {
+		_, err = root.Stat(filepath.FromSlash(capture))
+	}
 	closeErr := root.Close()
 	return err == nil && closeErr == nil
 }

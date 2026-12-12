@@ -110,10 +110,10 @@ func TestInvisibleRuneNamesDetectsZeroWidth(t *testing.T) {
 
 func TestLintSourceInstructionFilesTiersAndDirs(t *testing.T) {
 	setupContextProject(t)
-	writeCtxDoc(t, "context/refs/repo/AGENTS.md", "third-party rules")
-	writeCtxDoc(t, "context/refs/repo/SKILL.md", "third-party skill")
-	writeCtxDoc(t, "context/refs/repo/.claude/agents/reviewer.md", "agent definition")
-	writeCtxDoc(t, "context/refs/repo/AGENTS.md.source", "already archived")
+	writeCtxDoc(t, "context/.refs/repo/AGENTS.md", "third-party rules")
+	writeCtxDoc(t, "context/.refs/repo/SKILL.md", "third-party skill")
+	writeCtxDoc(t, "context/.refs/repo/.claude/agents/reviewer.md", "agent definition")
+	writeCtxDoc(t, "context/.refs/repo/AGENTS.md.source", "already archived")
 
 	issues := lintSourceInstructionFiles()
 	byPath := map[string]ctxLintIssue{}
@@ -158,7 +158,7 @@ func TestLintSourceInstructionFilesTiersAndDirs(t *testing.T) {
 func TestLintSourceInstructionFilesCapsTheList(t *testing.T) {
 	setupContextProject(t)
 	for i := 0; i < ctxSourceInstructionFindingCap+2; i++ {
-		writeCtxDoc(t, filepath.Join("context/refs", fmt.Sprintf("repo%d", i), "AGENTS.md"), "rules")
+		writeCtxDoc(t, filepath.Join("context/.refs", fmt.Sprintf("repo%d", i), "AGENTS.md"), "rules")
 	}
 	issues := lintSourceInstructionFiles()
 	files, capped := 0, false

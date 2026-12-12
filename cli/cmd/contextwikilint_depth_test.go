@@ -37,7 +37,7 @@ func TestWikiLintDepthPassesAtFloor(t *testing.T) {
 		page += "1. {#claim-" + strconv.Itoa(i) + "} a fact (refs/spec.md@abcdef12:1)\n"
 	}
 	writeCtxDoc(t, "context/wiki/architecture/dense.md", page)
-	writeCtxDoc(t, "context/refs/spec.md", "spec\n")
+	writeCtxDoc(t, "context/.refs/spec.md", "spec\n")
 	out := string(execute(t, contextWikiLintCmd, nil))
 	for _, line := range strings.Split(out, "\n") {
 		if strings.Contains(line, "architecture/dense.md") && strings.Contains(line, "density floor") {

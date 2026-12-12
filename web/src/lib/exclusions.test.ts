@@ -5,16 +5,16 @@ import { isExcludedPath, normalizeCorpusPath } from "./exclusions";
 describe("normalizeCorpusPath", () => {
   it("collapses dot segments and separators", () => {
     expect(normalizeCorpusPath("context/./wiki/../plan/x.md")).toBe("context/plan/x.md");
-    expect(normalizeCorpusPath("context\\refs\\a.md")).toBe("context/refs/a.md");
+    expect(normalizeCorpusPath("context\\.refs\\a.md")).toBe("context/.refs/a.md");
   });
 });
 
 describe("isExcludedPath", () => {
   it("matches excluded dir segments", () => {
     for (const p of [
-      "context/tmp/x.md",
+      "context/.tmp/x.md",
       "context/scripts/a.go",
-      "context/refs/repo/a.md",
+      "context/.refs/repo/a.md",
       "context/sdtdocs/README.md",
     ]) {
       expect(isExcludedPath(p)).toBe(true);

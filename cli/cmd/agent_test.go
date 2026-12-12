@@ -373,7 +373,7 @@ func TestAgentInit(t *testing.T) {
 		"### Conventions",
 		"### HARD RULES",
 		"Ask before touching AGENTS.md",
-		"Temp files in `context/tmp/`",
+		"Temp files in `context/.tmp/`",
 		"Immutable past docs",
 		"### SESSION START",
 		"**On action**",
@@ -438,7 +438,7 @@ func TestAgentInitNoProject(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "AGENTS.md")); err != nil {
 		t.Error("expected AGENTS.md created without --project")
 	}
-	for _, d := range []string{"context/plan", "context/analysis", "context/worklog", "context/notes", "context/questions", "context/tasks", "context/trash", "context/tmp", "context/instructions", "context/architecture", "context/decisions", "context/scripts"} {
+	for _, d := range []string{"context/plan", "context/analysis", "context/worklog", "context/notes", "context/questions", "context/tasks", "context/.trash", "context/.tmp", "context/instructions", "context/architecture", "context/decisions", "context/scripts"} {
 		if _, err := os.Stat(filepath.Join(dir, d)); err != nil {
 			t.Errorf("expected %s to be created", d)
 		}
@@ -697,7 +697,7 @@ func TestObsoleteInstructionFilesExcludesCurrent(t *testing.T) {
 	}
 }
 
-// assertArchived asserts that context/trash/<base>-DEPRECATED-<stamp>.md
+// assertArchived asserts that context/.trash/<base>-DEPRECATED-<stamp>.md
 // exists with the loud header and the archived content.
 
 func assertArchived(t *testing.T, dir, base string) {
@@ -935,7 +935,7 @@ func TestEnsureGitIgnoreSkipNoSlash(t *testing.T) {
 	if err := os.Mkdir(".git", 0o750); err != nil {
 		t.Fatal(err)
 	}
-	writeTestFile(t, ".gitignore", "/.sdt\n/context/tmp\n/context/trash\n/context/sdtdocs\n")
+	writeTestFile(t, ".gitignore", "/.sdt\n/context/.tmp\n/context/.trash\n/context/sdtdocs\n")
 	res := ensureGitIgnore(gitIgnoreModeWork)
 	if res == nil {
 		t.Fatal("expected result for git repo")
@@ -944,7 +944,7 @@ func TestEnsureGitIgnoreSkipNoSlash(t *testing.T) {
 		t.Errorf("expected generated entries to be added, got %+v", res)
 	}
 	data, _ := os.ReadFile(filepath.Join(dir, ".gitignore"))
-	if strings.Contains(string(data), "/.sdt/") || strings.Contains(string(data), "/context/tmp/") || strings.Contains(string(data), "/context/trash/") || strings.Contains(string(data), "/context/sdtdocs/") {
+	if strings.Contains(string(data), "/.sdt/") || strings.Contains(string(data), "/context/.tmp/") || strings.Contains(string(data), "/context/.trash/") || strings.Contains(string(data), "/context/sdtdocs/") {
 		t.Errorf("expected no duplicate entries in .gitignore:\n%s", data)
 	}
 }
@@ -1040,7 +1040,7 @@ func TestGeneratedIgnorePathsCoverRegisteredOutputsAndExcludeAuthoredFiles(t *te
 		sdtContextIndex, ctxIndexJSONPath, sdtEssentialsFile, ctxTodoProjectionPath,
 		filepath.Join(sdtConvertedDir, doc2md.IndexMarkdownName),
 		filepath.Join(sdtConvertedDir, doc2md.IndexJSONName),
-		".sdt.yaml", "AGENTS.md", "context/refs/index.md", "context/wiki/topic.md",
+		".sdt.yaml", "AGENTS.md", "context/.refs/index.md", "context/wiki/topic.md",
 		".agents/skills/custom/SKILL.md",
 	} {
 		want := "/" + filepath.ToSlash(filepath.Clean(path))
@@ -1235,9 +1235,9 @@ func TestAgentInitGitIgnoreInvalid(t *testing.T) {
 
 func TestGitIgnoreEntriesForMode(t *testing.T) {
 	cases := map[string][]string{
-		gitIgnoreModeWork:    {gitIgnoreSDTEntry, "/context/tmp/", "/context/trash/", "/context/sdtdocs/"},
+		gitIgnoreModeWork:    {gitIgnoreSDTEntry, "/context/.tmp/", "/context/.trash/", "/context/sdtdocs/"},
 		gitIgnoreModeContext: {gitIgnoreSDTEntry, "/context/"},
-		"":                   {gitIgnoreSDTEntry, "/context/tmp/", "/context/trash/", "/context/sdtdocs/"},
+		"":                   {gitIgnoreSDTEntry, "/context/.tmp/", "/context/.trash/", "/context/sdtdocs/"},
 	}
 	for mode, want := range cases {
 		got := gitIgnoreEntriesForMode(mode)
@@ -1538,7 +1538,7 @@ func TestAgentBlockInstructionsCoherence(t *testing.T) {
 		"### HARD RULES",
 		"Intent gate",
 		"Immutable past docs",
-		"context/tmp/",
+		"context/.tmp/",
 		"Ask before touching AGENTS.md",
 		"Frontmatter",
 		"summary",
@@ -1603,12 +1603,12 @@ func TestAgentIngestionTemplateCoherence(t *testing.T) {
 	for _, want := range []string{
 		`title: "Ingestion \u2192 Wiki \u2192 Refs (knowledge pipeline)"`,
 		"context/ingestion/",
-		"context/refs/",
+		"context/.refs/",
 		"excluded from lint",
 		"## Reading & conversion",
 		"anydoc",
 		"docling",
-		"context/tmp/",
+		"context/.tmp/",
 		"status: pending",
 	} {
 		if !strings.Contains(instrIngestionTemplate, want) {
@@ -1674,7 +1674,7 @@ func TestAgentResearchTemplateCoherence(t *testing.T) {
 		"manifest.yaml",
 		"archive_dir",
 		"### Archive layout",
-		"context/refs/web/research/<YYYYMMDD-HHMMSS>-<research-objective>/<result>.md",
+		"context/.refs/web/research/<YYYYMMDD-HHMMSS>-<research-objective>/<result>.md",
 		"sdt research verify",
 		"sdt research populate-wiki",
 		"sdt research archive",
@@ -1696,8 +1696,8 @@ func TestAgentDevelopmentTemplateCoherence(t *testing.T) {
 		"Style and architecture are agreed, not invented",
 		"Delegate routine choices; escalate consequential ones",
 		"Library-first development",
-		"context/refs/web/<lib>/",
-		"sdt crawldown <docs-url> --output context/refs/web/<lib>",
+		"context/.refs/web/<lib>/",
+		"sdt crawldown <docs-url> --output context/.refs/web/<lib>",
 		"version marker",
 		"do not code against a stale API",
 		"Simplicity first",
@@ -2969,7 +2969,7 @@ func TestProjectConfigRerunPreservesEverySupportedProperty(t *testing.T) {
 		Delegation: DelegationConfig{
 			Agents: []DelegationAgentConfig{{
 				Name: "worker", Adapter: "acp", ContractID: "worker-v1", MutationScope: []string{"cli/cmd/**"},
-				ProbeRoot: "context/tmp", Command: []string{"worker", "--mode", "work mode"}, Model: "worker/model",
+				ProbeRoot: "context/.tmp", Command: []string{"worker", "--mode", "work mode"}, Model: "worker/model",
 				Roles: []string{"backend"}, Capabilities: []string{"file-read", "file-write"},
 				AvailabilityGroup: "provider", Concurrency: 2, Cooldown: "30s",
 			}},
@@ -2982,7 +2982,7 @@ func TestProjectConfigRerunPreservesEverySupportedProperty(t *testing.T) {
 		Search: SearchConfig{Semantic: true, SemanticBuild: boolPointer(false), Model: "search/model"},
 		Agent: ProjectAgentConfig{
 			Command: []string{"agent", "--mode", "work mode"}, Model: "legacy/model",
-			Models: []string{"provider/first", "provider/second"}, Log: "context/tmp/acp-{session}.jsonl",
+			Models: []string{"provider/first", "provider/second"}, Log: "context/.tmp/acp-{session}.jsonl",
 		},
 	}
 	cfg := defaultProjectConfig()

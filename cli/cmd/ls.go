@@ -30,7 +30,7 @@ that many levels (1 by default, the directory itself); ` + "`--limit`" + ` caps 
 and marks the answer truncated.
 
 The walk prunes what ` + "`find`" + ` prunes: the project's declared ` + "`skipDirs`" + ` and the
-shipped defaults, plus ` + "`context/refs`" + ` and ` + "`context/tmp`" + ` — a listing that walked
+shipped defaults, plus ` + "`context/.refs`" + ` and ` + "`context/.tmp`" + ` — a listing that walked
 9,2 GB of captured clones would not be a listing.
 
 EXAMPLE — ` + "`sdt ls --stat --depth 2`" + `

@@ -15,7 +15,7 @@ func TestContextIngestListAndManifest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeCtxDoc(t, "context/refs/converted/book-"+sha[:12]+".md",
+	writeCtxDoc(t, "context/.refs/converted/book-"+sha[:12]+".md",
 		"---\nsource: "+source+"\nsha256: "+sha+"\n---\n\n# Book\n")
 
 	out := string(execute(t, contextIngestListCmd, nil, "--write"))
@@ -44,7 +44,7 @@ func TestContextIngestStatusByBasename(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeCtxDoc(t, "context/refs/converted/book-"+sha[:12]+".md",
+	writeCtxDoc(t, "context/.refs/converted/book-"+sha[:12]+".md",
 		"---\nsource: "+source+"\nsha256: "+sha+"\n---\n\n# Book\n")
 
 	out := string(execute(t, contextIngestStatusCmd, nil, "book.epub"))
@@ -57,7 +57,7 @@ func TestContextIngestStatusByBasename(t *testing.T) {
 
 func TestContextIngestResolverRefusesLegacySidecars(t *testing.T) {
 	setupContextProject(t)
-	writeCtxDoc(t, "context/refs/book.pdf.source.yaml", "source: ingestion/book.pdf\n")
+	writeCtxDoc(t, "context/.refs/book.pdf.source.yaml", "source: ingestion/book.pdf\n")
 	if _, err := resolveIngestSource("book.pdf.source.yaml", true); err == nil || !strings.Contains(err.Error(), "sidecar") {
 		t.Fatalf("legacy sidecar must not resolve as an archived source, got %v", err)
 	}
@@ -67,12 +67,12 @@ func TestContextIngestArchiveMovesAndRecords(t *testing.T) {
 	setupContextProject(t)
 	source := "context/ingestion/books/book.epub"
 	writeCtxDoc(t, source, "epub-bytes")
-	writeCtxDoc(t, "context/refs/book.epub", "legacy archive")
+	writeCtxDoc(t, "context/.refs/book.epub", "legacy archive")
 	sha, _, err := fileSHA256(source)
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeCtxDoc(t, "context/refs/converted/book-"+sha[:12]+".md",
+	writeCtxDoc(t, "context/.refs/converted/book-"+sha[:12]+".md",
 		"---\nsource: "+source+"\nsha256: "+sha+"\n---\n\n# Book\n")
 
 	out := string(execute(t, contextIngestArchiveCmd, nil, "book.epub"))
@@ -82,11 +82,11 @@ func TestContextIngestArchiveMovesAndRecords(t *testing.T) {
 	if _, err := os.Stat(source); !os.IsNotExist(err) {
 		t.Errorf("source still exists after archive: %v", err)
 	}
-	dest := filepath.Join("context/refs/ingestion", "book.epub")
+	dest := filepath.Join("context/.refs/ingestion", "book.epub")
 	if _, err := os.Stat(dest); err != nil {
 		t.Errorf("archive destination missing: %v", err)
 	}
-	if data, err := os.ReadFile("context/refs/book.epub"); err != nil || string(data) != "legacy archive" {
+	if data, err := os.ReadFile("context/.refs/book.epub"); err != nil || string(data) != "legacy archive" {
 		t.Errorf("historical root-level archive changed: %q, %v", data, err)
 	}
 	sidecar := dest + ingestSidecarSuffix
@@ -118,7 +118,7 @@ func TestContextIngestArchiveDryRunUsesDedicatedPath(t *testing.T) {
 	if _, err := os.Stat(source); err != nil {
 		t.Errorf("dry-run moved the source: %v", err)
 	}
-	if _, err := os.Stat("context/refs/ingestion"); !os.IsNotExist(err) {
+	if _, err := os.Stat("context/.refs/ingestion"); !os.IsNotExist(err) {
 		t.Errorf("dry-run created the archive directory: %v", err)
 	}
 }
@@ -127,7 +127,7 @@ func TestContextIngestArchiveRefusesCollisionAndUnconverted(t *testing.T) {
 	setupContextProject(t)
 	source := "context/ingestion/book.epub"
 	writeCtxDoc(t, source, "epub-bytes")
-	writeCtxDoc(t, "context/refs/ingestion/book.epub", "already here")
+	writeCtxDoc(t, "context/.refs/ingestion/book.epub", "already here")
 
 	shouldExitWithCode(t, 1, func() string {
 		return string(execute(t, contextIngestArchiveCmd, nil, "book.epub"))
@@ -147,7 +147,7 @@ func TestContextIngestArchiveRefusesCollisionAndUnconverted(t *testing.T) {
 func TestContextIngestPlanPrintsRoutingAndScope(t *testing.T) {
 	setupContextProject(t)
 	writeCtxDoc(t, "context/ingestion/book.epub", "epub-bytes")
-	writeCtxDoc(t, "context/refs/converted/book-abcdef123456.md", `---
+	writeCtxDoc(t, "context/.refs/converted/book-abcdef123456.md", `---
 source: context/ingestion/book.epub
 sha256: abcdef123456
 ---
@@ -210,7 +210,7 @@ func TestContextIngestPlanWritesRunManifest(t *testing.T) {
 	setupContextProject(t)
 	source := "context/ingestion/book.epub"
 	writeCtxDoc(t, source, "epub-bytes")
-	writeCtxDoc(t, "context/refs/converted/book-abcdef123456.md", `---
+	writeCtxDoc(t, "context/.refs/converted/book-abcdef123456.md", `---
 source: context/ingestion/book.epub
 sha256: abcdef123456
 ---
@@ -267,7 +267,7 @@ func TestContextIngestArchiveRenamesInstructionNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeCtxDoc(t, "context/refs/converted/agents-"+sha[:12]+".md",
+	writeCtxDoc(t, "context/.refs/converted/agents-"+sha[:12]+".md",
 		"---\nsource: "+source+"\nsha256: "+sha+"\n---\n\n# Repo\n")
 
 	out := string(execute(t, contextIngestArchiveCmd, nil, "repo/AGENTS.md"))
@@ -277,7 +277,7 @@ func TestContextIngestArchiveRenamesInstructionNames(t *testing.T) {
 	if _, err := os.Stat(source); !os.IsNotExist(err) {
 		t.Errorf("source still exists after archive: %v", err)
 	}
-	dest := filepath.Join("context/refs/ingestion", "AGENTS.md"+sourceInstructionArchiveSuffix)
+	dest := filepath.Join("context/.refs/ingestion", "AGENTS.md"+sourceInstructionArchiveSuffix)
 	if _, err := os.Stat(dest); err != nil {
 		t.Errorf("renamed destination missing: %v", err)
 	}
@@ -297,7 +297,7 @@ func TestContextIngestArchiveRefusesRenamedCollision(t *testing.T) {
 	setupContextProject(t)
 	source := "context/ingestion/CLAUDE.md"
 	writeCtxDoc(t, source, "third-party rules")
-	writeCtxDoc(t, "context/refs/ingestion/CLAUDE.md"+sourceInstructionArchiveSuffix, "already archived")
+	writeCtxDoc(t, "context/.refs/ingestion/CLAUDE.md"+sourceInstructionArchiveSuffix, "already archived")
 
 	shouldExitWithCode(t, 1, func() string {
 		return string(execute(t, contextIngestArchiveCmd, nil, "context/ingestion/CLAUDE.md", "--force"))
@@ -340,7 +340,7 @@ func TestContextIngestArchiveRecordsClassification(t *testing.T) {
 	if !strings.Contains(out, "archived:") {
 		t.Fatalf("archive failed:\n%s", out)
 	}
-	data, err := os.ReadFile("context/refs/ingestion/paper.md" + ingestSidecarSuffix)
+	data, err := os.ReadFile("context/.refs/ingestion/paper.md" + ingestSidecarSuffix)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -361,7 +361,7 @@ func TestContextIngestArchiveRecordsClassification(t *testing.T) {
 
 // TestContextIngestArchiveCreatesSourceSheetAndRewritesProvenance: the archive
 // move carries the custody join with it — the kept artifact's `source:` header
-// follows the archived copy (the `context/tmp/` intermediate shape is rewritten
+// follows the archived copy (the `context/.tmp/` intermediate shape is rewritten
 // too, matched by digest) and the source sheet is created with the pin, the
 // extract, checked_at and the restore recipe.
 func TestContextIngestArchiveCreatesSourceSheetAndRewritesProvenance(t *testing.T) {
@@ -372,8 +372,8 @@ func TestContextIngestArchiveCreatesSourceSheetAndRewritesProvenance(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	artifact := "context/refs/converted/book-" + sha[:12] + ".md"
-	writeCtxDoc(t, artifact, "---\nsource: context/tmp/ingestion-run/book.txt\nsha256: "+sha+"\nconverter: anydoc\n---\n\n# Book\n")
+	artifact := "context/.refs/converted/book-" + sha[:12] + ".md"
+	writeCtxDoc(t, artifact, "---\nsource: context/.tmp/ingestion-run/book.txt\nsha256: "+sha+"\nconverter: anydoc\n---\n\n# Book\n")
 	oldArtifactSHA, _, err := fileSHA256(artifact)
 	if err != nil {
 		t.Fatal(err)
@@ -433,7 +433,7 @@ func TestContextIngestArchiveLinksExistingSheet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeCtxDoc(t, "context/refs/converted/book-"+sha[:12]+".md",
+	writeCtxDoc(t, "context/.refs/converted/book-"+sha[:12]+".md",
 		"---\nsource: "+source+"\nsha256: "+sha+"\n---\n\n# Book\n")
 	writeCtxDoc(t, "context/sources/book.md",
 		"---\nkind: source\nuid: u-book\nsummary: A book I already recorded\nstatus: candidate\nurl: https://example.org/book\nsha256: "+sha+"\n---\n\n## Why it matters\n\nRecorded before the archive.\n")
@@ -477,7 +477,7 @@ func TestContextIngestArchiveNeverClobbersAForeignSheet(t *testing.T) {
 	if got, err := os.ReadFile("context/sources/other.md"); err != nil || string(got) != foreign {
 		t.Errorf("a foreign sheet was modified: %v\n%s", err, got)
 	}
-	sha, _, err := fileSHA256("context/refs/ingestion/other.epub")
+	sha, _, err := fileSHA256("context/.refs/ingestion/other.epub")
 	if err != nil {
 		t.Fatal(err)
 	}

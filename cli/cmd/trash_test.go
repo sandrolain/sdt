@@ -33,17 +33,17 @@ func TestWorkspaceTrashLayout(t *testing.T) {
 	if !strings.Contains(strings.Join(gitIgnoreWorkEntries, " "), sdtTrashDir) {
 		t.Errorf("the minimal ignore scope must include %s/", sdtTrashDir)
 	}
-	if !strings.Contains(strings.Join(gitIgnoreWorkEntries, " "), "context/tmp") ||
-		!strings.Contains(strings.Join(gitIgnoreWorkEntries, " "), "context/trash") ||
+	if !strings.Contains(strings.Join(gitIgnoreWorkEntries, " "), "context/.tmp") ||
+		!strings.Contains(strings.Join(gitIgnoreWorkEntries, " "), "context/.trash") ||
 		!strings.Contains(strings.Join(gitIgnoreWorkEntries, " "), "context/sdtdocs") {
-		t.Error("the minimal ignore scope must include context/tmp, context/trash and context/sdtdocs")
+		t.Error("the minimal ignore scope must include context/.tmp, context/.trash and context/sdtdocs")
 	}
 
 	readme := sdtWorkReadmeContent()
 	if strings.Contains(readme, "context/deprecated") {
 		t.Error("the generated workspace README still names the removed graveyard")
 	}
-	if !strings.Contains(readme, "context/trash") {
+	if !strings.Contains(readme, "context/.trash") {
 		t.Error("the generated workspace README must name the trash")
 	}
 }
@@ -52,7 +52,7 @@ func TestWorkspaceTrashLayout(t *testing.T) {
 // exclusion, which is the one that decides whether `context search` can answer
 // with a discarded document.
 func TestTrashIsExcludedFromTheCorpus(t *testing.T) {
-	if !corpus.ExcludedPath("context/trash/notes/x.md") {
+	if !corpus.ExcludedPath("context/.trash/notes/x.md") {
 		t.Error("a trashed document must be excluded from the served corpus")
 	}
 	if !corpus.ExcludedPath(sdtTrashDir) {

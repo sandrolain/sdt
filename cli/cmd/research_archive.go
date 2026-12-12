@@ -8,7 +8,7 @@ import (
 )
 
 // archiveVerified copies every verified source's raw capture into the run's
-// archive directory under context/refs/, returning the refs path
+// archive directory under context/.refs/, returning the refs path
 // per canonical URL. It is the single archive implementation, shared by
 // `research archive` and (until its reduction) `research populate-wiki`.
 func archiveVerified(root string, r *research.Run) (map[string]string, error) {
@@ -28,9 +28,9 @@ func archiveVerified(root string, r *research.Run) (map[string]string, error) {
 
 var researchArchiveCmd = &cobra.Command{
 	Use:   "archive",
-	Short: "Archive a run's verified captures into context/refs/web/research/ (gated)",
+	Short: "Archive a run's verified captures into context/.refs/web/research/ (gated)",
 	Long: `Archive the verified captures of a research run into
-context/refs/web/research/<timestamp-objective> unless its manifest already
+context/.refs/web/research/<timestamp-objective> unless its manifest already
 records an archive_dir. A recorded archive_dir remains authoritative. The
 default is a PREVIEW that
 writes nothing.
@@ -56,7 +56,7 @@ Examples:
 			return
 		}
 		if !getBoolFlag(cmd, "confirm", false) {
-			exitWithError(cmd, fmt.Errorf("--apply needs --confirm: the archive writes into context/refs/"))
+			exitWithError(cmd, fmt.Errorf("--apply needs --confirm: the archive writes into context/.refs/"))
 			return
 		}
 		if !plan.Establishable() {
@@ -79,7 +79,7 @@ Examples:
 
 func init() {
 	researchArchiveCmd.Flags().Bool("apply", false, "Apply the archive (default: preview only)")
-	researchArchiveCmd.Flags().Bool("confirm", false, "Confirm the write into context/refs/ (required with --apply)")
+	researchArchiveCmd.Flags().Bool("confirm", false, "Confirm the write into context/.refs/ (required with --apply)")
 	researchArchiveCmd.Flags().String("run", "", "Run id (default: the latest run)")
 	researchCmd.AddCommand(researchArchiveCmd)
 }

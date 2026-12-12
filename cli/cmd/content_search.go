@@ -28,7 +28,7 @@ ask what the project's own records say about a subject.
 WHEN NOT — you need a document from the corpus by what it means rather than by
 the exact string it contains: ` + "`sdt context search`" + ` ranks documents and filters by
 kind, status and date. You want the captured third-party clones under
-context/refs (pass ` + "`--refs`" + `); they are pruned by default because they are 9,2 GB
+context/.refs (pass ` + "`--refs`" + `); they are pruned by default because they are 9,2 GB
 of third-party code. Or you want to prune a large subtree: ` + "`--exclude`" + ` filters
 the **results**, so the walk still descends into it — use ` + "`--dir`" + ` to point at
 the part you want instead. ` + "`--dir`" + ` names a directory: a file path is refused
@@ -67,7 +67,7 @@ The scope, stated plainly: no ignore file is consulted, so a path listed in
 project declares as ` + "`skipDirs`" + ` in .sdt.yaml when it declares any, and the shipped
 defaults (.git, .hg, .svn, node_modules, .venv) when it does not. A declaration
 replaces the tool residues, not the VCS ones: .git, .hg and .svn are pruned
-whatever you declare. context/refs and context/tmp are pruned unless ` + "`--refs`" + ` is
+whatever you declare. context/.refs and context/.tmp are pruned unless ` + "`--refs`" + ` is
 given. Binary files are not read.
 
 EXAMPLE — ` + "`sdt grep \"replaceAll\" --include \"**/*.ts\" --limit 40`" + `
@@ -145,7 +145,7 @@ tool. The context/ corpus is listed like any other directory.
 
 WHEN NOT — you need the corpus work files with their status and date:
 ` + "`sdt context list --type <k>`" + `. You want the captured third-party clones under
-context/refs (pass ` + "`--refs`" + `), which are pruned by default for size. Or you are
+context/.refs (pass ` + "`--refs`" + `), which are pruned by default for size. Or you are
 about to hand this a glob to prune a large subtree — that does not work here,
 because the descent happens before the glob is applied; use ` + "`--dir`" + ` to point at
 the part you want. ` + "`--dir`" + ` names a directory: a file path is refused with the
@@ -167,11 +167,11 @@ defaults (.git, .hg, .svn, node_modules, .venv) when it does not. A declaration
 replaces the tool residues, not the VCS ones: .git, .hg and .svn are pruned
 whatever you declare. Patterns are relative to the directory holding .sdt.yaml
 and keep that meaning under ` + "`--dir`" + `.
-context/refs and context/tmp are pruned unless ` + "`--refs`" + ` is given.
+context/.refs and context/.tmp are pruned unless ` + "`--refs`" + ` is given.
 
 EXAMPLE — ` + "`sdt find \"**/*_test.go\" --format json`" + `
           ` + "`sdt find \"context/decisions/*.md\" --limit 5`" + `
-          ` + "`sdt find \"context/refs/**/README.md\" --refs --limit 3`" + `
+          ` + "`sdt find \"context/.refs/**/README.md\" --refs --limit 3`" + `
           ` + "`sdt find context/instructions/cli.md`" + ``,
 		Example: `  sdt find "*.tmpl"
   sdt find "context/analysis/*.md" --format json
@@ -216,7 +216,7 @@ EXAMPLE — ` + "`sdt find \"**/*_test.go\" --format json`" + `
 )
 
 // searchSkipPaths resolves the corpus scope for one content verb: the default
-// prunes context/refs and context/tmp, and --refs reaches the captured clones
+// prunes context/.refs and context/.tmp, and --refs reaches the captured clones
 // while the scratch directory stays pruned. The distinction matters because
 // --exclude cannot do it at all: that filters the results, leaving the descent
 // to walk 9,2 GB anyway.
@@ -462,7 +462,7 @@ func init() {
 	f.String("dir", "", "Directory to search; a file path is refused (default: the working directory)")
 	f.String("path", "", "Search exactly one file (a directory is refused)")
 	f.Bool("no-ignore", false, "No longer needed: the raw tree is already the default (accepted for compatibility)")
-	f.Bool("refs", false, "Also search the captured clones under context/refs (pruned by default)")
+	f.Bool("refs", false, "Also search the captured clones under context/.refs (pruned by default)")
 	f.Int("max-count", 0, "Maximum matches reported per file (0: unlimited)")
 	f.Int("limit", 0, "Maximum matches reported overall (0: the default cap)")
 	f.BoolP("ignore-case", "i", false, "Case-insensitive match")
@@ -475,7 +475,7 @@ func init() {
 	f = findCmd.Flags()
 	f.String("dir", "", "Directory to list; a file path is refused (default: the working directory)")
 	f.Bool("no-ignore", false, "No longer needed: the raw tree is already the default (accepted for compatibility)")
-	f.Bool("refs", false, "Also list the captured clones under context/refs (pruned by default)")
+	f.Bool("refs", false, "Also list the captured clones under context/.refs (pruned by default)")
 	f.Bool("dirs", false, "Include directories in the result")
 	f.Int("limit", 0, "Maximum paths reported (0: unlimited)")
 

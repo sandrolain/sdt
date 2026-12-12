@@ -224,14 +224,28 @@ func ctxCustodyRelPath(p string) string {
 // sheetFileExists reports whether a context-relative capture path resolves to
 // an existing file.
 func sheetFileExists(rel string) bool {
-	fi, err := os.Stat(filepath.Join(sdtWorkDir, filepath.FromSlash(rel)))
+	path := filepath.Join(sdtWorkDir, filepath.FromSlash(rel))
+	if strings.HasPrefix(filepath.ToSlash(rel), "refs/") {
+		path = physicalContextReference(rel)
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			path = filepath.Join(sdtWorkDir, filepath.FromSlash(rel))
+		}
+	}
+	fi, err := os.Stat(path)
 	return err == nil && !fi.IsDir()
 }
 
 // ctxRefSHA256 reads a context-relative file and returns its full SHA-256 hex
 // digest, or ok=false when the file is absent or unreadable.
 func ctxRefSHA256(rel string) (string, bool) {
-	data, err := os.ReadFile(filepath.Join(sdtWorkDir, filepath.FromSlash(rel))) //#nosec G304 -- path from a source sheet inside context/
+	path := filepath.Join(sdtWorkDir, filepath.FromSlash(rel))
+	if strings.HasPrefix(filepath.ToSlash(rel), "refs/") {
+		path = physicalContextReference(rel)
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			path = filepath.Join(sdtWorkDir, filepath.FromSlash(rel))
+		}
+	}
+	data, err := os.ReadFile(path) //#nosec G304 -- path from a source sheet inside context/
 	if err != nil {
 		return "", false
 	}

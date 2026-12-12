@@ -34,8 +34,8 @@ func citationIssues(issues []ctxLintIssue) []ctxLintIssue {
 
 func TestLintBodyCitations(t *testing.T) {
 	runInTempDir(t)
-	writeTestFile(t, "context/refs/source.md", "the source body\n")
-	fresh := refSHA8(t, "context/refs/source.md")
+	writeTestFile(t, "context/.refs/source.md", "the source body\n")
+	fresh := refSHA8(t, "context/.refs/source.md")
 	short := fresh[:6]
 
 	cases := []struct {
@@ -84,7 +84,7 @@ func TestLintBodyCitations(t *testing.T) {
 
 // TestLintCitationMissResolvesByDigest proves the miss path of the citation
 // lint (option B of the refs-custody analysis): when the cited path does not
-// resolve, the run walks context/refs/ once and reports a moved artifact as a
+// resolve, the run walks context/.refs/ once and reports a moved artifact as a
 // resolvable SUGGESTION, a genuinely missing digest as the existing not-found
 // WARNING, and a digest collision by naming both files, never guessing.
 func TestLintCitationMissResolvesByDigest(t *testing.T) {
@@ -98,7 +98,7 @@ func TestLintCitationMissResolvesByDigest(t *testing.T) {
 		{
 			name: "moved target resolves by digest as SUGGESTION",
 			files: map[string]string{
-				"context/refs/2026/evolved.md": "evolutionary architecture body\n",
+				"context/.refs/2026/evolved.md": "evolutionary architecture body\n",
 			},
 			body:     "see refs/old/deleted.md@%s:1-4 for the claim\n",
 			priority: ctxLintSuggestionPriority,
@@ -107,7 +107,7 @@ func TestLintCitationMissResolvesByDigest(t *testing.T) {
 		{
 			name: "genuinely missing digest stays not-found",
 			files: map[string]string{
-				"context/refs/live.md": "the source body\n",
+				"context/.refs/live.md": "the source body\n",
 			},
 			body:     "see refs/gone.md@deadbeef:1\n",
 			priority: ctxLintWarning,
@@ -116,8 +116,8 @@ func TestLintCitationMissResolvesByDigest(t *testing.T) {
 		{
 			name: "digest collision names both files and guesses nothing",
 			files: map[string]string{
-				"context/refs/copy-a.md": "identical bytes\n",
-				"context/refs/copy-b.md": "identical bytes\n",
+				"context/.refs/copy-a.md": "identical bytes\n",
+				"context/.refs/copy-b.md": "identical bytes\n",
 			},
 			body:     "see refs/where/was-it.md@%s:1\n",
 			priority: ctxLintWarning,
@@ -156,9 +156,9 @@ func TestLintCitationMissResolvesByDigest(t *testing.T) {
 // every matching path, so the report never silently picks one.
 func TestLintCitationCollisionNamesBothFiles(t *testing.T) {
 	runInTempDir(t)
-	writeTestFile(t, "context/refs/copy-a.md", "identical bytes\n")
-	writeTestFile(t, "context/refs/copy-b.md", "identical bytes\n")
-	digest := refSHA8(t, "context/refs/copy-a.md")
+	writeTestFile(t, "context/.refs/copy-a.md", "identical bytes\n")
+	writeTestFile(t, "context/.refs/copy-b.md", "identical bytes\n")
+	digest := refSHA8(t, "context/.refs/copy-a.md")
 	writeTestFile(t, "context/notes/citing.md", "---\nkind: notes\nsummary: s\nagent: opencode\n---\nsee refs/lost.md@"+digest+":1\n")
 
 	got := citationIssues(lintDoc("context/notes/citing.md"))
@@ -178,8 +178,8 @@ func TestLintCitationCollisionNamesBothFiles(t *testing.T) {
 // previous run's tree.
 func TestLintCitationMissCacheStaysWithinTheRun(t *testing.T) {
 	runInTempDir(t)
-	writeTestFile(t, "context/refs/moved.md", "the moved artifact\n")
-	digest := refSHA8(t, "context/refs/moved.md")
+	writeTestFile(t, "context/.refs/moved.md", "the moved artifact\n")
+	digest := refSHA8(t, "context/.refs/moved.md")
 	writeTestFile(t, "context/notes/citing.md", "---\nkind: notes\nsummary: s\nagent: opencode\n---\nsee refs/old.md@"+digest+":1\n")
 
 	got := citationIssues(lintDoc("context/notes/citing.md"))
@@ -196,7 +196,7 @@ func TestLintCitationMissCacheStaysWithinTheRun(t *testing.T) {
 	// A new run: the cache reset re-reads the tree, so a change made between
 	// runs is visible.
 	resetCtxRefDigestCache()
-	writeTestFile(t, "context/refs/moved.md", "the moved artifact, rewritten\n")
+	writeTestFile(t, "context/.refs/moved.md", "the moved artifact, rewritten\n")
 	got = citationIssues(lintDoc("context/notes/citing.md"))
 	if len(got) != 1 || got[0].Priority != ctxLintWarning || !strings.Contains(got[0].Message, "citation target not found: refs/old.md") {
 		t.Fatalf("fresh run must re-read refs/, got %#v", got)
@@ -221,7 +221,7 @@ func TestLintCitationHints(t *testing.T) {
 // so exit-code behaviour stays CRITICAL-only.
 func TestLintCitationWarningsDoNotFailRun(t *testing.T) {
 	setupContextProject(t)
-	writeTestFile(t, "context/refs/source.md", "the source body\n")
+	writeTestFile(t, "context/.refs/source.md", "the source body\n")
 	writeTestFile(t, "context/notes/citing.md", "---\nkind: notes\nsummary: s\nagent: opencode\n---\nsee refs/source.md@deadbeef:1\n")
 
 	out := string(execute(t, contextLintCmd, nil, "context/notes/citing.md", "--format", "json"))
@@ -234,8 +234,8 @@ func TestLintCitationWarningsDoNotFailRun(t *testing.T) {
 // the corpus-wide `sdt context lint` does not scan.
 func TestLintCitationWikiWiring(t *testing.T) {
 	runInTempDir(t)
-	writeTestFile(t, "context/refs/source.md", "the source body\n")
-	fresh := refSHA8(t, "context/refs/source.md")
+	writeTestFile(t, "context/.refs/source.md", "the source body\n")
+	fresh := refSHA8(t, "context/.refs/source.md")
 	page := "---\nkind: wiki\nid: page\ntitle: Page\nsummary: s\ntype: concept\nstatus: draft\ntags: [x]\n---\n" +
 		"a claim `{#claim-1}` citing refs/source.md@deadbeef:3\n"
 	writeTestFile(t, "context/wiki/page.md", page)

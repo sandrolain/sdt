@@ -281,7 +281,7 @@ var ctxInlineCodeRegexp = regexp.MustCompile("`[^`\n]*`")
 var ctxDateRegexp = regexp.MustCompile(`\d{4}-\d{2}-\d{2}`)
 
 // lintBodyCitations verifies the corpus's hash-anchored body citations: the
-// target resolves under context/refs/ and the cited SHA-256 prefix still matches
+// target resolves under context/.refs/ and the cited SHA-256 prefix still matches
 // the file's current digest. Advisory (WARNING): it proves file presence and
 // freshness only, never that the cited lines still support the claim.
 func lintBodyCitations(path, content string) []ctxLintIssue {
@@ -300,7 +300,11 @@ func lintCitationText(path, body string) []ctxLintIssue {
 		if marker != "" {
 			continue
 		}
-		actual, ok := ctxRefSHA8(filepath.Join(sdtWorkDir, ref))
+		physical, resolveErr := resolveCorpusFile(ref)
+		actual, ok := "", false
+		if resolveErr == nil {
+			actual, ok = ctxRefSHA8(physical)
+		}
 		if !ok {
 			issues = append(issues, lintCitationMiss(path, ref, cited)...)
 			continue
@@ -313,7 +317,7 @@ func lintCitationText(path, body string) []ctxLintIssue {
 }
 
 // lintCitationMiss resolves a citation whose target path does not exist by
-// digest instead: context/refs/ is walked once per run (cached; only the first
+// digest instead: context/.refs/ is walked once per run (cached; only the first
 // unresolved citation pays for it — 4,493 files, 211 MB at the time of the
 // refs-custody analysis) looking for files whose SHA-256 starts with the cited
 // prefix. Found under another path → "moved, still resolvable" (SUGGESTION,
@@ -341,7 +345,7 @@ func lintCitationMiss(path, ref, cited string) []ctxLintIssue {
 	}
 }
 
-// ctxRefDigestIndex maps every file's full SHA-256 digest under context/refs/
+// ctxRefDigestIndex maps every file's full SHA-256 digest under context/.refs/
 // to the refs-relative paths holding those bytes. Built once per run on the
 // first unresolved citation and read from the cache afterwards; `refs/` is
 // immutable between runs, so a run never resolves against another run's walk.
@@ -355,12 +359,16 @@ var (
 	ctxRefDigestCache = map[string]*ctxRefDigestIndex{}
 )
 
-// ctxRefDigestIndexFor returns the digest index of context/refs/, walking and
+// ctxRefDigestIndexFor returns the digest index of context/.refs/, walking and
 // hashing the tree lazily on the first call of the run.
 func ctxRefDigestIndexFor() *ctxRefDigestIndex {
-	root, err := filepath.Abs(filepath.Join(sdtWorkDir, "refs"))
+	refsRoot := sdtRefsDir
+	if _, err := os.Stat(refsRoot); os.IsNotExist(err) {
+		refsRoot = filepath.Join(sdtWorkDir, "refs") // legacy roots remain readable until migrated
+	}
+	root, err := filepath.Abs(refsRoot)
 	if err != nil {
-		root = filepath.Join(sdtWorkDir, "refs")
+		root = sdtRefsDir
 	}
 	ctxRefDigestMu.Lock()
 	defer ctxRefDigestMu.Unlock()
@@ -373,7 +381,7 @@ func ctxRefDigestIndexFor() *ctxRefDigestIndex {
 		if werr != nil || d.IsDir() {
 			return nil // unreadable or non-regular entries contribute nothing
 		}
-		data, rerr := os.ReadFile(p) //#nosec G304,G122 -- path from the trusted context/refs walk, never user input
+		data, rerr := os.ReadFile(p) //#nosec G304,G122 -- path from the trusted context/.refs walk, never user input
 		if rerr != nil {
 			return nil
 		}
@@ -421,7 +429,7 @@ func stripInlineCode(body string) string {
 // ctxRefSHA8 reads a referenced file and returns the first 8 hex of its SHA-256
 // digest, or ok=false when the file is absent or unreadable.
 func ctxRefSHA8(path string) (string, bool) {
-	data, err := os.ReadFile(path) //#nosec G304,G703 -- path built from a context/refs citation, never user input
+	data, err := os.ReadFile(path) //#nosec G304,G703 -- path built from a context/.refs citation, never user input
 	if err != nil {
 		return "", false
 	}
@@ -474,7 +482,7 @@ var ctxLintHints = []struct{ prefix, hint string }{
 	{"questions file is `status: deferred`", "add `deferred_reason: <why it is parked + its revival condition>` so the deferral is retrievable"},
 	{"`evidence_class` ", "set `evidence_class` to one of fact | observation | inference | hypothesis | assumption | decision, or omit the key (optional)"},
 	{"stale citation", "recompute the target's sha256 and update the citation prefix (first 8 hex), or re-verify the claim against the current source"},
-	{"citation target not found", "fix the `refs/<path>` target so it resolves under context/refs/, or restore the cited file"},
+	{"citation target not found", "fix the `refs/<path>` target so it resolves under context/.refs/, or restore the cited file"},
 	{"citation target moved", "update the citation's `refs/<path>` to the new location named in the finding (the cited bytes are intact; only the path moved)"},
 	{"citation digest collision", "several files share the cited digest prefix — cite the intended file by its full path (and a longer digest prefix) so the resolution is unambiguous"},
 	{"missing `sources`", "add a `sources` frontmatter reference to the document this one derives from or extends (bidirectional traceability)"},
@@ -532,7 +540,7 @@ var ctxLintHints = []struct{ prefix, hint string }{
 	{"slide separator `---`", "put a blank line before the ruler (or use `***`, `___` or `- - -`) so the slides split instead of parsing as a setext heading and merging"},
 	{"unknown directive", "fix the directive name (see the built-in set in `context/instructions/slides-marp.md`); the engine ignores an unknown directive silently"},
 	{"relative asset path does not resolve", "fix the path so it resolves relative to the deck, or remove the image; a broken path ships a missing image"},
-	{"security: third-party", "a third party's instruction or agent configuration file must not sit under a loadable name inside the source tree: store it as <name>.source (or keep it outside `context/refs/`); `sdt context ingest archive` applies the rename at archive time"},
+	{"security: third-party", "a third party's instruction or agent configuration file must not sit under a loadable name inside the source tree: store it as <name>.source (or keep it outside `context/.refs/`); `sdt context ingest archive` applies the rename at archive time"},
 	{"security: possible", "review the flagged content, redact or remove it, and re-ingest from a trusted source before it can influence the agent"},
 	{"security: invisible", "strip the invisible/zero-width Unicode characters from the document; they can hide instructions from human review"},
 }
@@ -769,7 +777,7 @@ func lintDoc(path string) []ctxLintIssue {
 	}
 	issues = append(issues, lintFrontmatterReferences(path, content, prio)...)
 	// Body-level hash-anchored citations (`refs/<file>@<sha>:<lines>`): the
-	// target must resolve under context/refs/ and its SHA-256 prefix must be
+	// target must resolve under context/.refs/ and its SHA-256 prefix must be
 	// fresh. Advisory WARNING (file presence + hash freshness, not claim truth).
 	issues = append(issues, lintBodyCitations(path, content)...)
 	if ctxDerivedKinds[kind] && len(parseFrontmatterList(content, ctxFrontmatterSources)) == 0 {
@@ -1927,7 +1935,7 @@ closed document. Every change is named on stdout.`,
 			return
 		}
 		// The digest-resolution walk (citation misses) and the custody report
-		// are per-run views of context/refs/: start every invocation cold.
+		// are per-run views of context/.refs/: start every invocation cold.
 		resetCtxRefDigestCache()
 		if getBoolFlag(cmd, "fix", false) {
 			lintFixTargets(cmd, args)

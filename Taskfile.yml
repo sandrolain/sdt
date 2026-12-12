@@ -161,10 +161,10 @@ tasks:
       - task: build-and-install
 
   # Test tasks
-  # Go package selection excludes the immutable context/refs clone (C files /
+  # Go package selection excludes the immutable context/.refs clone (C files /
   # broken packages), which a bare `go test ./...` cannot skip.
   test:
-    desc: Run unit tests (project packages; context/refs excluded)
+    desc: Run unit tests (project packages; context/.refs excluded)
     cmds:
       - sh scripts/verify.sh test
       - go tool cover -html=coverage.out -o coverage.html

@@ -53,7 +53,7 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
    decisions, accepting an analysis option, or rule 4.
 2. **Immutable past docs** — edit past analyses/plans only when the user names
    them; "integrate/modify" does not authorize edits.
-3. **Temp files in `context/tmp/`** — never write or run them in `/tmp` or the
+3. **Temp files in `context/.tmp/`** — never write or run them in `/tmp` or the
    repo root.
 4. **Ask before touching AGENTS.md** — request the user's confirmation before
    creating or modifying AGENTS.md.
@@ -79,7 +79,7 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
    *Don't:* flip `status:`/`updated:` or a checkbox with the file-editing tool.
 10. **Web capture via `sdt crawldown`** — read and keep web pages only through
     `sdt crawldown`: to **stdout** when the content is needed now, to a **file**
-    under `context/tmp/web/<topic>/` for disposable bodies or `context/refs/`
+    under `context/.tmp/web/<topic>/` for disposable bodies or `context/.refs/`
     for approved evidence. Durable docs cite URLs, never temp/trash paths.
     Never use a host web-fetch tool. When
     it provably cannot fetch the page

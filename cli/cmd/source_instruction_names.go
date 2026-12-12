@@ -4,7 +4,7 @@ import "strings"
 
 // sourceInstructionFile is one third-party file name an agent runtime resolves
 // as instructions. `sdt` archives other people's repositories under
-// `context/refs/`, and several runtimes load a file they find on the path they
+// `context/.refs/`, and several runtimes load a file they find on the path they
 // are working on — Claude Code and Gemini CLI even load one on demand when a
 // tool touches a directory. A third party's `AGENTS.md` therefore arrives with
 // authority nobody granted it, which is why the archive step stores it under a

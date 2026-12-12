@@ -18,7 +18,7 @@ import { render } from "pele";
 const CORPUS_ROOT = fileURLToPath(new URL("../../../context", import.meta.url));
 
 /** Directories the viewer does not serve. */
-const UNSERVED = new Set(["refs", "tmp", "scripts"]);
+const UNSERVED = new Set([".refs", "refs", ".tmp", "tmp", ".trash", "trash", "scripts"]);
 
 function corpusMarkdown(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

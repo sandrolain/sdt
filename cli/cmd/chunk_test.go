@@ -114,7 +114,7 @@ func TestRRFChunkHitsKeepsBothScopes(t *testing.T) {
 
 func TestChunkSearchNoCacheWrites(t *testing.T) {
 	dir := setupContextProject(t)
-	writeCtxDoc(t, "context/refs/converted/book-abcdef123456.md", chunkArtifact)
+	writeCtxDoc(t, "context/.refs/converted/book-abcdef123456.md", chunkArtifact)
 	before := cacheDigest(t, dir)
 
 	out := execute(t, chunkSearchCmd, nil,
@@ -136,7 +136,7 @@ func TestChunkSearchNoCacheWrites(t *testing.T) {
 
 func TestChunkSearchWithWikiReadsWithoutWriting(t *testing.T) {
 	dir := setupContextProject(t)
-	writeCtxDoc(t, "context/refs/converted/book-abcdef123456.md", chunkArtifact)
+	writeCtxDoc(t, "context/.refs/converted/book-abcdef123456.md", chunkArtifact)
 	writeCtxDoc(t, "context/wiki/architecture/alpha.md", `---
 kind: wiki
 id: architecture/alpha

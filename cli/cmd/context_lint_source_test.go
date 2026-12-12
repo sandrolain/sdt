@@ -84,7 +84,7 @@ func TestLintSourceSheet(t *testing.T) {
 // not asked for a URL, and the stand-in only holds while the file is there.
 func TestLintSourceSheetCapturePathStandsInForURL(t *testing.T) {
 	setupContextProject(t)
-	writeCtxDoc(t, "context/refs/capture.md", "captured bytes\n")
+	writeCtxDoc(t, "context/.refs/capture.md", "captured bytes\n")
 	sheet := "---\nkind: source\ntitle: local capture\ncapture_path: refs/capture.md\n---\n\n## Why it matters\n"
 	if issues := lintSourceSheet("context/sources/x.md", sheet, ctxTypeSource); len(issues) != 0 {
 		t.Fatalf("a resolvable capture_path stands in for the url, got %+v", issues)

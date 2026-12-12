@@ -8,7 +8,7 @@ import (
 
 func TestReadTargetVerifiesAssociationAndExactBytes(t *testing.T) {
 	root := t.TempDir()
-	target := filepath.Join(root, "context", "refs", "book.pdf")
+	target := filepath.Join(root, "context", ".refs", "book.pdf")
 	if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
 		t.Fatal(err)
 	}
@@ -16,7 +16,7 @@ func TestReadTargetVerifiesAssociationAndExactBytes(t *testing.T) {
 	if err := os.WriteFile(target, content, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	rel := "context/refs/book.pdf"
+	rel := "context/.refs/book.pdf"
 	doc := New(rel, Digest(content))
 	doc["future_extension"] = map[string]any{"opaque": "preserved"}
 	encoded, err := Encode(doc)

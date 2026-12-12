@@ -8,11 +8,11 @@ import (
 )
 
 // listFixture builds a small tree: two files at the root, one in a subdirectory
-// and one deeper, plus a context/tmp scratch file that the default scope prunes.
+// and one deeper, plus a context/.tmp scratch file that the default scope prunes.
 func listFixture(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
-	for _, dir := range []string{"sub/deep", "context/tmp"} {
+	for _, dir := range []string{"sub/deep", "context/.tmp"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o750); err != nil {
 			t.Fatal(err)
 		}
@@ -22,7 +22,7 @@ func listFixture(t *testing.T) string {
 		"b.go":                "package b",
 		"sub/c.txt":           "cc",
 		"sub/deep/d.txt":      "ddd",
-		"context/tmp/scratch": "s",
+		"context/.tmp/scratch": "s",
 	}
 	for name, content := range files {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o600); err != nil {
@@ -109,13 +109,13 @@ func TestListLimitMarksTruncated(t *testing.T) {
 }
 
 // TestListPrunesTheScratchAndRefs proves the listing shows the same scope as
-// find: context/tmp is not part of the tree an agent lists.
+// find: context/.tmp is not part of the tree an agent lists.
 func TestListPrunesTheScratchAndRefs(t *testing.T) {
 	root := listFixture(t)
 	res := listEntries(t, ListOptions{Root: root, Depth: 3})
 	for _, e := range res.Entries {
-		if strings.HasPrefix(e.Path, "context/tmp") {
-			t.Errorf("context/tmp must be pruned, got %q", e.Path)
+		if strings.HasPrefix(e.Path, "context/.tmp") {
+			t.Errorf("context/.tmp must be pruned, got %q", e.Path)
 		}
 	}
 }

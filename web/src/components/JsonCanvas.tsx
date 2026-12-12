@@ -1,7 +1,7 @@
 /**
  * JsonCanvas — the shared, read-only, lane-agnostic infinite canvas.
  *
- * Derived from `context/refs/react/jc-vite/src/JsonCanvas.jsx` (MIT): a JSON
+ * Derived from `context/.refs/react/jc-vite/src/JsonCanvas.jsx` (MIT): a JSON
  * Canvas 1.0 renderer with pan/wheel-zoom/fit, an SVG edge layer, a minimap and a
  * layered 3D view. Adaptations for SDT: read-only (editing removed), token-derived
  * theme, external-link scheme guard, lazy `three`, and a fully prop-driven /

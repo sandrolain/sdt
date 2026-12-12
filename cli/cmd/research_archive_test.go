@@ -21,7 +21,7 @@ func TestResearchArchivePreviewWritesNothing(t *testing.T) {
 		!strings.Contains(out, "archive dir: "+research.ArchiveRefDir(r)) {
 		t.Errorf("preview output unexpected:\n%s", out)
 	}
-	refsDir := filepath.Join(root, "context", "refs")
+	refsDir := filepath.Join(root, "context", ".refs")
 	if _, err := os.Stat(refsDir); err == nil {
 		entries, _ := os.ReadDir(refsDir)
 		if len(entries) != 0 {
@@ -91,7 +91,7 @@ func TestResearchArchiveRetryPreservesRecordedLegacyPath(t *testing.T) {
 	if !strings.Contains(applied, legacyRef+"@") {
 		t.Fatalf("retry citation did not retain %q:\n%s", legacyRef, applied)
 	}
-	newDir := filepath.Join(root, "context", "refs", "web", "research")
+	newDir := filepath.Join(root, "context", ".refs", "web", "research")
 	if _, err := os.Stat(newDir); !os.IsNotExist(err) {
 		t.Errorf("retry created a duplicate under the new route: %v", err)
 	}

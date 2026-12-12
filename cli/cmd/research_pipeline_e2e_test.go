@@ -47,11 +47,11 @@ func TestResearchPipelineEndToEnd(t *testing.T) {
 			t.Errorf("source missing provenance: %+v", s)
 		}
 	}
-	// Fetch writes only under the run's tmp raw/ — never into context/refs/.
-	refsDir := filepath.Join(root, "context", "refs")
+	// Fetch writes only under the run's tmp raw/ — never into context/.refs/.
+	refsDir := filepath.Join(root, "context", ".refs")
 	if entries, err := os.ReadDir(refsDir); err == nil {
 		for _, e := range entries {
-			t.Errorf("fetch must not create anything under context/refs/: %s", e.Name())
+			t.Errorf("fetch must not create anything under context/.refs/: %s", e.Name())
 		}
 	}
 

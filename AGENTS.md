@@ -32,6 +32,7 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
 | append, table row, fence | `sdt context edit --append/--row/--fence` | `cat >>`/`python3` |
 | literal, pattern, batch or block | `sdt edit --old/--new [--regex] [--lines a:b] [--from-marker/--to-marker]` | `python3`/`sed -i` |
 | document state | `sdt context check/status/close` | none |
+| context storage migration | `sdt context migrate-dirs [--apply]` | manual directory moves |
 | freeze a plan revision for agent import | `sdt context plan export <plan>` | manual task-set transcription |
 | what SDT actually did | `sdt gain` | guesswork |
 | track delegated work | `sdtagent task start --role <role> --brief <goal> --plan <ref> --phase <phase>` | manual agent handoffs and status polling |
@@ -57,7 +58,7 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
    decisions, accepting an analysis option, or rule 4.
 2. **Immutable past docs** — edit past analyses/plans only when the user names
    them; "integrate/modify" does not authorize edits.
-3. **Temp files in `context/tmp/`** — never write or run them in `/tmp` or the
+3. **Temp files in `context/.tmp/`** — never write or run them in `/tmp` or the
    repo root.
 4. **Ask before touching AGENTS.md** — request the user's confirmation before
    creating or modifying AGENTS.md.
@@ -83,7 +84,7 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
    *Don't:* flip `status:`/`updated:` or a checkbox with the file-editing tool.
 10. **Web capture via `sdt crawldown`** — read and keep web pages only through
     `sdt crawldown`: to **stdout** when the content is needed now, to a **file**
-    under `context/tmp/web/<topic>/` for disposable bodies or `context/refs/`
+    under `context/.tmp/web/<topic>/` for disposable bodies or `context/.refs/`
     for approved evidence. Durable docs cite URLs, never temp/trash paths.
     Never use a host web-fetch tool. When
     it provably cannot fetch the page

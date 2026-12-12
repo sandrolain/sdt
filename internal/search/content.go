@@ -148,20 +148,20 @@ func (m *pruneMatcher) matches(absDir string) bool {
 // DefaultSkipPaths is the corpus scope a walk prunes unless the caller widens
 // it, given as slash-separated paths relative to the walk root. The corpus of
 // work is deliberately **not** pruned: it is the tree an agent reads, and it is
-// small (59 MB on a mature corpus). `context/refs/` is pruned because it holds
+// small (59 MB on a mature corpus). `context/.refs/` is pruned because it holds
 // third-party clones — 9,2 GB and 131k files on the same corpus — and a
 // directory that large cannot sit in the path of every search.
 //
 // Pruning by **path** rather than by directory name is deliberate: a source
 // directory that happens to be called `refs` or `tmp` stays searchable, and only
 // the corpus's own clones are skipped.
-var DefaultSkipPaths = []string{"context/refs", "context/tmp", "context/trash"}
+var DefaultSkipPaths = []string{"context/.refs", "context/.tmp", "context/.trash"}
 
 // DefaultSkipPathsNoRefs is DefaultSkipPaths with the captured clones reachable.
 // The scratch and trash directories stay pruned either way: one holds scratch by
 // definition and the other holds what a caller discarded, and opting into a
 // third-party clone is an opt-in to neither.
-var DefaultSkipPathsNoRefs = []string{"context/tmp", "context/trash"}
+var DefaultSkipPathsNoRefs = []string{"context/.tmp", "context/.trash"}
 
 // defaultSkipPaths is the internal alias for the nil-means-default contract.
 var defaultSkipPaths = DefaultSkipPaths

@@ -34,7 +34,7 @@ type referenceReport struct {
 var contextWikiReferenceCmd = &cobra.Command{
 	Use:   "reference [--strict]",
 	Short: "Check the conditional reference→index bridge",
-	Long: `Check the reference bundles under context/refs/reference/.
+	Long: `Check the reference bundles under context/.refs/reference/.
 
 A bundle is mandatory once a wiki page links at least one file in it: every
 .md file in the bundle must then be cited by some wiki page. A bundle no page

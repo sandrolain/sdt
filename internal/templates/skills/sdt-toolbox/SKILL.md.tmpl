@@ -35,6 +35,7 @@ already reach for.
 | append, table row, fence | `sdt context edit --append/--row/--fence` | `cat >>`/`python3` |
 | literal, pattern, batch or block | `sdt edit --old/--new [--regex] [--lines a:b] [--from-marker/--to-marker]` | `python3`/`sed -i` |
 | document state | `sdt context check/status/close` | none |
+| context storage migration | `sdt context migrate-dirs [--apply]` | manual directory moves |
 | freeze a plan revision for agent import | `sdt context plan export <plan>` | manual task-set transcription |
 | what SDT actually did | `sdt gain` | guesswork |
 | track delegated work | `sdtagent task start --role <role> --brief <goal> --plan <ref> --phase <phase>` | manual agent handoffs and status polling |

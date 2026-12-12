@@ -113,12 +113,12 @@ func TestContextCommandAllowsOnlyTheClosedActionSet(t *testing.T) {
 func TestContextCommandConfinesTheDocumentToTheCorpus(t *testing.T) {
 	root := analysisCorpus(t)
 	writeFixture(t, root, "outside.md", "# not corpus\n")
-	writeFixture(t, root, "context/refs/ignored.md", "# excluded\n")
+	writeFixture(t, root, "context/.refs/ignored.md", "# excluded\n")
 	s, _ := newServer(root)
 	d, seen := recordingDelegator(root, "", nil)
 	s.cmd = d
 
-	for _, doc := range []string{"../outside.md", "outside.md", "/etc/passwd", "context/refs/ignored.md"} {
+	for _, doc := range []string{"../outside.md", "outside.md", "/etc/passwd", "context/.refs/ignored.md"} {
 		rec := postCommand(t, s, `{"doc":"`+doc+`","action":"close"}`)
 		if rec.Code != http.StatusNotFound {
 			t.Errorf("doc %q: status = %d, want 404", doc, rec.Code)

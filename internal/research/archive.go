@@ -6,7 +6,7 @@ import (
 )
 
 // ArchiveEntry is one verified capture planned for (or written to) a run's
-// archive directory under context/refs/.
+// archive directory under context/.refs/.
 type ArchiveEntry struct {
 	CanonicalURL string `json:"canonical_url" yaml:"canonical_url"`
 	Title        string `json:"title,omitempty" yaml:"title,omitempty"`

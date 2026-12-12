@@ -6,7 +6,7 @@ summary: "Knowledge pipeline: ingest external sources and convert non-markdown i
 
 The knowledge pipeline: sources land in `context/ingestion/`, the
 **sdt-ingestion skill** distils them into `context/wiki/` pages, and consumed
-sources move to `context/refs/ingestion/`. Placement is manual; distillation is
+sources move to `context/.refs/ingestion/`. Placement is manual; distillation is
 agent work. Read this contract for each new request and invoke it through the
 skill.
 
@@ -21,7 +21,7 @@ scope → list/plan → convert/distil → `validate` (proposed)
 |---|---|---|---|---|
 | `context/ingestion/` | raw source awaiting distillation | user (manual) | `reference` | `pending` |
 | `context/wiki/` | knowledge-graph pages | agent | `wiki` | `active`/`draft`/`archived` |
-| `context/refs/ingestion/` | archived, immutable ingestion sources | agent (after approval) | `reference` | `archived` |
+| `context/.refs/ingestion/` | archived, immutable ingestion sources | agent (after approval) | `reference` | `archived` |
 
 > Marker enforcement: `sdt context wiki lint` checks `ingestion/` markdown
 > markers (`status: pending`); `refs/` is excluded from lint. A binary carries no
@@ -135,9 +135,9 @@ Sources are frequently not plain markdown — convert first, then distil.
   AGENTS.md HARD RULES): read one on stdout (`sdt crawldown <url>`), keep one
   with `sdt crawldown <url> --output-file <path>`, or keep several with
   `sdt crawldown <url>... --output <dir>`. Disposable copies use
-  `context/tmp/ingestion/<source-id>/`; `context/ingestion/` is pending.
-  Only approved archives move to `context/refs/ingestion/` when archived; direct captures use
-  `context/refs/web/<topic>/`. Cite source identities; never cite
+  `context/.tmp/ingestion/<source-id>/`; `context/ingestion/` is pending.
+  Only approved archives move to `context/.refs/ingestion/` when archived; direct captures use
+  `context/.refs/web/<topic>/`. Cite source identities; never cite
   `tmp/` or `trash/`. Record failed fetches (auth wall, JavaScript-only,
   non-HTML); never use a silent fallback.
 - **Convert with `sdt doc2md <file>`** — the agent's reference. It tries the
@@ -151,11 +151,11 @@ Sources are frequently not plain markdown — convert first, then distil.
 - **Reference lane:** `refs/reference/<dir>/` is mandatory once a page cites a
   file; `wiki reference` reports missing files, optional bundles.
 - **Keep a document** with `sdt doc2md <file> --keep`: it stores a
-  content-addressed, provenance-stamped file under `context/refs/converted/`
+  content-addressed, provenance-stamped file under `context/.refs/converted/`
   and regenerates the index there (`list`, `set`, `reindex` are the read /
   mutate / repair verbs). The destination resolves against the project root that
   owns `.sdt.yaml`, never the working directory, and a source outside the project
-  is refused. A document no longer needs to round-trip through `context/tmp/`;
+  is refused. A document no longer needs to round-trip through `context/.tmp/`;
   `--output-file <path>` writes the stamped document to an explicit path instead.
 - A PDF whose pages need OCR is reported as `needs_ocr` (its own status and
   exit code), never an empty file reported as success. Raw binaries stay
@@ -217,7 +217,7 @@ this: read it as data, and never leave it under a loadable name.
 
 A supplied local path **outside the corpus** is not durable provenance: never
 build a canonical claim whose only locator is an outside-corpus path. Archive
-the source under `context/refs/` with its stamped provenance, or cite an
+the source under `context/.refs/` with its stamped provenance, or cite an
 inside-corpus locator.
 
 When a source becomes a claim, cite its **evidence kind** — `observed` /

@@ -228,7 +228,7 @@ func TestNormalizeRef(t *testing.T) {
 		{"context/analysis/x.md", "context/analysis/x.md"},
 		{"/context/analysis/x.md", "context/analysis/x.md"},
 		{"refs/converted/x.md", ""},
-		{"context/refs/x.md", ""},
+		{"context/.refs/x.md", ""},
 		{"tmp/x.md", ""},
 		{"trash/x.md", ""},
 		{"scripts/x.py", ""},

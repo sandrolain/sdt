@@ -90,8 +90,8 @@ links:
 
 notes body
 `)
-	writeFixture(t, root, "context/refs/clone.md", "---\nkind: wiki\ntitle: Refs\n---\n")
-	writeFixture(t, root, "context/tmp/scratch.md", "---\nkind: wiki\ntitle: Scratch\n---\n")
+	writeFixture(t, root, "context/.refs/clone.md", "---\nkind: wiki\ntitle: Refs\n---\n")
+	writeFixture(t, root, "context/.tmp/scratch.md", "---\nkind: wiki\ntitle: Scratch\n---\n")
 	return root
 }
 
@@ -190,7 +190,7 @@ func TestBacklinksIndexSkipsNonCorpusTargets(t *testing.T) {
 		}
 	}
 	// refs/ and tmp/ are outside the served corpus, so they are never targets
-	for _, target := range []string{"context/refs/clone.md", "context/tmp/scratch.md"} {
+	for _, target := range []string{"context/.refs/clone.md", "context/.tmp/scratch.md"} {
 		if refs := index.Referrers(target); len(refs) != 0 {
 			t.Errorf("unexpected referrers for %s: %+v", target, refs)
 		}
@@ -236,7 +236,7 @@ func TestNormalizeBacklinkRef(t *testing.T) {
 		"./analysis/analy-x.md":        "context/analysis/analy-x.md",
 		"/context/analysis/analy-x.md": "context/analysis/analy-x.md",
 		"  analysis/analy-x.md  ":      "context/analysis/analy-x.md",
-		"context/refs/clone.md":        "",
+		"context/.refs/clone.md":        "",
 		"refs/clone.md":                "",
 		"tmp/scratch.md":               "",
 		"":                             "",
@@ -284,7 +284,7 @@ func TestHandleBacklinksRejectsPathsOutsideTheCorpus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"", "docs/sdt_tokens.md", "/etc/passwd", "context/refs/clone.md", "../outside.md"} {
+	for _, path := range []string{"", "docs/sdt_tokens.md", "/etc/passwd", "context/.refs/clone.md", "../outside.md"} {
 		code, _ := backlinkRequest(t, h, path)
 		if code != http.StatusNotFound {
 			t.Errorf("path %q status = %d, want 404", path, code)

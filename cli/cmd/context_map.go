@@ -21,7 +21,7 @@ import (
 // format. A map that lists the corpus is not a map of everything the project
 // knows: reading an empty section as "this does not exist" is the failure it
 // exists to prevent.
-const ctxMapScope = "This map lists corpus documents. An empty section does not establish that a source, decision or reference is absent; context/refs, context/tmp, context/trash and context/sdtdocs are outside it."
+const ctxMapScope = "This map lists corpus documents. An empty section does not establish that a source, decision or reference is absent; context/.refs, context/.tmp, context/.trash and context/sdtdocs are outside it."
 
 // ctxMapCount is one labelled count in a stable order.
 type ctxMapCount struct {
@@ -666,8 +666,8 @@ analyses with their revival condition, open questions, lint counts).
 
 WHEN NOT — you know what you are looking for: map/search the specific thing.
 
-The first line is the scope, in every format. ` + "`context/refs`, `context/tmp`," + `
-` + "`context/trash` and `context/sdtdocs` are outside the map, so an empty section never" + `
+The first line is the scope, in every format. ` + "`context/.refs`, `context/.tmp`," + `
+` + "`context/.trash` and `context/sdtdocs` are outside the map, so an empty section never" + `
 means the thing is absent — it means the thing is not a corpus document.
 
 Reads the documents, never ` + "`context/index.json`" + `: a stale index must not produce a

@@ -80,7 +80,7 @@ The commands never convert or distil:
 
   list    scan context/ingestion/ and derive pending/converted/archived
   status  print one source's derived entry
-  archive move a source to context/refs/ingestion/ after a hash check
+  archive move a source to context/.refs/ingestion/ after a hash check
   plan    print the source, route, counts, scope and merge|reset mode`,
 }
 
@@ -125,8 +125,8 @@ var contextIngestStatusCmd = &cobra.Command{
 
 var contextIngestArchiveCmd = &cobra.Command{
 	Use:   "archive <source>",
-	Short: "Move an ingestion source to context/refs/ingestion/ after a hash check",
-	Long: `Move one source from context/ingestion/ to context/refs/ingestion/<basename>.
+	Short: "Move an ingestion source to context/.refs/ingestion/ after a hash check",
+	Long: `Move one source from context/ingestion/ to context/.refs/ingestion/<basename>.
 
 The destination must not exist. The source's sha256 is checked before the move;
 an unconverted source is refused unless --force is set, because archiving is the
@@ -526,13 +526,18 @@ func outputIngestEntry(cmd *cobra.Command, entry ingestEntry) {
 }
 
 // resolveIngestSource resolves a source under context/ingestion/ (or, for
-// status, under context/refs/ingestion/ and legacy refs paths). It refuses the
+// status, under context/.refs/ingestion/ and legacy refs paths). It refuses the
 // manifest and sidecars.
 func resolveIngestSource(ref string, allowRefs bool) (string, error) {
 	candidates := []string{ref, filepath.Join(sdtWorkDir, ref), filepath.Join(sdtIngestionDir, ref)}
 	if allowRefs {
-		candidates = append(candidates, filepath.Join(sdtRefsDir, "ingestion", ref))
-		candidates = append(candidates, filepath.Join(sdtRefsDir, ref))
+		if strings.HasPrefix(filepath.ToSlash(ref), "refs/") {
+			candidates = append(candidates, physicalContextReference(ref))
+			candidates = append(candidates, filepath.Join(sdtWorkDir, filepath.FromSlash(ref)))
+		} else {
+			candidates = append(candidates, filepath.Join(sdtRefsDir, "ingestion", ref))
+			candidates = append(candidates, filepath.Join(sdtRefsDir, ref))
+		}
 	}
 	for _, candidate := range candidates {
 		info, err := os.Stat(candidate)
@@ -559,7 +564,11 @@ func resolveIngestSource(ref string, allowRefs bool) (string, error) {
 func findIngestSourceByName(ref string, allowRefs bool) (string, error) {
 	roots := []string{sdtIngestionDir}
 	if allowRefs {
-		roots = append(roots, sdtRefsDir)
+		refsRoot := sdtRefsDir
+		if _, err := os.Stat(refsRoot); os.IsNotExist(err) {
+			refsRoot = filepath.Join(sdtWorkDir, "refs")
+		}
+		roots = append(roots, refsRoot)
 	}
 	var matches []string
 	for _, root := range roots {
@@ -687,11 +696,22 @@ func shortSHA(sha string) string {
 // citations pinned to them, stay exactly where they are. The rewrite fires when
 // the artifact's provenance digest names this source — either the header still
 // names the pre-archive path or it names an intermediate file matched only by
-// digest (the `context/tmp/` provenance the two converted books carried).
+// digest (the `context/.tmp/` provenance the two converted books carried).
 func rewriteConvertedSource(converted, sha256, archivedCorpus string) (rewritten bool, retErr error) {
 	rel := filepath.FromSlash(converted)
+	var err error
 	if !filepath.IsLocal(rel) {
 		return false, fmt.Errorf("converted artifact path %q is not corpus-relative", converted)
+	}
+	if strings.HasPrefix(filepath.ToSlash(rel), "refs/") {
+		physical := physicalContextReference(filepath.ToSlash(rel))
+		if _, statErr := os.Stat(physical); os.IsNotExist(statErr) {
+			physical = filepath.Join(sdtWorkDir, filepath.FromSlash(filepath.ToSlash(rel)))
+		}
+		rel, err = filepath.Rel(sdtWorkDir, physical)
+		if err != nil {
+			return false, err
+		}
 	}
 	root, err := os.OpenRoot(sdtWorkDir)
 	if err != nil {
@@ -903,7 +923,14 @@ func ingestSheetKeys(archivedCorpus string, record ingestArchiveRecord, converte
 func newSourceSheetContent(slug, archivedCorpus string, record ingestArchiveRecord, converted string) (string, error) {
 	title := strings.TrimSuffix(filepath.Base(archivedCorpus), filepath.Ext(archivedCorpus))
 	if converted != "" {
-		if data, err := os.ReadFile(filepath.Join(sdtWorkDir, filepath.FromSlash(converted))); err == nil { //#nosec G304 -- converted corpus path
+		convertedPath := filepath.Join(sdtWorkDir, filepath.FromSlash(converted))
+		if strings.HasPrefix(converted, "refs/") {
+			convertedPath = physicalContextReference(converted)
+			if _, err := os.Stat(convertedPath); os.IsNotExist(err) {
+				convertedPath = filepath.Join(sdtWorkDir, filepath.FromSlash(converted))
+			}
+		}
+		if data, err := os.ReadFile(convertedPath); err == nil { //#nosec G304 -- converted corpus path
 			if t := contextwiki.FrontmatterField(string(data), "title"); t != "" {
 				title = t
 			}

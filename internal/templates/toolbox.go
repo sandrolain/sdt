@@ -195,6 +195,14 @@ func ToolboxRows() []ToolboxRow {
 			Replaces: "none",
 		},
 		{
+			Operation:   "context storage migration",
+			Display:     "`sdt context migrate-dirs [--apply]`",
+			Command:     toolboxCmdContext,
+			Subcommands: []string{"migrate-dirs"},
+			Flags:       []string{"apply"},
+			Replaces:    "manual directory moves",
+		},
+		{
 			Operation: "freeze a plan revision for agent import",
 			Display:   "`sdt context plan export <plan>`",
 			Command:   toolboxCmdContext,

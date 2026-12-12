@@ -591,7 +591,7 @@ s
 func TestWikiLintMarkers(t *testing.T) {
 	setupContextProject(t)
 	writeCtxDoc(t, "context/ingestion/raw.md", "---\nkind: wiki\nstatus: archived\nsummary: s\n---\nbody\n")
-	writeCtxDoc(t, "context/refs/archived.md", "---\nkind: reference\nstatus: pending\nsummary: s\n---\nbody\n")
+	writeCtxDoc(t, "context/.refs/archived.md", "---\nkind: reference\nstatus: pending\nsummary: s\n---\nbody\n")
 	out := wikiLintError(t)
 	if !strings.Contains(out, `marker `+"`kind`"+` "wiki" must be "reference" in ingestion/`) {
 		t.Errorf("expected ingestion kind marker error:\n%s", out)

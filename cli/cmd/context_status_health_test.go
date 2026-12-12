@@ -29,7 +29,7 @@ func TestCtxHealthReport(t *testing.T) {
 	writeCtxDoc(t, "context/tasks/orphan.md", "---\nkind: tasks\nuid: uid-o\nsummary: orphan\nstatus: pending\nupdated: "+reconcileStamp(now, 1)+"\n---\n\n- [ ] z <!-- c1 -->\n")
 
 	// One stale citation in a corpus document.
-	writeTestFile(t, "context/refs/source.md", "the source body\n")
+	writeTestFile(t, "context/.refs/source.md", "the source body\n")
 	writeCtxDoc(t, "context/notes/citing.md", "---\nkind: notes\nsummary: n\nagent: opencode\n---\nsee refs/source.md@deadbeef:1\n")
 
 	h := ctxHealthReport(ctxStaleInProgressDays, now)

@@ -148,7 +148,7 @@ func TestContextReindexTaskObjectiveSourcesOnly(t *testing.T) {
 func TestContextReindexProposalAndPrompt(t *testing.T) {
 	setupContextProject(t)
 	writeCtxDoc(t, "context/analysis/source.md", "---\nkind: analysis\nuid: "+testUIDv7(1)+"\nsummary: Source analysis\nobjective: test\nlinks: none\nstatus: active\n---\nbody\n")
-	writeCtxDoc(t, "context/refs/search.md", "---\nkind: reference\nstatus: archived\nsummary: Search evidence\n---\nsource\n")
+	writeCtxDoc(t, "context/.refs/search.md", "---\nkind: reference\nstatus: archived\nsummary: Search evidence\n---\nsource\n")
 	writeCtxDoc(t, "context/proposals/proposal.md", "---\nkind: proposal\nuid: "+testUIDv7(2)+"\ntitle: Proposal\nsummary: Proposal summary\nstatus: review\ncreated: 2026-01-01T00:00:00Z\nupdated: 2026-01-01T00:00:00Z\nlinks:\n  - analysis/source.md\nsources:\n  - refs/search.md\n---\nbody\n")
 	writeCtxDoc(t, "context/prompts/search.md", "---\nkind: prompt\nuid: "+testUIDv7(3)+"\ntitle: Search prompt\nsummary: Prompt summary\nstatus: active\ncreated: 2026-01-01T00:00:00Z\nupdated: 2026-01-01T00:00:00Z\nderived_from:\n  - analysis/source.md\nsources:\n  - refs/search.md\n---\nbody\n")
 
@@ -171,7 +171,7 @@ func TestContextReindexResearch(t *testing.T) {
 	setupContextProject(t)
 	writeCtxDoc(t, "context/prompts/drive.md", "---\nkind: prompt\nuid: "+testUIDv7(1)+"\ntitle: Drive\nsummary: Driving prompt\nstatus: active\ncreated: 2026-01-01T00:00:00Z\nupdated: 2026-01-01T00:00:00Z\nderived_from:\n  - analysis/source.md\n---\nbody\n")
 	writeCtxDoc(t, "context/analysis/source.md", "---\nkind: analysis\nuid: "+testUIDv7(2)+"\nsummary: Source analysis\nobjective: test\nlinks: none\nstatus: active\n---\nbody\n")
-	writeCtxDoc(t, "context/refs/capture.md", "---\nkind: reference\nstatus: archived\nsummary: Raw capture\n---\nsource\n")
+	writeCtxDoc(t, "context/.refs/capture.md", "---\nkind: reference\nstatus: archived\nsummary: Raw capture\n---\nsource\n")
 	writeCtxDoc(t, "context/research/backends.md", "---\nkind: research\nuid: "+testUIDv7(3)+"\ntitle: Vector backends\nsummary: Compared vector backends\nsubject: Which vector backend fits? \nstatus: active\ncreated: 2026-01-01T00:00:00Z\nupdated: 2026-01-01T00:00:00Z\nlinks:\n  - analysis/source.md\nsources:\n  - prompts/drive.md\n  - refs/capture.md\nproject: p\n---\n## Findings\nbody\n")
 
 	if tier := ctxTierForDir(sdtResearchDir); tier != ctxTierImportant {

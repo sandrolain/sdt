@@ -186,7 +186,7 @@ func TestReportWriters(t *testing.T) {
 	textOutput.Reset()
 	writeResultText(&textOutput, ciReport{
 		Plan:    Selection{Group: "security"},
-		Results: []Result{{Name: "gosec", Status: "failed", Error: "finding", FailureOutput: "context/tmp/failure.log"}},
+		Results: []Result{{Name: "gosec", Status: "failed", Error: "finding", FailureOutput: "context/.tmp/failure.log"}},
 		Outcome: "failed",
 	})
 	if got := textOutput.String(); !strings.Contains(got, "finding") || !strings.Contains(got, "CI group: FAILED") {

@@ -72,7 +72,7 @@ func TestCleanEmptiesOnlyTheNamedTarget(t *testing.T) {
 		t.Errorf("the trash still holds %d file(s)", n)
 	}
 	if got := mustReadFile(t, filepath.Join(sdtTmpDir, "scratch.txt")); got != tmpBefore {
-		t.Error("--trash touched context/tmp")
+		t.Error("--trash touched context/.tmp")
 	}
 	// The directory itself stays: the next write must not have to recreate it.
 	if _, err := os.Stat(sdtTrashDir); err != nil {

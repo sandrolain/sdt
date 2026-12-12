@@ -197,7 +197,7 @@ func TestMaterialMigrationResumesAfterPartialWrite(t *testing.T) {
 func TestExistingCompanionMatchesMappedFieldsAndPreservesReviewData(t *testing.T) {
 	setupContextProject(t)
 	root := sdtProjectRoot()
-	target := "context/refs/sample.epub"
+	target := "context/.refs/sample.epub"
 	targetBytes := []byte("sample")
 	writeCtxDoc(t, target, string(targetBytes))
 	proposed := metacomp.New(target, metacomp.Digest(targetBytes))
@@ -284,8 +284,8 @@ func TestExistingCompanionWithInvalidOrMissingTargetFailsClosed(t *testing.T) {
 	setupContextProject(t)
 	root := sdtProjectRoot()
 	for _, target := range []string{
-		"context/refs/missing.epub",
-		"context/refs/tampered.epub",
+		"context/.refs/missing.epub",
+		"context/.refs/tampered.epub",
 	} {
 		t.Run(target, func(t *testing.T) {
 			if strings.HasSuffix(target, "tampered.epub") {

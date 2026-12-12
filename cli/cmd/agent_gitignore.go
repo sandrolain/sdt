@@ -34,11 +34,11 @@ func resolveGitIgnoreModeWithWizard(cmd *cobra.Command, wizard *agentInitWizard)
 	return gitIgnoreModeWork
 }
 
-const gitIgnoreTmpEntry = "/context/tmp/"
+const gitIgnoreTmpEntry = "/context/.tmp/"
 
 const gitIgnoreSDTEntry = "/.sdt/"
 
-const gitIgnoreTrashEntry = "/context/trash/"
+const gitIgnoreTrashEntry = "/context/.trash/"
 
 // gitIgnoreDocsEntry keeps generated agent docs out of version control. The
 // reference is regenerated per binary version, so it is never committed.

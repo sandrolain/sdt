@@ -3,7 +3,7 @@ package corpus
 import "testing"
 
 func TestExcludedDirName(t *testing.T) {
-	for _, name := range []string{"tmp", "scripts", "refs", "sdtdocs"} {
+	for _, name := range []string{".tmp", ".trash", "scripts", ".refs", "sdtdocs"} {
 		if !ExcludedDirName(name) {
 			t.Errorf("ExcludedDirName(%q) = false, want true", name)
 		}
@@ -20,14 +20,14 @@ func TestExcludedPath(t *testing.T) {
 		rel  string
 		want bool
 	}{
-		{"context/tmp/x.md", true},
+		{"context/.tmp/x.md", true},
 		{"context/scripts/a.go", true},
-		{"context/refs/repo/readme.md", true},
+		{"context/.refs/repo/readme.md", true},
 		{"context/instructions/plan.md", false},
 		{"context/sdtdocs/sdt_context_docs.md", true},
 		{"context/README.md", true},
 		{"context/./README.md", true},
-		{`context\refs\a.md`, true},
+		{`context\.refs\a.md`, true},
 		{"context/wiki/topic.md", false},
 		{"context/wiki/commands.md", false},
 		{"context/plan/20260915-x.md", false},

@@ -164,8 +164,8 @@ func TestParseRealArtifactCounts(t *testing.T) {
 		outside int
 		units   int
 	}{
-		"../../context/refs/converted/buildingevolutionaryarchitectures2ndedition-c5ff5ad972ff.md": {240, 223},
-		"../../context/refs/converted/softwarearchitecture-thehardparts-d6c2b426fa8c.md":           {268, 246},
+		"../../context/.refs/converted/buildingevolutionaryarchitectures2ndedition-c5ff5ad972ff.md": {240, 223},
+		"../../context/.refs/converted/softwarearchitecture-thehardparts-d6c2b426fa8c.md":           {268, 246},
 	}
 	for path, want := range paths {
 		data, err := os.ReadFile(path)

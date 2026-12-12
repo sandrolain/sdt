@@ -2,7 +2,7 @@
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-tmpdir=$(mktemp -d "$root/context/tmp/verify-focused-test.XXXXXX")
+tmpdir=$(mktemp -d "$root/context/.tmp/verify-focused-test.XXXXXX")
 trap 'rm -rf "$tmpdir"' EXIT HUP INT TERM
 mkdir -p "$tmpdir/bin"
 

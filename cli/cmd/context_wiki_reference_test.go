@@ -25,8 +25,8 @@ sources:
 
 func writeReferenceFixture(t *testing.T, page string) {
 	t.Helper()
-	writeCtxDoc(t, "context/refs/reference/book/a.md", "a\n")
-	writeCtxDoc(t, "context/refs/reference/book/b.md", "b\n")
+	writeCtxDoc(t, "context/.refs/reference/book/a.md", "a\n")
+	writeCtxDoc(t, "context/.refs/reference/book/b.md", "b\n")
 	if page != "" {
 		writeCtxDoc(t, "context/wiki/sources/book.md", page)
 	}

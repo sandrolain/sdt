@@ -20,11 +20,11 @@ No model and no network are involved.
 Unverified sources are excluded unless --include-unverified, in which case they
 appear marked UNVERIFIED. Sources without a payload and rejected ones are listed
 under "Skipped". The draft is written only to the target you name — a transient
-path under context/tmp/ or a draft document; it never promotes anything into
+path under context/.tmp/ or a draft document; it never promotes anything into
 approved knowledge.
 
 Examples:
-  sdt research synthesize --out context/tmp/draft.md
+  sdt research synthesize --out context/.tmp/draft.md
   sdt research synthesize --include-unverified --max-lines 40 --out draft.md`,
 	Args: cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -44,7 +44,7 @@ Examples:
 		}
 
 		if !isTransientTarget(out) {
-			exitWithError(cmd, fmt.Errorf("--out must be a transient path under context/tmp/ or a draft document, got %q", out))
+			exitWithError(cmd, fmt.Errorf("--out must be a transient path under context/.tmp/ or a draft document, got %q", out))
 			return
 		}
 		if err := writeDraft(out, markdown); err != nil {
@@ -55,11 +55,11 @@ Examples:
 }
 
 // isTransientTarget guards the promotion boundary: a synthesized draft may be
-// written only under context/tmp/ or to a file the caller marks as a draft
+// written only under context/.tmp/ or to a file the caller marks as a draft
 // (a *.draft.md name). Anything else is refused.
 func isTransientTarget(path string) bool {
 	clean := filepath.ToSlash(filepath.Clean(path))
-	if strings.HasPrefix(clean, "context/tmp/") || strings.HasPrefix(clean, "./context/tmp/") {
+	if strings.HasPrefix(clean, "context/.tmp/") || strings.HasPrefix(clean, "./context/.tmp/") {
 		return true
 	}
 	return strings.HasSuffix(clean, ".draft.md")

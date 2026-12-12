@@ -42,8 +42,8 @@ const (
 	sdtWorklogDir      = "context/worklog"
 	sdtNotesDir        = "context/notes"
 	sdtTasksDir        = "context/tasks"
-	sdtTmpDir          = "context/tmp"
-	sdtTrashDir        = "context/trash"
+	sdtTmpDir          = "context/.tmp"
+	sdtTrashDir        = "context/.trash"
 	sdtDocsDir         = "context/sdtdocs"
 	sdtDocsReadme      = "context/sdtdocs/README.md"
 	sdtInstrDir        = "context/instructions"
@@ -63,8 +63,8 @@ const (
 	sdtBriefingDir     = "context/briefing"
 	sdtSourcesDir      = "context/sources"
 	sdtIngestionDir    = "context/ingestion"
-	sdtRefsDir         = "context/refs"
-	sdtConvertedDir    = "context/refs/converted"
+	sdtRefsDir         = "context/.refs"
+	sdtConvertedDir    = "context/.refs/converted"
 
 	// The tagged section names in AGENTS.md.
 	agentSectionNameInstructions = "instructions"

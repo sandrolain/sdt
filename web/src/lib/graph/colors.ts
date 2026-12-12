@@ -1,7 +1,7 @@
 /**
  * Palette and colour-map assignment for the ported graph engine.
  *
- * Ported faithfully from `context/refs/react/graph-react/src/KnowledgeGraph.jsx`
+ * Ported faithfully from `context/.refs/react/graph-react/src/KnowledgeGraph.jsx`
  * (DEFAULT_PALETTE 53-56, NEUTRAL 57, DEFAULT_GROUP 58, DEFAULT_BG 59-60,
  * toRGB 98-104, buildColorMaps 111-143). `buildColorMaps` is pure and is the
  * validation entry point for the graph data.

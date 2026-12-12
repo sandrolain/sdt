@@ -22,7 +22,7 @@ func taskConfigReloadProject(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parent := filepath.Join(workingDirectory, "..", "..", "context", "tmp")
+	parent := filepath.Join(workingDirectory, "..", "..", "context", ".tmp")
 	if err := os.MkdirAll(parent, 0o700); err != nil {
 		t.Fatal(err)
 	}

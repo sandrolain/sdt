@@ -1,6 +1,6 @@
 /** Corpus paths excluded from tree/viewer/search (mirrors internal/corpus).
- *  instructions/ is corpus content; tmp/trash/scripts/refs/sdtdocs stay out. */
-const EXCLUDED_DIRS = new Set(["tmp", "trash", "scripts", "refs", "sdtdocs"]);
+ *  instructions/ is corpus content; .tmp/.trash/scripts/.refs/sdtdocs stay out. */
+const EXCLUDED_DIRS = new Set([".tmp", "tmp", ".trash", "trash", "scripts", ".refs", "refs", "sdtdocs"]);
 
 /** Collapse `.`/`..` and normalize separators to a slash-separated relative path. */
 export function normalizeCorpusPath(rel: string): string {

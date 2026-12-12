@@ -45,7 +45,7 @@ func TestPackageLinkedAssetsCopiesAndRewritesRelativeAsset(t *testing.T) {
 
 func TestPackageLinkedAssetsRejectsMissingAndPrivateAssets(t *testing.T) {
 	root := t.TempDir()
-	for _, link := range []string{"missing.png", "context/refs/source.png", "/tmp/private.png"} {
+	for _, link := range []string{"missing.png", "context/.refs/source.png", "/tmp/private.png"} {
 		t.Run(link, func(t *testing.T) {
 			_, err := packageLinkedAssets(root, "context/learning/lesson.md", "courses/lessons/lesson.md", []byte("![image]("+link+")"), map[string]string{}, map[string]bool{}, &[]materialpackage.InputArtifact{})
 			if err == nil {

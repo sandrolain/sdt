@@ -70,11 +70,11 @@ search window), Findings, Evidence, Limits and open points, Feeds.
   (`prompts/<…>.md`) and the evidence it relied on under `sources`.
   Non-markdown evidence is converted first with `sdt doc2md` (anydoc → docling
   → markitdown — see `instructions/sources.md`) and the original kept under
-  its category route in `context/refs/`.
+  its category route in `context/.refs/`.
 - **Web sources are captured, never fetched ad hoc.** A web/document sweep
   captures pages with `sdt crawldown` — stdout to read,
-  `context/tmp/research/<run-id>/raw/` for disposable bodies, or
-  `context/refs/web/research/` after approval when exact historical evidence is
+  `context/.tmp/research/<run-id>/raw/` for disposable bodies, or
+  `context/.refs/web/research/` after approval when exact historical evidence is
   needed. Cite URL/date/anchor, never `tmp/` or `trash/` (see AGENTS.md HARD RULES).
 - **The ingestion lane is a caller.** Corroborating an imported claim or filling a
   concept its source presupposes (`instructions/ingestion.md`, *The validation
@@ -97,7 +97,7 @@ the **run** is transient working state; the **note** is the durable document.
 
 ### Run manifest
 
-A run lives under `context/tmp/research/<run-id>/` and holds:
+A run lives under `context/.tmp/research/<run-id>/` and holds:
 
 - `manifest.yaml` — the machine-readable record: `run_id`, `query`, `scope`,
   `objective` (the kebab-case grouping key naming the archive directory; derived
@@ -116,13 +116,13 @@ failure. A source is never promoted past a status the CLI could not check.
 
 ### Archive layout
 
-`fetch` writes only under the run's transient `context/tmp/research/<run-id>/raw/`.
+`fetch` writes only under the run's transient `context/.tmp/research/<run-id>/raw/`.
 The approved archive (`sdt research archive --apply --confirm`) copies each
 verified capture into a **dated, objective-scoped directory** of
-`context/refs/web/research/`:
+`context/.refs/web/research/`:
 
 ```
-context/refs/web/research/<YYYYMMDD-HHMMSS>-<research-objective>/<result>.md
+context/.refs/web/research/<YYYYMMDD-HHMMSS>-<research-objective>/<result>.md
 ```
 
 - the `<YYYYMMDD-HHMMSS>` stamp is the run's `created` instant, so the directory
@@ -170,7 +170,7 @@ are left untouched.
 - `sdt research synthesize [--out <path>] [--include-unverified]
   [--max-lines N]` — assemble a **cited draft** from verified sources (no model,
   no network). Unverified sources are excluded unless requested, then flagged;
-  the draft is written only under `context/tmp/` or to a `*.draft.md` file.
+  the draft is written only under `context/.tmp/` or to a `*.draft.md` file.
 - `sdt research archive [--run <id>] [--apply --confirm]` — archive a run's
   verified captures into the new route unless the manifest records a directory.
   Preview writes nothing; `--apply` requires `--confirm`. Citations use the

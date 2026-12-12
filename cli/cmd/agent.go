@@ -130,7 +130,7 @@ var legacyObsoleteInstructionFiles = []string{
 // obsoleteInstructionFiles returns every instruction file that should leave
 // context/instructions/ on --force: the marker-detected stale files plus the
 // unmarked legacy renames. With --force they are moved under
-// context/trash/ instead of removed.
+// context/.trash/ instead of removed.
 
 func obsoleteInstructionFiles(profiles []string) []string {
 	current := make([]string, 0, 32)
@@ -144,7 +144,7 @@ func obsoleteInstructionFiles(profiles []string) []string {
 // writeInstructionFiles creates the instruction files under context/instructions/.
 // It is non-destructive: existing files are preserved unless force is set, and
 // --force refreshes only the marker-delimited generated body. Obsolete files
-// are moved to context/trash/ instead of deleted.
+// are moved to context/.trash/ instead of deleted.
 
 func writeInstructionFiles(profiles []string, project, group string, force bool) []FileResult {
 	scope := filepath.Base(sdtInstrDir)
@@ -184,12 +184,12 @@ var agentInitCmd = &cobra.Command{
 The command is idempotent and non-destructive: a second run fills in missing
 content and never overwrites or removes existing files. Use --force to refresh
 the generated (marker-delimited) content while preserving edits outside the
-markers, and to move obsolete instruction files to context/trash/
+markers, and to move obsolete instruction files to context/.trash/
 instead of deleting them.
 
 The .gitignore scope is always configured. You are asked whether to ignore the
-whole context/ directory (default no); work ignores context/tmp/,
-context/trash/, generated corpus projections, generated instruction/skill/role
+whole context/ directory (default no); work ignores context/.tmp/,
+context/.trash/, generated corpus projections, generated instruction/skill/role
 files and context/sdtdocs/. Generated paths are exact so project-authored
 siblings remain trackable. The file is created or updated in the execution directory —
 the same directory as .sdt.yaml — even when it is not a git repository; parent
@@ -671,7 +671,7 @@ func sdtWorkReadmeContent() string {
 // gitIgnore modes for --gitignore and the interactive scope prompt.
 const (
 	gitIgnoreModeNone    = "none"    // leave .gitignore untouched
-	gitIgnoreModeTmp     = "tmp"     // ignore context/tmp/
+	gitIgnoreModeTmp     = "tmp"     // ignore context/.tmp/
 	gitIgnoreModeDocs    = "docs"    // ignore context/sdtdocs/
 	gitIgnoreModeWork    = "work"    // ignore tmp/, trash/ + sdtdocs/ (default)
 	gitIgnoreModeContext = "context" // ignore the whole context/

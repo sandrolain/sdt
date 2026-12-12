@@ -193,12 +193,20 @@ read-only: it never writes a page, reserves a slug or dispositions a unit.`,
 // resolveCorpusFile resolves a path as given, as context/-relative, or as a
 // refs/ path, and refuses anything outside the context corpus.
 func resolveCorpusFile(ref string) (string, error) {
+	if !filepath.IsLocal(filepath.FromSlash(ref)) {
+		return "", fmt.Errorf("artifact %q is not corpus-relative", ref)
+	}
 	candidates := []string{ref}
+	cleanRef := filepath.ToSlash(filepath.Clean(ref))
+	if strings.HasPrefix(cleanRef, "refs/") || strings.HasPrefix(cleanRef, "context/refs/") {
+		candidates = append(candidates, physicalContextReference(cleanRef))
+		candidates = append(candidates, filepath.Join(sdtWorkDir, filepath.FromSlash(cleanRef)))
+	}
 	if !strings.HasPrefix(ref, sdtWorkDir+string(filepath.Separator)) && ref != sdtWorkDir {
 		candidates = append(candidates, filepath.Join(sdtWorkDir, ref))
 	}
 	for _, candidate := range candidates {
-		info, err := os.Stat(candidate)
+		info, err := os.Stat(candidate) //#nosec G703 -- ref must be local and the resolved candidate is checked beneath context/ before use
 		if err != nil || info.IsDir() {
 			continue
 		}
@@ -218,12 +226,37 @@ func resolveCorpusFile(ref string) (string, error) {
 	return "", fmt.Errorf("artifact %q not found (looked at %s)", ref, strings.Join(candidates, ", "))
 }
 
+// physicalContextReference maps the stable refs/ locator to the canonical
+// hidden storage root. Existing projects remain readable until migration runs.
+func physicalContextReference(ref string) string {
+	clean := filepath.ToSlash(filepath.Clean(ref))
+	switch {
+	case strings.HasPrefix(clean, "refs/"):
+		return filepath.Join(sdtRefsDir, filepath.FromSlash(strings.TrimPrefix(clean, "refs/")))
+	case strings.HasPrefix(clean, "context/refs/"):
+		return filepath.Join(sdtRefsDir, filepath.FromSlash(strings.TrimPrefix(clean, "context/refs/")))
+	case strings.HasPrefix(clean, "context/.refs/"):
+		return filepath.FromSlash(clean)
+	case strings.HasPrefix(clean, ".refs/"):
+		return filepath.Join(sdtWorkDir, filepath.FromSlash(clean))
+	default:
+		return filepath.FromSlash(clean)
+	}
+}
+
 // corpusRelative returns a path relative to context/ for display and citations.
 func corpusRelative(path string) string {
 	clean := filepath.Clean(path)
 	prefix := sdtWorkDir + string(filepath.Separator)
 	if strings.HasPrefix(clean, prefix) {
-		return filepath.ToSlash(strings.TrimPrefix(clean, prefix))
+		rel := filepath.ToSlash(strings.TrimPrefix(clean, prefix))
+		if rel == ".refs" {
+			return "refs"
+		}
+		if strings.HasPrefix(rel, ".refs/") {
+			return "refs/" + strings.TrimPrefix(rel, ".refs/")
+		}
+		return rel
 	}
 	return filepath.ToSlash(clean)
 }

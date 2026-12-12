@@ -530,7 +530,7 @@ func shortProjectTemp(t *testing.T) string {
 		t.Fatal(err)
 	}
 	projectRoot := filepath.Clean(filepath.Join(workingDir, "..", ".."))
-	tmpRoot := filepath.Join(projectRoot, "context", "tmp")
+	tmpRoot := filepath.Join(projectRoot, "context", ".tmp")
 	if err := os.MkdirAll(tmpRoot, 0o700); err != nil {
 		t.Fatal(err)
 	}

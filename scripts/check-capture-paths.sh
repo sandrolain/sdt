@@ -33,7 +33,7 @@ esac
 violations=()
 for path in "${paths[@]}"; do
   case "$path" in
-    context/tmp/*|context/trash/*) violations+=("$path") ;;
+    context/.tmp/*|context/.trash/*) violations+=("$path") ;;
   esac
 done
 

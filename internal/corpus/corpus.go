@@ -13,8 +13,8 @@ import (
 const ContextDir = "context"
 
 // excludedDirs are corpus subdirectory names never served, indexed or watched.
-// tmp/ and scripts/ are working noise; trash/ is what `sdt context rm` discarded;
-// refs/ is the large external clone; sdtdocs/ is the generated per-command
+// .tmp/ and scripts/ are working noise; .trash/ is what `sdt context rm` discarded;
+// .refs/ is the large external clone; sdtdocs/ is the generated per-command
 // reference. instructions/ (the per-type contract modules the agent reads) is
 // corpus content and is not excluded.
 //
@@ -22,9 +22,12 @@ const ContextDir = "context"
 // web/src/lib/exclusions.ts; parity_test.go enforces that the two never
 // diverge.
 var excludedDirs = map[string]struct{}{
+	".tmp":    {},
 	"tmp":     {},
+	".trash":  {},
 	"trash":   {},
 	"scripts": {},
+	".refs":   {},
 	"refs":    {},
 	"sdtdocs": {},
 }

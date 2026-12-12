@@ -14,9 +14,9 @@ import (
 func TestTrashIsPrunedInBothRefModes(t *testing.T) {
 	root := presenceTree(t, map[string]string{
 		"live.md":                 "needle\n",
-		"context/tmp/scratch.md":  "needle\n",
-		"context/trash/gone.md":   "needle\n",
-		"context/refs/clone/x.md": "needle\n",
+		"context/.tmp/scratch.md":  "needle\n",
+		"context/.trash/gone.md":   "needle\n",
+		"context/.refs/clone/x.md": "needle\n",
 	})
 
 	for _, tc := range []struct {
@@ -25,7 +25,7 @@ func TestTrashIsPrunedInBothRefModes(t *testing.T) {
 		wantPaths []string
 	}{
 		{"default", nil, []string{"live.md"}},
-		{"refs", DefaultSkipPathsNoRefs, []string{"context/refs/clone/x.md", "live.md"}},
+		{"refs", DefaultSkipPathsNoRefs, []string{"context/.refs/clone/x.md", "live.md"}},
 	} {
 		opts := GrepOptions{Root: root, Pattern: "needle", Max: 0}
 		if tc.skip != nil {
@@ -52,7 +52,7 @@ func TestTrashIsPrunedInBothRefModes(t *testing.T) {
 func TestFindPrunesTheTrash(t *testing.T) {
 	root := presenceTree(t, map[string]string{
 		"live.md":               "x\n",
-		"context/trash/gone.md": "x\n",
+		"context/.trash/gone.md": "x\n",
 	})
 	res, err := Find(FindOptions{Root: root, Pattern: "*.md"})
 	if err != nil {

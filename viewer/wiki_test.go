@@ -394,7 +394,7 @@ func TestWikiBoardCanvasFile(t *testing.T) {
 func TestWikiBoardCanvasTraversal(t *testing.T) {
 	root := makeWikiCorpus(t)
 	h, _ := newHandler(root)
-	for _, path := range []string{"../board.canvas", "context/tmp/board.canvas", "/etc/passwd"} {
+	for _, path := range []string{"../board.canvas", "context/.tmp/board.canvas", "/etc/passwd"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/wiki/board?file="+url.QueryEscape(path), nil))
 		if rec.Code != http.StatusNotFound {

@@ -21,13 +21,13 @@ func TestViewerConfigReadsTheAgentLog(t *testing.T) {
 	}{
 		{
 			name:   "declared",
-			config: "agent:\n  command: [\"opencode\", \"acp\"]\n  log: context/tmp/wire.jsonl\n",
-			want:   "context/tmp/wire.jsonl",
+			config: "agent:\n  command: [\"opencode\", \"acp\"]\n  log: context/.tmp/wire.jsonl\n",
+			want:   "context/.tmp/wire.jsonl",
 		},
 		{
 			name:   "declared with placeholders",
-			config: "agent:\n  command: [\"opencode\"]\n  log: \"context/tmp/wire-{session}.jsonl\"\n",
-			want:   "context/tmp/wire-{session}.jsonl",
+			config: "agent:\n  command: [\"opencode\"]\n  log: \"context/.tmp/wire-{session}.jsonl\"\n",
+			want:   "context/.tmp/wire-{session}.jsonl",
 		},
 		{
 			name:   "an unknown key beside it is ignored",
@@ -138,9 +138,9 @@ func TestTraceTemplateExpand(t *testing.T) {
 	}{
 		{
 			name:     "no placeholder is the one appended file",
-			declared: "context/tmp/wire.jsonl",
+			declared: "context/.tmp/wire.jsonl",
 			run:      acpbridge.RunInfo{Started: started},
-			want:     filepath.Join(root, "context/tmp/wire.jsonl"),
+			want:     filepath.Join(root, "context/.tmp/wire.jsonl"),
 		},
 		{
 			name:     "timestamp names a run",
@@ -195,11 +195,11 @@ func TestTraceTemplateExpand(t *testing.T) {
 // and the sink's owner closes it at shutdown.
 func TestAgentTraceSinkSingleFileAppendsAcrossRuns(t *testing.T) {
 	root := t.TempDir()
-	sink, err := newAgentTraceSink(root, "context/tmp/wire.jsonl")
+	sink, err := newAgentTraceSink(root, "context/.tmp/wire.jsonl")
 	if err != nil || sink == nil {
 		t.Fatalf("newAgentTraceSink: %v, %v", sink, err)
 	}
-	path := filepath.Join(root, "context/tmp/wire.jsonl")
+	path := filepath.Join(root, "context/.tmp/wire.jsonl")
 	first, err := sink.Open(acpbridge.RunInfo{Session: "s1"})
 	if err != nil {
 		t.Fatalf("first Open: %v", err)
@@ -326,7 +326,7 @@ func TestAgentStateShowsTheWireLogSentence(t *testing.T) {
 func TestEnableAgentWiresTheDeclaredWireLog(t *testing.T) {
 	t.Run("declared and usable", func(t *testing.T) {
 		root := t.TempDir()
-		writeFixture(t, root, ".sdt.yaml", "agent:\n  command: [\"opencode\", \"acp\"]\n  log: context/tmp/wire.jsonl\n")
+		writeFixture(t, root, ".sdt.yaml", "agent:\n  command: [\"opencode\", \"acp\"]\n  log: context/.tmp/wire.jsonl\n")
 		s, err := newServer(root)
 		if err != nil {
 			t.Fatalf("newServer: %v", err)

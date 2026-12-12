@@ -38,15 +38,15 @@ func TestLintCustodyCounts(t *testing.T) {
 	runInTempDir(t)
 
 	// Two artifacts: one with a sheet, one cited but never sheeted.
-	writeTestFile(t, "context/refs/captured/guide.md", "the captured bytes\n")
-	writeTestFile(t, "context/refs/orphan/notes.md", "the orphaned bytes\n")
-	writeTestFile(t, "context/refs/gone-live.md", "the sheet says gone, the file disagrees\n")
-	writeTestFile(t, "context/refs/drifted.md", "the file a stale sheet pins\n")
+	writeTestFile(t, "context/.refs/captured/guide.md", "the captured bytes\n")
+	writeTestFile(t, "context/.refs/orphan/notes.md", "the orphaned bytes\n")
+	writeTestFile(t, "context/.refs/gone-live.md", "the sheet says gone, the file disagrees\n")
+	writeTestFile(t, "context/.refs/drifted.md", "the file a stale sheet pins\n")
 	writeTestFile(t, "context/notes/citing.md",
 		"---\nkind: notes\nsummary: s\nagent: opencode\n---\n"+
-			"see refs/captured/guide.md@"+refSHA8(t, "context/refs/captured/guide.md")+":1 and refs/orphan/notes.md@"+refSHA8(t, "context/refs/orphan/notes.md")+":1\n")
+			"see refs/captured/guide.md@"+refSHA8(t, "context/.refs/captured/guide.md")+":1 and refs/orphan/notes.md@"+refSHA8(t, "context/.refs/orphan/notes.md")+":1\n")
 
-	capturedSHA := custodySHA256(t, "context/refs/captured/guide.md")
+	capturedSHA := custodySHA256(t, "context/.refs/captured/guide.md")
 	custodySheet(t, "captured.md", "status: used\ncapture_path: refs/captured/guide.md\nsha256: "+capturedSHA)
 	// The gone transition whose file is still there (count 2) and no restore
 	// recorded (count 4).
@@ -84,13 +84,13 @@ func TestLintCustodyCounts(t *testing.T) {
 // is not counted as sheet-less, while a cited digest no sheet pins is.
 func TestLintCustodyCoverageByDigest(t *testing.T) {
 	runInTempDir(t)
-	writeTestFile(t, "context/refs/moved-now.md", "the moved artifact\n")
-	writeTestFile(t, "context/refs/unpinned.md", "unpinned bytes\n")
+	writeTestFile(t, "context/.refs/moved-now.md", "the moved artifact\n")
+	writeTestFile(t, "context/.refs/unpinned.md", "unpinned bytes\n")
 	writeTestFile(t, "context/notes/citing.md",
 		"---\nkind: notes\nsummary: s\nagent: opencode\n---\n"+
-			"see refs/moved-before.md@"+refSHA8(t, "context/refs/moved-now.md")+":1 and refs/unpinned.md@"+refSHA8(t, "context/refs/unpinned.md")+":1\n")
+			"see refs/moved-before.md@"+refSHA8(t, "context/.refs/moved-now.md")+":1 and refs/unpinned.md@"+refSHA8(t, "context/.refs/unpinned.md")+":1\n")
 
-	custodySheet(t, "moved.md", "status: used\ncapture_path: refs/moved-now.md\nsha256: "+custodySHA256(t, "context/refs/moved-now.md"))
+	custodySheet(t, "moved.md", "status: used\ncapture_path: refs/moved-now.md\nsha256: "+custodySHA256(t, "context/.refs/moved-now.md"))
 
 	report := lintCustodyReport()
 	if report.CitedNoSheet != 1 {
@@ -120,9 +120,9 @@ func TestLintCustodyIgnoresNonClaims(t *testing.T) {
 // absorb the class because the counts never enter the issue set).
 func TestLintCustodyFlagWiring(t *testing.T) {
 	setupContextProject(t)
-	writeTestFile(t, "context/refs/live.md", "bytes\n")
-	writeTestFile(t, "context/notes/citing.md", "---\nkind: notes\nsummary: s\nagent: opencode\n---\nsee refs/live.md@"+refSHA8(t, "context/refs/live.md")+":1\n")
-	custodySheet(t, "live.md", "status: used\ncapture_path: refs/live.md\nsha256: "+custodySHA256(t, "context/refs/live.md"))
+	writeTestFile(t, "context/.refs/live.md", "bytes\n")
+	writeTestFile(t, "context/notes/citing.md", "---\nkind: notes\nsummary: s\nagent: opencode\n---\nsee refs/live.md@"+refSHA8(t, "context/.refs/live.md")+":1\n")
+	custodySheet(t, "live.md", "status: used\ncapture_path: refs/live.md\nsha256: "+custodySHA256(t, "context/.refs/live.md"))
 
 	out := string(execute(t, contextLintCmd, nil, "--custody"))
 	if !strings.Contains(out, "[custody] cited artifacts without a sheet: 0") {

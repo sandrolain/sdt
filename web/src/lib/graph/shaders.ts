@@ -1,7 +1,7 @@
 /**
  * Node and edge shaders for the ported graph engine.
  *
- * Ported faithfully from `context/refs/react/graph-react/src/KnowledgeGraph.jsx`
+ * Ported faithfully from `context/.refs/react/graph-react/src/KnowledgeGraph.jsx`
  * (NODE_VS/FS 149-193, EDGE_VS/FS 195-218), which the project owns. Strings are
  * verbatim; do not re-tune the glow/rim/arrow math without a visual review.
  */

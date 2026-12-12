@@ -21,7 +21,7 @@ import (
 // The residue census. `context clean --trash/--tmp` empties a discard area the
 // caller named; the census answers the other question — which files are residue
 // at all — and applies the rule the project decided (2026-10-29): a residue is a
-// file under context/tmp, a task file whose plan no longer resolves, or a
+// file under context/.tmp, a task file whose plan no longer resolves, or a
 // generated file whose template or command is gone. A record (analysis, plan,
 // worklog, note, question, research, decision, wiki) is never a candidate,
 // however old: history is the corpus's product, not its debt.
@@ -128,7 +128,7 @@ func cleanCensus(cutoff time.Time) []cleanClass {
 	}
 }
 
-// cleanTmp lists files under context/tmp older than the cutoff.
+// cleanTmp lists files under context/.tmp older than the cutoff.
 func cleanTmp(cutoff time.Time) []string {
 	var out []string
 	//nolint:errcheck // a missing tmp directory is an empty class, not an error

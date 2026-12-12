@@ -30,7 +30,7 @@ systems run behind protected networks.
 
 func writeUnitsMatchArtifact(t *testing.T) {
 	t.Helper()
-	writeCtxDoc(t, "context/refs/converted/match-abcdef123456.md", unitsMatchArtifact)
+	writeCtxDoc(t, "context/.refs/converted/match-abcdef123456.md", unitsMatchArtifact)
 }
 
 func writeUnitsMatchPages(t *testing.T) {
@@ -102,7 +102,7 @@ func TestWikiUnitsMatchReportsNoCandidate(t *testing.T) {
 
 func TestWikiUnitsMatchCapsAtLimit(t *testing.T) {
 	setupContextProject(t)
-	writeCtxDoc(t, "context/refs/converted/match-abcdef123456.md",
+	writeCtxDoc(t, "context/.refs/converted/match-abcdef123456.md",
 		"---\nsource: t\n---\n\n# Chapter 1\n\n## Caching and scalability\n\nA cache serves repeated reads from memory, and scalability is growth in a dimension of operation.\n")
 	writeUnitsMatchPages(t)
 
@@ -117,7 +117,7 @@ func TestWikiUnitsMatchCapsAtLimit(t *testing.T) {
 
 func TestWikiUnitsMatchWithoutProjectRootFails(t *testing.T) {
 	runInIsolatedTempDir(t)
-	writeTestFile(t, "context/refs/converted/match-abcdef123456.md", unitsMatchArtifact)
+	writeTestFile(t, "context/.refs/converted/match-abcdef123456.md", unitsMatchArtifact)
 	writeTestFile(t, "context/wiki/architecture/scalability.md",
 		"---\nkind: wiki\ntitle: scalability\nsummary: growth\nstatus: draft\n---\n\nbody\n")
 	logs := captureCmdErr(t)

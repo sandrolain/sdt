@@ -38,7 +38,7 @@ refuses the ambiguity, naming the counts and the first divergence point.
 
 The images and manifest.json go to <out>/<source-id>/ (default
 context/assets/figures/), in the manifest schema the extracted books already
-carry. The converted Markdown is found under context/refs/converted/ by the
+carry. The converted Markdown is found under context/.refs/converted/ by the
 source's digest, the name doc2md --keep gives it; --converted names it
 explicitly.
 
@@ -56,7 +56,7 @@ deliverable. Exit 0 on a complete mapping; dropped figures exit 3 with the
 drops recorded in the manifest.
 
 Examples:
-  sdt figure extract context/refs/monolithtomicroservices.epub
+  sdt figure extract context/.refs/monolithtomicroservices.epub
   sdt figure extract <source> --out /tmp/figs --strict-position`,
 	Args: cobra.ExactArgs(1),
 	Run:  runFigureExtract,
@@ -155,7 +155,7 @@ func reportFigureResult(cmd *cobra.Command, res *figure.Result) {
 func init() {
 	figureExtractCmd.Flags().String("out", "", "output root (default context/assets/figures/)")
 	figureExtractCmd.Flags().Bool("strict-position", false, "fail instead of guessing when positional pairing is ambiguous")
-	figureExtractCmd.Flags().String("converted", "", "path to the converted Markdown (default: discovered under context/refs/converted/)")
+	figureExtractCmd.Flags().String("converted", "", "path to the converted Markdown (default: discovered under context/.refs/converted/)")
 	figureCmd.AddCommand(figureExtractCmd)
 	rootCmd.AddCommand(figureCmd)
 }

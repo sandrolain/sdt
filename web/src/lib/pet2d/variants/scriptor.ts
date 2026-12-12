@@ -4,7 +4,7 @@
  * "line" they are a sentence — the same letters, laid on a line of text. Each state's
  * character is its word, not an accessory colour.
  *
- * Vendored from `context/refs/react/pet/proposals/Scriptor, pet di parole.html` (this
+ * Vendored from `context/.refs/react/pet/proposals/Scriptor, pet di parole.html` (this
  * project's own material), translated and reduced to the panel's contract: no toolbar, no
  * scripted demo, no deep link and no `hold`.
  */

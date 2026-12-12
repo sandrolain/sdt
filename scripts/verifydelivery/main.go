@@ -205,7 +205,7 @@ func persistFailureOutput(root string, output []byte) string {
 	if len(output) == 0 {
 		return ""
 	}
-	dir := filepath.Join(root, "context", "tmp")
+	dir := filepath.Join(root, "context", ".tmp")
 	if os.MkdirAll(dir, 0o700) != nil {
 		return ""
 	}

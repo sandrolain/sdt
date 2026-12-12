@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -30,7 +29,7 @@ func writeRefcheckBody(t *testing.T, body string) string {
 // refCitation renders a citation carrying the artifact's current sha.
 func refCitation(t *testing.T, rel, lines string) string {
 	t.Helper()
-	sha, ok := ctxRefSHA8(filepath.Join(sdtWorkDir, rel))
+	sha, ok := ctxRefSHA8(physicalContextReference(rel))
 	if !ok {
 		t.Fatalf("fixture artifact %s is missing", rel)
 	}
@@ -39,7 +38,7 @@ func refCitation(t *testing.T, rel, lines string) string {
 
 func TestContextEditDryRunAcceptsCleanReferences(t *testing.T) {
 	setupContextProject(t)
-	writeCtxDoc(t, "context/refs/converted/book.md", claimsArtifact)
+	writeCtxDoc(t, "context/.refs/converted/book.md", claimsArtifact)
 	writeCtxDoc(t, "context/wiki/architecture/alpha.md", claimsPage)
 	writeCtxDoc(t, "context/wiki/architecture/refcheck.md", refcheckDoc)
 	body := writeRefcheckBody(t, "## Body\n\nSee [[architecture/alpha|alpha]] and "+refCitation(t, "refs/converted/book.md", "1-5")+".\n")
@@ -51,7 +50,7 @@ func TestContextEditDryRunAcceptsCleanReferences(t *testing.T) {
 
 func TestContextEditDryRunRefusesAStaleSha(t *testing.T) {
 	setupContextProject(t)
-	writeCtxDoc(t, "context/refs/converted/book.md", claimsArtifact)
+	writeCtxDoc(t, "context/.refs/converted/book.md", claimsArtifact)
 	writeCtxDoc(t, "context/wiki/architecture/refcheck.md", refcheckDoc)
 	body := writeRefcheckBody(t, "## Body\n\nSee refs/converted/book.md@deadbeef:1-5.\n")
 	shouldExitWithCode(t, 1, func() string {

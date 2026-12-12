@@ -1,7 +1,7 @@
 /**
  * The pet's vocabulary: the eight states, the three variants and the controller.
  *
- * Vendored from `context/refs/react/pet-react/types.ts`; the code is this project's own
+ * Vendored from `context/.refs/react/pet-react/types.ts`; the code is this project's own
  * material, not a third-party licence. Comments are translated, names and behaviour are
  * unchanged.
  */

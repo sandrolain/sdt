@@ -180,9 +180,9 @@ func outputCleanResult(cmd *cobra.Command, res ctxCleanResult) {
 
 var contextCleanCmd = &cobra.Command{
 	Use:   materialStatusClean,
-	Short: "Empty the discard areas: context/trash and context/tmp",
-	Long: `Empty a discard area. ` + "`context rm`" + ` moves a document into ` + "`context/trash`" + ` and
-` + "`context/tmp`" + ` collects scratch; nothing else removes either, so they grow until
+	Short: "Empty the discard areas: context/.trash and context/.tmp",
+	Long: `Empty a discard area. ` + "`context rm`" + ` moves a document into ` + "`context/.trash`" + ` and
+` + "`context/.tmp`" + ` collects scratch; nothing else removes either, so they grow until
 this command is run.
 
 WHEN — the discard areas have served their purpose: the work you might have
@@ -192,7 +192,7 @@ files land in the same trash.
 
 WHEN NOT — something might still be needed: ` + "`--dry-run`" + ` lists exactly what would
 go and removes nothing, and a single file can be recovered from
-` + "`context/trash`" + ` until then. There is no rotation, no age threshold and no
+` + "`context/.trash`" + ` until then. There is no rotation, no age threshold and no
 recycle bin behind the recycle bin.
 
 RETURNS — per target, files removed (or that would be) relative to the corpus
@@ -255,8 +255,8 @@ EXAMPLE — ` + "`sdt context clean --trash --dry-run`" + `
 
 func init() {
 	f := contextCleanCmd.Flags()
-	f.Bool("trash", false, "Empty context/trash")
-	f.Bool("tmp", false, "Empty context/tmp")
+	f.Bool("trash", false, "Empty context/.trash")
+	f.Bool("tmp", false, "Empty context/.tmp")
 	f.Bool("dry-run", false, "List what would be removed without removing it")
 	f.String("older-than", "", "Only files last modified before this: a duration (30d, 12h, 3w) or an RFC3339 timestamp")
 	f.Bool("census", false, "Report the residue classes (tmp, orphan tasks, stale generated) instead of emptying a target")

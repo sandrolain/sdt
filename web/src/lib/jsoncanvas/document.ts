@@ -1,7 +1,7 @@
 /**
  * JSON Canvas 1.0 document model, shared by the board and mind-map lanes.
  *
- * Derived from `context/refs/react/jc-vite` (MIT) and the JSON Canvas 1.0 spec.
+ * Derived from `context/.refs/react/jc-vite` (MIT) and the JSON Canvas 1.0 spec.
  * Unknown fields on nodes, edges and the document root are preserved (the
  * guide's `x-*` convention), so a third-party property survives a read-only
  * render. `x-layer`/`x-layers` are the two non-standard properties the view

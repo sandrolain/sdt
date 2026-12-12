@@ -64,7 +64,7 @@ created: 2026-09-01
 A note page mentioning tokens.
 `)
 	// excluded dirs and non-md
-	write("context/tmp/scratch.md", `---
+	write("context/.tmp/scratch.md", `---
 kind: wiki
 title: Scratch
 created: 2026-08-01
@@ -80,7 +80,7 @@ created: 2026-08-01
 
 script tokens
 `)
-	write("context/refs/ref-a.md", `---
+	write("context/.refs/ref-a.md", `---
 kind: wiki
 title: Refs clone page
 created: 2026-08-01

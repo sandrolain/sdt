@@ -501,7 +501,7 @@ func TestDoc2mdDirTextStatusesWithKeep(t *testing.T) {
 	if !strings.Contains(out, "ok\tcontext/ingestion/a.pdf") {
 		t.Fatalf("batch text is missing the ok row:\n%s", out)
 	}
-	files, err := filepath.Glob("context/refs/converted/*.md")
+	files, err := filepath.Glob("context/.refs/converted/*.md")
 	if err != nil {
 		t.Fatal(err)
 	}

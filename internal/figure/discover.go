@@ -11,7 +11,7 @@ import (
 )
 
 // convertedDir is where `doc2md --keep` stores the converted corpus.
-const convertedDir = "context/refs/converted"
+const convertedDir = "context/.refs/converted"
 
 // DisplayPath renders a path the way the manifest records it: relative to the
 // project root when the file lives under it, as typed otherwise.

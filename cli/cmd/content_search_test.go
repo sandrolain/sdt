@@ -41,8 +41,8 @@ func contentTree(t *testing.T) string {
 	write("src/drop.log", "needle ignored\n")
 	write("src/blob.bin", "needle\x00binary\n")
 	write("context/notes/a.md", "needle corpus\n")
-	write("context/refs/extlib/README.md", "needle clone\n")
-	write("context/tmp/scratch.txt", "needle scratch\n")
+	write("context/.refs/extlib/README.md", "needle clone\n")
+	write("context/.tmp/scratch.txt", "needle scratch\n")
 	write("refs/source-dir.md", "needle source refs dir\n")
 	write("node_modules/pkg/x.txt", "needle dependency\n")
 	t.Chdir(root)
@@ -124,7 +124,7 @@ func TestContentSearchPrunesCorpusClonesByDefault(t *testing.T) {
 	contentTree(t)
 
 	res := runGrep(t, "needle")
-	for _, pruned := range []string{"context/refs/extlib/README.md", "context/tmp/scratch.txt"} {
+	for _, pruned := range []string{"context/.refs/extlib/README.md", "context/.tmp/scratch.txt"} {
 		if hasGrepPath(res.Matches, pruned) {
 			t.Errorf("%s was searched; the corpus scope should prune it", pruned)
 		}
@@ -139,10 +139,10 @@ func TestContentSearchPrunesCorpusClonesByDefault(t *testing.T) {
 	}
 
 	withRefs := runGrep(t, "needle", "--refs")
-	if !hasGrepPath(withRefs.Matches, "context/refs/extlib/README.md") {
+	if !hasGrepPath(withRefs.Matches, "context/.refs/extlib/README.md") {
 		t.Errorf("--refs did not reach the captured clones: %+v", withRefs.Matches)
 	}
-	if hasGrepPath(withRefs.Matches, "context/tmp/scratch.txt") {
+	if hasGrepPath(withRefs.Matches, "context/.tmp/scratch.txt") {
 		t.Errorf("--refs must not un-prune the scratch directory: %+v", withRefs.Matches)
 	}
 }
@@ -151,7 +151,7 @@ func TestContentSearchPrunesCorpusClonesByDefault(t *testing.T) {
 func TestFindPrunesCorpusClonesByDefault(t *testing.T) {
 	contentTree(t)
 	res := runFind(t)
-	for _, pruned := range []string{"context/refs/extlib/README.md", "context/tmp/scratch.txt"} {
+	for _, pruned := range []string{"context/.refs/extlib/README.md", "context/.tmp/scratch.txt"} {
 		if hasFindPathIn(res, pruned) {
 			t.Errorf("%s was listed; the corpus scope should prune it", pruned)
 		}
@@ -162,7 +162,7 @@ func TestFindPrunesCorpusClonesByDefault(t *testing.T) {
 	if !hasFindPathIn(res, "refs/source-dir.md") {
 		t.Errorf("a source directory named refs was pruned: %+v", res)
 	}
-	if !hasFindPathIn(runFind(t, "--refs"), "context/refs/extlib/README.md") {
+	if !hasFindPathIn(runFind(t, "--refs"), "context/.refs/extlib/README.md") {
 		t.Error("--refs did not list the captured clones")
 	}
 }
@@ -172,7 +172,7 @@ func TestFindPrunesCorpusClonesByDefault(t *testing.T) {
 // reported relative to the search root, so the hit is extlib/README.md.
 func TestContentSearchDirInsidePrunedTree(t *testing.T) {
 	contentTree(t)
-	res := runGrep(t, "needle", "--dir", "context/refs")
+	res := runGrep(t, "needle", "--dir", "context/.refs")
 	if !hasGrepPath(res.Matches, "extlib/README.md") {
 		t.Errorf("--dir into the pruned tree did not reach it: %+v", res.Matches)
 	}

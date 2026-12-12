@@ -59,7 +59,7 @@ sources:
 
 func writeClaimsFixture(t *testing.T) {
 	t.Helper()
-	writeCtxDoc(t, "context/refs/converted/book.md", claimsArtifact)
+	writeCtxDoc(t, "context/.refs/converted/book.md", claimsArtifact)
 	writeCtxDoc(t, "context/wiki/architecture/alpha.md", claimsPage)
 }
 

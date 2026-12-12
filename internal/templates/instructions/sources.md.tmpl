@@ -1,10 +1,10 @@
 ---
 kind: instructions
 title: "Sources — capture one and cite it"
-summary: "The core source contract: capture a source into context/refs/, keep its origin, cite it where the claim is made; the full pipeline is the knowledge profile."
+summary: "The core source contract: capture a source into context/.refs/, keep its origin, cite it where the claim is made; the full pipeline is the knowledge profile."
 ---
 
-`context/refs/` holds immutable source artifacts grouped by kind; `context/ingestion/`
+`context/.refs/` holds immutable source artifacts grouped by kind; `context/ingestion/`
 holds sources awaiting distillation. This module is the **core** contract —
 capture a source, keep it, cite it. The full pipeline (distillation, wiki pages,
 the coverage ledger) is `ingestion.md`, available when the project selects the
@@ -12,26 +12,26 @@ the coverage ledger) is `ingestion.md`, available when the project selects the
 
 ## Archive routes
 
-- Disposable web bodies go under `context/tmp/web/<topic>/`; research runs
-  stage raw pages under `context/tmp/research/<run-id>/`. Approved web captures
-  go under `context/refs/web/<topic>/`; verified research runs are archived at
-  `context/refs/web/research/<timestamp-objective>/` only when historical replay
+- Disposable web bodies go under `context/.tmp/web/<topic>/`; research runs
+  stage raw pages under `context/.tmp/research/<run-id>/`. Approved web captures
+  go under `context/.refs/web/<topic>/`; verified research runs are archived at
+  `context/.refs/web/research/<timestamp-objective>/` only when historical replay
   is needed.
-- Package snapshots go under `context/refs/packages/<topic>/`, local files
-  under `context/refs/files/<topic>/`, and repository checkouts under
-  `context/refs/_repositories/<host>/<owner>/<repo>/<revision>/`.
+- Package snapshots go under `context/.refs/packages/<topic>/`, local files
+  under `context/.refs/files/<topic>/`, and repository checkouts under
+  `context/.refs/_repositories/<host>/<owner>/<repo>/<revision>/`.
 - A source processed through `context/ingestion/` is archived by
-  `sdt context ingest archive` to `context/refs/ingestion/<stored-name>`,
+  `sdt context ingest archive` to `context/.refs/ingestion/<stored-name>`,
   regardless of its original kind. That route takes precedence; do not make a
   second copy in another category.
-- Derived Markdown remains under `context/refs/converted/`; extracted reference
-  bundles remain under `context/refs/reference/`.
+- Derived Markdown remains under `context/.refs/converted/`; extracted reference
+  bundles remain under `context/.refs/reference/`.
 
 ## Capture
 
 - A web page is read only through `sdt crawldown` (AGENTS HARD RULE 10): to
-  stdout to read, `context/tmp/web/<topic>/` for disposable bodies, or
-  `context/refs/web/<topic>/` for approved historical evidence. Durable
+  stdout to read, `context/.tmp/web/<topic>/` for disposable bodies, or
+  `context/.refs/web/<topic>/` for approved historical evidence. Durable
   documents cite the URL, retrieval date/anchor or stable source identity;
   never `tmp/` or `trash/`. Explicit `--output` paths remain caller-controlled.
   When the fetch itself fails, record `captured: <url> — crawldown failed:
@@ -80,8 +80,8 @@ the coverage ledger) is `ingestion.md`, available when the project selects the
 Every source falls in one of three classes, decided once and written beside its
 custody record:
 
-- **disposable** — a remote body staged in the matching `context/tmp/` category;
-  retire the file or complete bundle to `context/trash/` with `sdt context rm`
+- **disposable** — a remote body staged in the matching `context/.tmp/` category;
+  retire the file or complete bundle to `context/.trash/` with `sdt context rm`
   when it is no longer useful. Permanent removal requires explicit
   `sdt context clean --tmp` or `--trash`.
 

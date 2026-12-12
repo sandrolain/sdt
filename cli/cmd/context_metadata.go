@@ -77,7 +77,7 @@ func metadataMigrationPlan() ([]metadataMigration, error) {
 		root = "."
 	}
 	var plans []metadataMigration
-	refs := filepath.Join(root, "context", "refs")
+	refs := filepath.Join(root, "context", ".refs")
 	err := filepath.WalkDir(refs, func(path string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			if os.IsNotExist(walkErr) {
@@ -132,7 +132,7 @@ func sourceSidecarMigration(root, legacyPath string) (metadataMigration, error) 
 	if err != nil {
 		return metadataMigration{}, err
 	}
-	raw, err := os.ReadFile(legacyPath) //#nosec G304 -- walked under context/refs
+	raw, err := os.ReadFile(legacyPath) //#nosec G304 -- walked under context/.refs
 	if err != nil {
 		return metadataMigration{}, err
 	}

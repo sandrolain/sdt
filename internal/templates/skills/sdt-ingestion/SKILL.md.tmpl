@@ -12,7 +12,7 @@ description: >
 
 The knowledge pipeline in one line: sources land in `context/ingestion/`
 (user), the agent distils them into `context/wiki/` pages as authorized by the
-ingestion request, and consumed sources move to `context/refs/ingestion/` only
+ingestion request, and consumed sources move to `context/.refs/ingestion/` only
 after explicit archive approval.
 
 1. Read `context/instructions/ingestion.md` **before any distillation** — the
@@ -31,7 +31,7 @@ after explicit archive approval.
    research lane (`research.md`) own the reading discipline; this skill owns the
    pipeline gates.
 
-Disposable remote bodies use the matching `context/tmp/` category; cite durable
+Disposable remote bodies use the matching `context/.tmp/` category; cite durable
 sources by URL or stable identity, never `tmp/` or `trash/`. Archive exact
 historical captures only after approval. Retire bundles with `sdt context rm`;
 purge explicitly with `sdt context clean`.

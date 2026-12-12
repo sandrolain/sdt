@@ -1,8 +1,8 @@
 /**
  * The pet library, vendored for the agent panel.
  *
- * Source: `context/refs/react/pet-react/` (this project's own material; the prototypes in
- * `context/refs/react/pet/` are its origin). The copy is behaviour-identical to the
+ * Source: `context/.refs/react/pet-react/` (this project's own material; the prototypes in
+ * `context/.refs/react/pet/` are its origin). The copy is behaviour-identical to the
  * reference — the three `STATES` tables are untouched — with comments translated and the
  * still mode the panel's motion doctrine needs.
  *

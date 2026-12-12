@@ -35,7 +35,7 @@ counts as available only when it launches (an exec probe, never a PATH lookup),
 and a tool that fails, times out or produces no markdown advances the chain.
 
 Markdown goes to stdout to read. --keep stores the document under
-context/refs/converted/<slug>-<sha256[:12]>.md with provenance frontmatter
+context/.refs/converted/<slug>-<sha256[:12]>.md with provenance frontmatter
 and prints the path, then the routing counts the ingestion doctrine asks for —
 section-level headings (markdown levels 2 and 3 of the conversion) and the
 conversion's lines — so the receipt is measured here, never by hand;
@@ -56,7 +56,7 @@ var doc2mdListCmd = &cobra.Command{
 	Use:   useList,
 	Short: "List the kept converted documents",
 	Long: `List the kept converted corpus. The rows are read from the per-file
-frontmatter under context/refs/converted/ (never from index.md), so the
+frontmatter under context/.refs/converted/ (never from index.md), so the
 projection can never become a second source of truth. --format json|yaml
 prints the machine view and adds each artifact's routing counts
 (section_headings, lines) measured on the file, so older keeps can be
@@ -73,7 +73,7 @@ var doc2mdSetCmd = &cobra.Command{
 	Use:   "set <file>",
 	Short: "Enrich a kept document's summary and links",
 	Long: `Set the summary and links of a kept document and refresh both index
-projections. <file> is the basename of a file under context/refs/converted/
+projections. <file> is the basename of a file under context/.refs/converted/
 (or a path inside it). It is the only mutator of the kept corpus; a document
 with no relation simply carries no links.
 
@@ -87,7 +87,7 @@ Examples:
 var doc2mdReindexCmd = &cobra.Command{
 	Use:   "reindex",
 	Short: "Regenerate the converted-corpus index projections",
-	Long: `Regenerate context/refs/converted/index.md and index.json from the per-file
+	Long: `Regenerate context/.refs/converted/index.md and index.json from the per-file
 frontmatter. Neither file is written when unchanged.
 
 Examples:
@@ -261,7 +261,7 @@ func outputDoc2mdSingle(cmd *cobra.Command, results []doc2md.Result, keep bool, 
 	}
 }
 
-// writeDoc2mdFile keeps the conversion under context/refs/converted/ or writes
+// writeDoc2mdFile keeps the conversion under context/.refs/converted/ or writes
 // it to the explicit --output-file path, always with the provenance frontmatter.
 func writeDoc2mdFile(input string, res doc2md.Result, keep bool, outputFile, name string, force bool) (string, error) {
 	doc := doc2md.Document{Source: input, Name: name, Converter: res.Converter, Markdown: res.Markdown, Force: force}
@@ -511,7 +511,7 @@ func init() {
 	doc2mdCmd.Flags().Bool("force", false, "Allow a rewrite of an existing kept artifact whose bytes would change (the citing documents are named either way)")
 	doc2mdSetCmd.Flags().Bool("force", false, "Allow a byte-changing frontmatter rewrite of a cited artifact (the citing documents are named either way)")
 	doc2mdCmd.Flags().String("tool", "", "Pin one converter (anydoc, docling, markitdown)")
-	doc2mdCmd.Flags().Bool("keep", false, "Keep the document under context/refs/converted/ with provenance frontmatter")
+	doc2mdCmd.Flags().Bool("keep", false, "Keep the document under context/.refs/converted/ with provenance frontmatter")
 	doc2mdCmd.Flags().String("glob", "", "With --dir, convert only the documents matching this glob (the sdt find dialect)")
 	doc2mdCmd.Flags().String("name", "", "Override the kept filename stem (with --keep)")
 	doc2mdCmd.Flags().String("output-file", "", "Write the document to an explicit path instead of stdout")

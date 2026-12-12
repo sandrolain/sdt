@@ -48,7 +48,7 @@ var repoCmd = &cobra.Command{
 	Long:  "Capture a public repository source sheet at its pinned commit, inspect a pinned tree, or restore a missing capture. Repository files are treated as data and are never executed.",
 }
 
-var repoCaptureCmd = &cobra.Command{Use: "capture <source-sheet>", Short: "Capture the pinned commit from a source sheet", Long: "Fetch the source sheet's public HTTPS repository URL at its full commit pin and archive it under context/refs/_repositories/. The transfer and archive are limited to 64 MiB and 10,000 files. Submodules, checkout filters, symlinks and special files are not materialized. Git archive attributes may exclude or substitute files; the receipt lists these limits. Repository content is never executed.", Args: cobra.ExactArgs(1), RunE: runRepoCapture}
+var repoCaptureCmd = &cobra.Command{Use: "capture <source-sheet>", Short: "Capture the pinned commit from a source sheet", Long: "Fetch the source sheet's public HTTPS repository URL at its full commit pin and archive it under context/.refs/_repositories/. The transfer and archive are limited to 64 MiB and 10,000 files. Submodules, checkout filters, symlinks and special files are not materialized. Git archive attributes may exclude or substitute files; the receipt lists these limits. Repository content is never executed.", Args: cobra.ExactArgs(1), RunE: runRepoCapture}
 var repoRestoreCmd = &cobra.Command{Use: "restore <source-sheet>", Short: "Restore a missing pinned repository capture", Long: "Restore a source sheet whose status is gone using only its public URL and full commit pin. The validated destination must not already exist. The free-form restore field is never executed; capture limitations are included in the receipt.", Args: cobra.ExactArgs(1), RunE: runRepoRestore}
 var repoStatusCmd = &cobra.Command{Use: ctxMapStatus, Short: "Show the current repository's concise working-tree status", Args: cobra.NoArgs, RunE: runRepoLocal}
 var repoDiffCmd = &cobra.Command{Use: repoDiffName, Short: "Show the current repository's diff against HEAD", Args: cobra.NoArgs, RunE: runRepoLocal}
@@ -225,7 +225,7 @@ func repoDirectoryUsage(root string) (int, int64, error) {
 }
 
 func repoTemporary(root string, fn func(string) error) (retErr error) {
-	tmpRoot := filepath.Join(root, "context", "tmp")
+	tmpRoot := filepath.Join(root, "context", ".tmp")
 	if err := validateRepoDestination(root, tmpRoot); err != nil {
 		return err
 	}
@@ -245,7 +245,7 @@ func repoArchivePath(root string, source repoSource) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(root, "context", "refs", "_repositories", host, owner, name, strings.ToLower(source.commit)), nil
+	return filepath.Join(root, "context", ".refs", "_repositories", host, owner, name, strings.ToLower(source.commit)), nil
 }
 
 func validateRepoDestination(root, dest string) error {

@@ -117,8 +117,8 @@ var roleLayoutIgnoredDirs = map[string]bool{
 	"dist":               true,
 	"node_modules":       true,
 	"vendor":             true,
-	"tmp":                true,
-	"refs":               true,
+	".tmp":               true,
+	".refs":              true,
 }
 
 // repoTopLevelDirs returns the visible top-level directories of the current
