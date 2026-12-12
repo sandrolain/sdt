@@ -1,4 +1,4 @@
-package research
+package websearch
 
 import (
 	"context"
@@ -12,9 +12,31 @@ import (
 
 // SearchResult is one discovery hit, normalized across providers.
 type SearchResult struct {
-	URL     string
-	Title   string
-	Snippet string
+	URL          string
+	CanonicalURL string
+	Title        string
+	Snippet      string
+}
+
+type QueryOptions struct {
+	Language   string
+	Categories []string
+	Engines    []string
+	TimeRange  string
+}
+
+func (o QueryOptions) Validate() error {
+	if o.TimeRange != "" && o.TimeRange != "day" && o.TimeRange != "month" && o.TimeRange != "year" {
+		return fmt.Errorf("unsupported time range %q (use day, month, or year)", o.TimeRange)
+	}
+	for _, values := range [][]string{o.Categories, o.Engines} {
+		for _, value := range values {
+			if strings.TrimSpace(value) == "" {
+				return errors.New("category and engine values must not be empty")
+			}
+		}
+	}
+	return nil
 }
 
 // SearchUsage is the provider's credit/concurrency reading around a search.
@@ -75,7 +97,7 @@ func (p *FirecrawlProvider) Search(ctx context.Context, query string, limit int)
 	}
 	data, err := p.client.Search(ctx, query, opts)
 	if err != nil {
-		return nil, mapFirecrawlError(err)
+		return nil, MapFirecrawlError(err)
 	}
 	if data == nil {
 		return nil, nil
@@ -95,7 +117,7 @@ func (p *FirecrawlProvider) Search(ctx context.Context, query string, limit int)
 func (p *FirecrawlProvider) CreditUsage(ctx context.Context) (int, error) {
 	usage, err := p.client.GetCreditUsage(ctx)
 	if err != nil {
-		return -1, mapFirecrawlError(err)
+		return -1, MapFirecrawlError(err)
 	}
 	if usage == nil {
 		return -1, nil
@@ -113,7 +135,7 @@ func (p *FirecrawlProvider) Concurrency(ctx context.Context) (int, int) {
 }
 
 // mapFirecrawlError turns the SDK's typed errors into one clear message.
-func mapFirecrawlError(err error) error {
+func MapFirecrawlError(err error) error {
 	var auth *firecrawl.AuthenticationError
 	var rate *firecrawl.RateLimitError
 	var timeout *firecrawl.JobTimeoutError
@@ -128,6 +150,8 @@ func mapFirecrawlError(err error) error {
 		return err
 	}
 }
+
+func mapFirecrawlError(err error) error { return MapFirecrawlError(err) }
 
 // stringField reads a string field from a loosely-typed SDK result map.
 func stringField(m map[string]interface{}, key string) string {

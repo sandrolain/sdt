@@ -1,7 +1,6 @@
 # https://goreleaser.com
 version: 2
 project_name: sdt
-
 before:
   hooks:
     - go mod tidy
@@ -11,6 +10,23 @@ builds:
   - id: sdt
     main: ./cli
     binary: sdt
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{.Version}} -X main.commit={{.Commit}} -X
+        main.date={{.Date}}
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+
+  - id: sdtweb
+    main: ./cmd/sdtweb
+    binary: sdtweb
     env:
       - CGO_ENABLED=0
     flags:

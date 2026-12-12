@@ -5,6 +5,7 @@ vars:
   BINARY_PATH: ./bin/{{.BINARY_NAME}}
   VIEWER_BINARY: ./bin/sdtviewer
   AGENT_BINARY: ./bin/sdtagent
+  SDTWEB_BINARY: ./bin/sdtweb
   DOCKER_IMAGE: sandrolain/sdt
   VERSION:
     sh: git tag --sort=-version:refname | head -n 1 || echo "v0.0.0"
@@ -47,9 +48,10 @@ tasks:
       - upx --best --lzma {{.BINARY_PATH}}
 
   build-all:
-    desc: Build sdt, sdtagent, sdtviewer and the WASM tools
+    desc: Build sdt, sdtweb, sdtagent, sdtviewer and the WASM tools
     cmds:
       - task: build
+      - task: build-sdtweb
       - task: build-agent
       - task: build-viewer
       - task: wasm-build
@@ -59,6 +61,21 @@ tasks:
     deps: [verify:vars]
     cmds:
       - go build -ldflags="-s -w -X main.version={{.VERSION}} -X main.commit={{.COMMIT}} -X main.date={{.BUILD_DATE}}" -o {{.AGENT_BINARY}} "./agent"
+
+  build-sdtweb:
+    desc: Build the standalone web search and capture CLI
+    deps: [verify:vars]
+    sources:
+      - "cmd/sdtweb/**/*.go"
+      - "internal/webcli/**/*.go"
+      - "internal/webcapture/**/*.go"
+      - "internal/websearch/**/*.go"
+      - "go.mod"
+      - "go.sum"
+    generates:
+      - "{{.SDTWEB_BINARY}}"
+    cmds:
+      - go build -ldflags="-s -w -X main.version={{.VERSION}} -X main.commit={{.COMMIT}} -X main.date={{.BUILD_DATE}}" -o {{.SDTWEB_BINARY}} "./cmd/sdtweb"
 
   # Web SPA + viewer tasks
   web-install:
@@ -103,15 +120,24 @@ tasks:
       - ./bin/sdtviewer serve
 
   install:
-    desc: Install the CLI with version metadata from a clean Git checkout
-    deps: [build]
+    desc: Install sdt and sdtweb with version metadata from a clean Git checkout
+    deps: [build, build-sdtweb]
     cmds:
       - |
         sh -c 'if [ -n "$(git status --porcelain)" ]; then echo "refusing versioned install: working tree is dirty" >&2; exit 1; fi'
       - cp {{.BINARY_PATH}} $(go env GOPATH)/bin/sdt
+      - cp {{.SDTWEB_BINARY}} $(go env GOPATH)/bin/sdtweb
+
+  install-sdtweb:
+    desc: Install only sdtweb with version metadata from a clean Git checkout
+    deps: [build-sdtweb]
+    cmds:
+      - |
+        sh -c 'if [ -n "$(git status --porcelain)" ]; then echo "refusing versioned install: working tree is dirty" >&2; exit 1; fi'
+      - cp {{.SDTWEB_BINARY}} $(go env GOPATH)/bin/sdtweb
 
   build-and-install:
-    desc: Build and install all three SDT executables with version metadata
+    desc: Build and install all SDT executables with version metadata
     cmds:
       - task: install
       - task: install-agent

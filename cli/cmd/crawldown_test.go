@@ -512,6 +512,37 @@ func TestCrawldownCommand_MultipleURLsStdout(t *testing.T) {
 	}
 }
 
+func TestCrawldownCommand_ArticleMarkdownFixture(t *testing.T) {
+	resetCrawldownFlags()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/article", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(w, `<html><head><title>Fixture article</title></head><body><nav>FIXTURE_NAV</nav><main><article><h1>Acqua e clima</h1><p>La città misura le precipitazioni e pubblica dati ogni settimana.</p><p><a href="/report">Rapporto pubblico</a></p><pre><code>printf EXEMPLAR_CODE</code></pre><table><tr><th>Mode</th><th>Value</th></tr><tr><td>EXEMPLAR_CELL</td><td>strict</td></tr></table></article></main><footer>FIXTURE_FOOTER</footer></body></html>`)
+	})
+	srv := newTestServer(t, mux)
+	t.Cleanup(srv.Close)
+
+	buf := new(bytes.Buffer)
+	rootCmd.SetOut(buf)
+	rootCmd.SetErr(new(bytes.Buffer))
+	defer func() {
+		rootCmd.SetOut(nil)
+		rootCmd.SetErr(nil)
+	}()
+	rootCmd.SetArgs([]string{"crawldown", "--no-frontmatter", srv.URL + "/article"})
+	if err := rootCmd.Execute(); err != nil {
+		t.Fatalf("crawldown fixture failed: %v", err)
+	}
+
+	got := strings.ReplaceAll(buf.String(), srv.URL, "FIXTURE_ORIGIN")
+	want := "# Fixture article\n\n## Acqua e clima\n\nLa città misura le precipitazioni e pubblica dati ogni settimana.\n\n" +
+		"[Rapporto pubblico](FIXTURE_ORIGIN/report)\n\n```\nprintf EXEMPLAR_CODE\n```\n\n" +
+		"| Mode | Value |\n| --- | --- |\n| EXEMPLAR\\_CELL | strict |\n"
+	if strings.TrimSuffix(got, "\n") != strings.TrimSuffix(want, "\n") {
+		t.Errorf("unexpected Markdown fixture output\nwant:\n%s\ngot:\n%s", want, got)
+	}
+}
+
 func TestCrawldownCommand_CaptureMultipleURLs(t *testing.T) {
 	resetCrawldownFlags()
 	srv := newCrawldownTestServer(t)

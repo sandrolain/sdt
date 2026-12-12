@@ -1,4 +1,4 @@
-package research
+package websearch
 
 import (
 	"context"
@@ -8,7 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // env returns a getenv that knows only the variables a test declares.
@@ -191,6 +193,126 @@ func TestSearxngRequestShape(t *testing.T) {
 	}
 	if query != "go vector store" || len(results) != 1 || results[0].Snippet != "searx snippet" {
 		t.Fatalf("query = %q results = %+v", query, results)
+	}
+}
+
+func TestSearxngFilterSerialization(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		for key, want := range map[string]string{"q": "!google !duckduckgo query", "language": "it-IT", "categories": "general,news", "time_range": "day"} {
+			if got := q.Get(key); got != want {
+				t.Errorf("%s = %q, want %q", key, got, want)
+			}
+		}
+		if q.Has("engines") {
+			t.Errorf("engines parameter is not part of the documented API: %v", q)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"results": []map[string]string{{"url": "https://example.com/a?utm_source=x", "title": "A"}, {"url": "https://example.com/a", "title": "duplicate"}}})
+	}))
+	defer server.Close()
+	p := &httpProvider{name: ProviderSearxng, endpoint: server.URL, client: server.Client()}
+	results, err := p.SearchWithOptions(context.Background(), "query", 5, QueryOptions{Language: "it-IT", Categories: []string{"general", "news"}, Engines: []string{"google", "duckduckgo"}, TimeRange: "day"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 2 {
+		t.Fatalf("direct provider results=%d, deduplication belongs to the provider set", len(results))
+	}
+}
+
+func TestQueryOptionsRejectUnknownTimeRange(t *testing.T) {
+	if err := (QueryOptions{TimeRange: "recent"}).Validate(); err == nil {
+		t.Fatal("unsupported time range accepted")
+	}
+}
+
+func TestHTTPProviderRetriesTransientStatus(t *testing.T) {
+	previous := waitProviderRetry
+	waitProviderRetry = func(context.Context, time.Duration) error { return nil }
+	defer func() { waitProviderRetry = previous }()
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		if calls == 1 {
+			http.Error(w, "backoff", http.StatusServiceUnavailable)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"results": []map[string]string{{"url": "https://example.com/a"}}})
+	}))
+	defer server.Close()
+	p := &httpProvider{name: ProviderSearxng, endpoint: server.URL, client: server.Client()}
+	if _, err := p.Search(context.Background(), "q", 1); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 2 {
+		t.Fatalf("calls=%d, want retry after transient response", calls)
+	}
+}
+
+func TestHTTPProviderDoesNotRetryPermanentStatus(t *testing.T) {
+	previous := waitProviderRetry
+	waitProviderRetry = func(context.Context, time.Duration) error { return nil }
+	defer func() { waitProviderRetry = previous }()
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		http.Error(w, "bad request", http.StatusBadRequest)
+	}))
+	defer server.Close()
+	p := &httpProvider{name: ProviderSearxng, endpoint: server.URL, client: server.Client()}
+	if _, err := p.Search(context.Background(), "q", 1); err == nil {
+		t.Fatal("expected permanent status error")
+	}
+	if calls != 1 {
+		t.Fatalf("calls=%d, want no retry", calls)
+	}
+}
+
+func TestHTTPProviderStopsWhenRequestContextExpires(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+	p := &httpProvider{name: ProviderSearxng, endpoint: server.URL, client: server.Client()}
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if _, err := p.Search(ctx, "q", 1); err == nil {
+		t.Fatal("expected deadline error")
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("calls=%d, want no retry after context expiry", got)
+	}
+}
+
+func TestSearchWithOptionsSkipsIncompatibleProvider(t *testing.T) {
+	calls := 0
+	searx := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.URL.Query().Get("time_range") != "month" {
+			t.Errorf("time_range=%q", r.URL.Query().Get("time_range"))
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"results": []map[string]string{{"url": "https://example.com/a"}}})
+	}))
+	defer searx.Close()
+	set, _, err := NewProviderSet([]ProviderConfig{{Provider: ProviderTavily, Endpoint: "http://unused", Key: "k"}, {Provider: ProviderSearxng, Endpoint: searx.URL}}, env(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	results, attempts, err := set.SearchWithOptions(context.Background(), "q", 2, QueryOptions{TimeRange: "month"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || len(attempts) != 2 || !strings.Contains(attempts[0].Skipped, "does not support") || !attempts[1].OK || calls != 1 {
+		t.Fatalf("results=%+v attempts=%+v calls=%d", results, attempts, calls)
+	}
+}
+
+func TestDeduplicateResultsPreservesFirstOriginalURL(t *testing.T) {
+	got := deduplicateResults([]SearchResult{{URL: "https://example.com/a?utm_source=x", Title: "first"}, {URL: "https://example.com/a/", Title: "second"}, {URL: "https://example.com/a?lang=it", Title: "functional"}})
+	if len(got) != 2 || got[0].URL != "https://example.com/a?utm_source=x" || got[0].CanonicalURL != "https://example.com/a" || got[1].URL != "https://example.com/a?lang=it" {
+		t.Fatalf("deduplicated results = %+v", got)
 	}
 }
 

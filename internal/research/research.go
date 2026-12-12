@@ -48,19 +48,20 @@ const (
 // Source is one item of the run: a URL discovered by a search provider or named
 // on the command line, plus the provenance of its acquisition.
 type Source struct {
-	CanonicalURL string `json:"canonical_url" yaml:"canonical_url"`
-	Title        string `json:"title,omitempty" yaml:"title,omitempty"`
-	Snippet      string `json:"snippet,omitempty" yaml:"snippet,omitempty"`
-	Author       string `json:"author,omitempty" yaml:"author,omitempty"`
-	Date         string `json:"date,omitempty" yaml:"date,omitempty"`
-	License      string `json:"license,omitempty" yaml:"license,omitempty"`
-	ContentType  string `json:"content_type,omitempty" yaml:"content_type,omitempty"`
-	Bytes        int64  `json:"bytes,omitempty" yaml:"bytes,omitempty"`
-	SHA256       string `json:"sha256,omitempty" yaml:"sha256,omitempty"`
-	RawPath      string `json:"raw_path,omitempty" yaml:"raw_path,omitempty"`
-	Status       string `json:"status" yaml:"status"`
-	Error        string `json:"error,omitempty" yaml:"error,omitempty"`
-	Retries      int    `json:"retries,omitempty" yaml:"retries,omitempty"`
+	CanonicalURL  string `json:"canonical_url" yaml:"canonical_url"`
+	DiscoveredURL string `json:"discovered_url,omitempty" yaml:"discovered_url,omitempty"`
+	Title         string `json:"title,omitempty" yaml:"title,omitempty"`
+	Snippet       string `json:"snippet,omitempty" yaml:"snippet,omitempty"`
+	Author        string `json:"author,omitempty" yaml:"author,omitempty"`
+	Date          string `json:"date,omitempty" yaml:"date,omitempty"`
+	License       string `json:"license,omitempty" yaml:"license,omitempty"`
+	ContentType   string `json:"content_type,omitempty" yaml:"content_type,omitempty"`
+	Bytes         int64  `json:"bytes,omitempty" yaml:"bytes,omitempty"`
+	SHA256        string `json:"sha256,omitempty" yaml:"sha256,omitempty"`
+	RawPath       string `json:"raw_path,omitempty" yaml:"raw_path,omitempty"`
+	Status        string `json:"status" yaml:"status"`
+	Error         string `json:"error,omitempty" yaml:"error,omitempty"`
+	Retries       int    `json:"retries,omitempty" yaml:"retries,omitempty"`
 }
 
 // Budget records the limits declared for a run and what was consumed.
@@ -237,6 +238,9 @@ func (r *Run) AddSource(s Source) bool {
 		s.Status = StatusDiscovered
 	}
 	s.CanonicalURL = key
+	if s.DiscoveredURL == "" {
+		s.DiscoveredURL = key
+	}
 	r.Sources = append(r.Sources, s)
 	return true
 }

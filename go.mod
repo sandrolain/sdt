@@ -1,6 +1,6 @@
 module github.com/sandrolain/sdt
 
-go 1.27.4
+go 1.27.5
 
 require (
 	codeberg.org/readeck/go-readability/v2 v2.1.3
@@ -35,8 +35,8 @@ require (
 	github.com/vmihailenco/msgpack/v5 v5.4.1
 	github.com/yuin/goldmark/v2 v2.1.16
 	go.yaml.in/yaml/v3 v3.0.6
-	golang.org/x/crypto v0.59.0
-	golang.org/x/net v0.62.0
+	golang.org/x/crypto v0.60.0
+	golang.org/x/net v0.64.0
 	golang.org/x/text v0.44.0
 )
 

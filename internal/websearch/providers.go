@@ -1,4 +1,4 @@
-package research
+package websearch
 
 import (
 	"context"
@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -175,20 +177,79 @@ func (s *ProviderSet) Names() []string {
 // reported: the skipped ones from the declaration, then one attempt per provider tried.
 // When nothing is usable, or every usable provider fails, the error names each reason.
 func (s *ProviderSet) Search(ctx context.Context, query string, limit int) ([]SearchResult, []Attempt, error) {
+	return s.SearchWithOptions(ctx, query, limit, QueryOptions{})
+}
+
+func (s *ProviderSet) SearchWithOptions(ctx context.Context, query string, limit int, options QueryOptions) ([]SearchResult, []Attempt, error) {
+	if err := options.Validate(); err != nil {
+		return nil, nil, err
+	}
 	attempts := append([]Attempt(nil), s.skipped...)
 	if len(s.providers) == 0 {
 		return nil, attempts, fmt.Errorf("%w: %s", ErrNoProvider, attemptSentence(attempts))
 	}
 	for _, provider := range s.providers {
-		results, err := provider.Search(ctx, query, limit)
+		var results []SearchResult
+		var err error
+		if options.Language != "" || len(options.Categories) > 0 || len(options.Engines) > 0 || options.TimeRange != "" {
+			if provider.Name() != ProviderSearxng {
+				attempts = append(attempts, Attempt{Provider: provider.Name(), Skipped: "does not support requested search filters"})
+				continue
+			}
+			optionProvider, ok := provider.(interface {
+				SearchWithOptions(context.Context, string, int, QueryOptions) ([]SearchResult, error)
+			})
+			if !ok {
+				attempts = append(attempts, Attempt{Provider: provider.Name(), Skipped: "does not support requested search filters"})
+				continue
+			}
+			results, err = optionProvider.SearchWithOptions(ctx, query, limit, options)
+		} else {
+			results, err = provider.Search(ctx, query, limit)
+		}
 		if err != nil {
 			attempts = append(attempts, Attempt{Provider: provider.Name(), Error: err.Error()})
 			continue
 		}
 		attempts = append(attempts, Attempt{Provider: provider.Name(), OK: true})
-		return results, attempts, nil
+		return deduplicateResults(results), attempts, nil
 	}
 	return nil, attempts, fmt.Errorf("%w: %s", ErrNoProvider, attemptSentence(attempts))
+}
+
+func deduplicateResults(results []SearchResult) []SearchResult {
+	seen := make(map[string]struct{}, len(results))
+	out := make([]SearchResult, 0, len(results))
+	for _, result := range results {
+		if result.URL == "" {
+			continue
+		}
+		canonical := canonicalResultURL(result.URL)
+		if _, ok := seen[canonical]; ok {
+			continue
+		}
+		seen[canonical] = struct{}{}
+		result.CanonicalURL = canonical
+		out = append(out, result)
+	}
+	return out
+}
+
+func canonicalResultURL(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" {
+		return strings.TrimSuffix(strings.TrimSpace(raw), "/")
+	}
+	query := u.Query()
+	for key := range query {
+		lower := strings.ToLower(key)
+		if strings.HasPrefix(lower, "utm_") || lower == "fbclid" || lower == "gclid" {
+			query.Del(key)
+		}
+	}
+	u.RawQuery = query.Encode()
+	u.Fragment = ""
+	return strings.TrimSuffix(u.String(), "/")
 }
 
 // CreditUsage reports the remaining credits of the first usable provider, which is the one
@@ -275,22 +336,116 @@ func (p *httpProvider) postJSON(ctx context.Context, path string, headers map[st
 }
 
 func (p *httpProvider) do(req *http.Request, out any) error {
-	resp, err := p.client.Do(req)
-	if err != nil {
-		return fmt.Errorf("%s: %w", p.name, err)
+	ctx, cancel := context.WithTimeout(req.Context(), 30*time.Second)
+	defer cancel()
+	for attempt := 0; attempt <= 2; attempt++ {
+		resp, err := p.sendAttempt(ctx, req, attempt)
+		if err != nil {
+			retry, retryErr := p.retryTransportFailure(ctx, attempt, err)
+			if retryErr != nil {
+				return retryErr
+			}
+			if retry {
+				continue
+			}
+			return fmt.Errorf("%s: %w", p.name, err)
+		}
+		retry, responseErr := p.processResponse(ctx, resp, attempt, out)
+		if responseErr != nil {
+			return responseErr
+		}
+		if !retry {
+			return nil
+		}
 	}
-	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // read-only body
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-	if err != nil {
-		return fmt.Errorf("%s: read response: %w", p.name, err)
+	return fmt.Errorf("%s: retry limit exhausted", p.name)
+}
+
+func (p *httpProvider) sendAttempt(ctx context.Context, req *http.Request, attempt int) (*http.Response, error) {
+	current := req.Clone(ctx)
+	if attempt > 0 && req.Body != nil {
+		body, err := req.GetBody()
+		if err != nil {
+			return nil, fmt.Errorf("%s: retry request: %w", p.name, err)
+		}
+		current.Body = body
 	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("%s: HTTP %d: %s", p.name, resp.StatusCode, snippet(data))
+	return p.client.Do(current)
+}
+
+func (p *httpProvider) retryTransportFailure(ctx context.Context, attempt int, err error) (bool, error) {
+	if ctx.Err() != nil {
+		return false, fmt.Errorf("%s: %w", p.name, ctx.Err())
 	}
-	if err := json.Unmarshal(data, out); err != nil {
-		return fmt.Errorf("%s: decode response: %w", p.name, err)
+	var networkError net.Error
+	if !errors.As(err, &networkError) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return false, nil
 	}
-	return nil
+	if attempt == 2 {
+		return false, fmt.Errorf("%s: %w", p.name, err)
+	}
+	if err := waitProviderRetry(ctx, time.Duration(attempt+1)*100*time.Millisecond); err != nil {
+		return false, fmt.Errorf("%s: %w", p.name, err)
+	}
+	return true, nil
+}
+
+func (p *httpProvider) processResponse(ctx context.Context, resp *http.Response, attempt int, out any) (bool, error) {
+	data, readErr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	closeErr := resp.Body.Close()
+	if readErr != nil {
+		return false, fmt.Errorf("%s: read response: %w", p.name, readErr)
+	}
+	if closeErr != nil {
+		return false, fmt.Errorf("%s: close response: %w", p.name, closeErr)
+	}
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		if err := json.Unmarshal(data, out); err != nil {
+			return false, fmt.Errorf("%s: decode response: %w", p.name, err)
+		}
+		return false, nil
+	}
+	if !retryableStatus(resp.StatusCode) || attempt == 2 {
+		return false, fmt.Errorf("%s: HTTP %d: %s", p.name, resp.StatusCode, snippet(data))
+	}
+	if err := waitProviderRetry(ctx, retryDelay(resp.Header.Get("Retry-After"), attempt)); err != nil {
+		return false, fmt.Errorf("%s: %w", p.name, err)
+	}
+	return true, nil
+}
+
+var waitProviderRetry = func(ctx context.Context, delay time.Duration) error {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+func retryableStatus(code int) bool { return code == http.StatusTooManyRequests || code >= 500 }
+
+func retryDelay(header string, attempt int) time.Duration {
+	if seconds, err := strconv.Atoi(strings.TrimSpace(header)); err == nil && seconds >= 0 {
+		d := time.Duration(seconds) * time.Second
+		if d > 2*time.Second {
+			return 2 * time.Second
+		}
+		return d
+	}
+	if at, err := http.ParseTime(strings.TrimSpace(header)); err == nil {
+		d := time.Until(at)
+		if d < 0 {
+			return 0
+		}
+		if d > 2*time.Second {
+			return 2 * time.Second
+		}
+		return d
+	}
+	return time.Duration(attempt+1) * 100 * time.Millisecond
 }
 
 func snippet(data []byte) string {
@@ -355,7 +510,36 @@ func (p *httpProvider) searchExa(ctx context.Context, query string, limit int) (
 }
 
 func (p *httpProvider) searchSearxng(ctx context.Context, query string) ([]SearchResult, error) {
-	endpoint := p.endpoint + "/search?q=" + url.QueryEscape(query) + "&format=json"
+	return p.searchSearxngWithOptions(ctx, query, QueryOptions{})
+}
+
+func (p *httpProvider) SearchWithOptions(ctx context.Context, query string, _ int, options QueryOptions) ([]SearchResult, error) {
+	if p.name != ProviderSearxng {
+		return nil, fmt.Errorf("%s: does not support requested search filters", p.name)
+	}
+	return p.searchSearxngWithOptions(ctx, query, options)
+}
+
+func (p *httpProvider) searchSearxngWithOptions(ctx context.Context, query string, options QueryOptions) ([]SearchResult, error) {
+	if len(options.Engines) > 0 {
+		engineQueries := make([]string, 0, len(options.Engines)+1)
+		for _, engine := range options.Engines {
+			engineQueries = append(engineQueries, "!"+strings.TrimSpace(engine))
+		}
+		engineQueries = append(engineQueries, query)
+		query = strings.Join(engineQueries, " ")
+	}
+	values := url.Values{"q": {query}, "format": {"json"}}
+	if options.Language != "" {
+		values.Set("language", options.Language)
+	}
+	if len(options.Categories) > 0 {
+		values.Set("categories", strings.Join(options.Categories, ","))
+	}
+	if options.TimeRange != "" {
+		values.Set("time_range", options.TimeRange)
+	}
+	endpoint := p.endpoint + "/search?" + values.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, fmt.Errorf("searxng: build request: %w", err)

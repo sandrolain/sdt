@@ -3,6 +3,7 @@ package crawler
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/xml"
 	"io"
 	"log/slog"
@@ -35,11 +36,21 @@ type sitemapIndex struct {
 // recursion, capped at maxSitemapURLs and filtered by the crawler's
 // allow/exclude predicates. It is best-effort: any failure returns what was
 // found so far, never an error, so the BFS still proceeds.
-func discoverSitemapURLs(base *url.URL, userAgent string, timeout time.Duration, allowed func(string) bool) []string {
-	client := &http.Client{Timeout: timeout}
+func discoverSitemapURLs(base *url.URL, userAgent string, timeout time.Duration, allowed func(string) bool, clients ...*http.Client) []string {
+	var client *http.Client
+	if len(clients) > 0 {
+		client = clients[0]
+	}
+	return discoverSitemapURLsContext(context.Background(), base, userAgent, timeout, allowed, client)
+}
+
+func discoverSitemapURLsContext(ctx context.Context, base *url.URL, userAgent string, timeout time.Duration, allowed func(string) bool, client *http.Client) []string {
+	if client == nil {
+		client = &http.Client{Timeout: timeout}
+	}
 	origin := base.Scheme + "://" + base.Host
 
-	locs := robotsSitemaps(client, origin, userAgent)
+	locs := robotsSitemaps(ctx, client, origin, userAgent, timeout)
 	if len(locs) == 0 {
 		locs = []string{origin + "/sitemap.xml"}
 	}
@@ -50,7 +61,7 @@ func discoverSitemapURLs(base *url.URL, userAgent string, timeout time.Duration,
 		if len(out) >= maxSitemapURLs {
 			break
 		}
-		data := fetchSitemap(client, loc, userAgent)
+		data := fetchSitemap(ctx, client, loc, userAgent, timeout)
 		if data == nil {
 			continue
 		}
@@ -59,7 +70,7 @@ func discoverSitemapURLs(base *url.URL, userAgent string, timeout time.Duration,
 				if len(out) >= maxSitemapURLs {
 					break
 				}
-				if cd := fetchSitemap(client, child, userAgent); cd != nil {
+				if cd := fetchSitemap(ctx, client, child, userAgent, timeout); cd != nil {
 					appendUnique(&out, seen, sitemapURLs(cd), allowed)
 				}
 			}
@@ -75,8 +86,8 @@ func discoverSitemapURLs(base *url.URL, userAgent string, timeout time.Duration,
 }
 
 // robotsSitemaps returns the `Sitemap:` locations declared in robots.txt.
-func robotsSitemaps(client *http.Client, origin, userAgent string) []string {
-	data := fetchSitemap(client, origin+"/robots.txt", userAgent)
+func robotsSitemaps(ctx context.Context, client *http.Client, origin, userAgent string, timeout time.Duration) []string {
+	data := fetchSitemap(ctx, client, origin+"/robots.txt", userAgent, timeout)
 	if data == nil {
 		return nil
 	}
@@ -92,8 +103,14 @@ func robotsSitemaps(client *http.Client, origin, userAgent string) []string {
 }
 
 // fetchSitemap GETs one sitemap/robots URL; nil on any failure.
-func fetchSitemap(client *http.Client, u, userAgent string) []byte {
-	req, err := http.NewRequest(http.MethodGet, u, nil)
+func fetchSitemap(ctx context.Context, client *http.Client, u, userAgent string, timeout time.Duration) []byte {
+	requestCtx := ctx
+	var cancel context.CancelFunc
+	if timeout > 0 {
+		requestCtx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
+	req, err := http.NewRequestWithContext(requestCtx, http.MethodGet, u, nil)
 	if err != nil {
 		return nil
 	}

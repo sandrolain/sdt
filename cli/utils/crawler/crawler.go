@@ -1,6 +1,7 @@
 package crawler
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -43,10 +44,12 @@ type Page struct {
 
 // Options defines crawler configuration.
 type Options struct {
+	HTTPClient          *http.Client
 	MaxDepth            int
 	AllowedDomains      []string
 	UserAgent           string
 	IgnoreRobotsTxt     bool
+	RespectRobotsTxt    bool
 	FollowExternalLinks bool
 	SinglePage          bool
 	DownloadDocuments   bool
@@ -129,6 +132,9 @@ func NewCrawler(startURL string, opts Options) (*Crawler, error) {
 	if opts.MaxDocumentBytes <= 0 {
 		opts.MaxDocumentBytes = defaultMaxDocumentBytes
 	}
+	if opts.RequestDelay > 0 {
+		opts.HTTPClient = withHostPacing(opts.HTTPClient, time.Duration(opts.RequestDelay)*time.Second)
+	}
 
 	allowedDomains := opts.AllowedDomains
 	if len(allowedDomains) == 0 && !opts.FollowExternalLinks {
@@ -144,12 +150,13 @@ func NewCrawler(startURL string, opts Options) (*Crawler, error) {
 	)
 
 	c.SetRequestTimeout(time.Duration(opts.RequestTimeout) * time.Second)
+	if opts.HTTPClient != nil {
+		c.SetClient(opts.HTTPClient)
+	}
 
 	if opts.RequestDelay > 0 {
 		if err := c.Limit(&colly.LimitRule{
 			DomainGlob:  "*",
-			Delay:       time.Duration(opts.RequestDelay) * time.Second,
-			RandomDelay: time.Duration(opts.RequestDelay/2) * time.Second,
 			Parallelism: 2,
 		}); err != nil {
 			return nil, fmt.Errorf("set rate limit: %w", err)
@@ -169,11 +176,12 @@ func NewCrawler(startURL string, opts Options) (*Crawler, error) {
 	)
 
 	docCollector.SetRequestTimeout(time.Duration(opts.RequestTimeout) * time.Second)
+	if opts.HTTPClient != nil {
+		docCollector.SetClient(opts.HTTPClient)
+	}
 	if opts.RequestDelay > 0 {
 		if err := docCollector.Limit(&colly.LimitRule{
 			DomainGlob:  "*",
-			Delay:       time.Duration(opts.RequestDelay) * time.Second,
-			RandomDelay: time.Duration(opts.RequestDelay/2) * time.Second,
 			Parallelism: 2,
 		}); err != nil {
 			return nil, fmt.Errorf("set document rate limit: %w", err)
@@ -187,9 +195,10 @@ func NewCrawler(startURL string, opts Options) (*Crawler, error) {
 		}
 	}
 
-	if opts.IgnoreRobotsTxt {
-		c.IgnoreRobotsTxt = true
-		docCollector.IgnoreRobotsTxt = true
+	if opts.IgnoreRobotsTxt || opts.RespectRobotsTxt {
+		ignore := opts.IgnoreRobotsTxt
+		c.IgnoreRobotsTxt = ignore
+		docCollector.IgnoreRobotsTxt = ignore
 	}
 
 	// Decode non-UTF8 pages (colly's default is off); cap a document body at the
@@ -217,6 +226,18 @@ func (c *Crawler) OnPage(callback PageCallback) {
 
 // Start begins the crawling process and blocks until completion.
 func (c *Crawler) Start() error {
+	return c.StartContext(context.Background())
+}
+
+// StartContext begins crawling with request cancellation from ctx.
+func (c *Crawler) StartContext(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	c.collector.Context = ctx
+	if c.documentCollector != nil {
+		c.documentCollector.Context = ctx
+	}
 	c.setupCallbacks()
 
 	// Seed the crawl from the site's sitemaps (bounded, best-effort) before the
@@ -224,11 +245,13 @@ func (c *Crawler) Start() error {
 	// seed goes through the same allow/exclude predicates as a discovered link,
 	// so --sitemap cannot fetch what the user excluded.
 	if c.options.Sitemap && !c.options.SinglePage {
-		seeds := discoverSitemapURLs(
+		seeds := discoverSitemapURLsContext(
+			ctx,
 			c.baseURL,
 			c.options.UserAgent,
 			time.Duration(c.options.RequestTimeout)*time.Second,
 			c.allowed,
+			c.options.HTTPClient,
 		)
 		for _, u := range seeds {
 			if !c.allowed(u) {

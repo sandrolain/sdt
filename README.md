@@ -28,7 +28,9 @@ Download the archive for your macOS or Linux architecture and `checksums.txt` fr
 [latest release](https://github.com/sandrolain/sdt/releases/latest). Calculate the
 archive's SHA-256 (`shasum -a 256 <archive>` on macOS, `sha256sum <archive>` on Linux)
 and compare it with the matching filename in `checksums.txt`. Then unpack the archive
-and place `sdt`, `sdtagent` and `sdtviewer` in a directory on `PATH`.
+and place `sdt`, `sdtagent` and `sdtviewer` in a directory on `PATH`. The archive
+also includes the project-independent `sdtweb` executable; install only that binary
+when you need standalone web search and capture.
 
 Confirm the installed executables are reachable:
 
@@ -36,9 +38,10 @@ Confirm the installed executables are reachable:
 sdt version
 sdtagent version
 sdtviewer --version
+sdtweb --version
 ```
 
-To build and install all three from source, install Go 1.27.4 or later,
+To build and install all four from source, install Go 1.27.4 or later,
 [Bun](https://bun.sh/), and Task (go-task). Start from a clean checkout: the
 versioned install refuses a dirty working tree, so commit or stash local changes
 first.
@@ -46,7 +49,7 @@ first.
 ```bash
 git clone https://github.com/sandrolain/sdt
 cd sdt
-task build-and-install # installs sdt, sdtagent and sdtviewer to GOPATH/bin
+task build-and-install # installs sdt, sdtweb, sdtagent and sdtviewer to GOPATH/bin
 ```
 
 Then initialize a project:
@@ -79,8 +82,12 @@ sdtviewer serve --open
 | Executable | Owns |
 |---|---|
 | `sdt` | Project setup, document and corpus commands, generated project assets |
+| `sdtweb` | Project-independent web search and Markdown capture |
 | `sdtagent` | ACP sessions, task execution and management, and the project Coordinator service |
 | `sdtviewer` | Browser UI, corpus HTTP API and same-origin browser boundary; proxies agent chat to `sdtagent` over the project socket |
+
+See [the standalone web CLI guide](docs/sdtweb.md) for provider configuration,
+URL-list capture, output formats and exit codes.
 
 The project Coordinator broker and timer commands are owned by `sdtagent`
 under `sdtagent coordinator`. The service processes durable project events

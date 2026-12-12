@@ -14,6 +14,7 @@ import (
 	"github.com/goccy/go-yaml"
 	"github.com/sandrolain/sdt/cli/utils/converter"
 	"github.com/sandrolain/sdt/cli/utils/crawler"
+	"github.com/sandrolain/sdt/internal/webcapture"
 	"github.com/spf13/cobra"
 )
 
@@ -124,15 +125,6 @@ func validateCrawldownFlags(cmd *cobra.Command, mode crawldownMode) error {
 // capturedPage is one fetched page plus the Markdown body, the capture
 // timestamp recorded in its frontmatter, the linked documents fetched when
 // --download-docs is set, and the crawler's error count.
-type capturedPage struct {
-	Page      crawler.Page
-	SavedAt   string
-	Markdown  string
-	Documents []crawler.Document
-	Errors    int64
-	Refused   int64
-}
-
 // captureReceipt is the machine-readable result of a capture, emitted by
 // --format json|yaml. Path is set when the page was written to a file or
 // directory; Markdown is set when the body went to stdout. Kind tells the two
@@ -159,68 +151,6 @@ const (
 type receiptDocument struct {
 	URL  string `json:"url" yaml:"url"`
 	Path string `json:"path,omitempty" yaml:"path,omitempty"`
-}
-
-// fetchSinglePage fetches one URL without following page links and returns the
-// page plus its Markdown body with frontmatter and injected H1, honouring the
-// suppression flags. With downloadDocs its document links are also fetched.
-func fetchSinglePage(targetURL, userAgent string, timeout int, downloadDocs, noFrontmatter, noTitle bool, maxDocumentBytes int, conv *converter.Converter) (capturedPage, error) {
-	c, err := crawler.NewCrawler(targetURL, crawler.Options{
-		MaxDepth:          1,
-		UserAgent:         userAgent,
-		SinglePage:        true,
-		DownloadDocuments: downloadDocs,
-		RequestTimeout:    timeout,
-		MaxDocumentBytes:  maxDocumentBytes,
-		Silent:            true,
-	})
-	if err != nil {
-		return capturedPage{}, err
-	}
-
-	var resultPage *crawler.Page
-	c.OnPage(func(page crawler.Page) {
-		resultPage = &page
-	})
-
-	var documents []crawler.Document
-	c.OnDocument(func(doc crawler.Document) {
-		documents = append(documents, doc)
-	})
-
-	if err := c.Start(); err != nil {
-		return capturedPage{}, err
-	}
-
-	if resultPage == nil {
-		return capturedPage{}, fmt.Errorf("no content received from %s", targetURL)
-	}
-
-	markdown, err := conv.Convert(resultPage.Content)
-	if err != nil {
-		return capturedPage{}, err
-	}
-
-	if !noTitle && resultPage.Title != "" {
-		trimmed := strings.TrimSpace(markdown)
-		if !strings.HasPrefix(trimmed, "# ") {
-			markdown = fmt.Sprintf("# %s\n\n%s", resultPage.Title, markdown)
-		}
-	}
-
-	now := time.Now().UTC()
-	if !noFrontmatter {
-		markdown = buildFrontmatter(*resultPage, now) + markdown
-	}
-
-	return capturedPage{
-		Page:      *resultPage,
-		SavedAt:   now.Format(time.RFC3339),
-		Markdown:  markdown,
-		Documents: documents,
-		Errors:    c.Errors(),
-		Refused:   c.RefusedDocuments(),
-	}, nil
 }
 
 // outputCaptureReceipts writes the capture receipts in the requested --format.
@@ -342,7 +272,11 @@ Crawl bounds and document size:
 					time.Sleep(time.Duration(delay) * time.Second)
 				}
 
-				captured, err := fetchSinglePage(targetURL, userAgent, timeout, downloadDocs, noFrontmatter, noTitle, maxDocumentBytes, conv)
+				captured, err := webcapture.CaptureSingle(cmd.Context(), webcapture.Options{
+					URL: targetURL, UserAgent: userAgent, TimeoutSeconds: timeout,
+					DownloadDocuments: downloadDocs, NoFrontmatter: noFrontmatter,
+					NoTitle: noTitle, MaxDocumentBytes: maxDocumentBytes,
+				})
 				if err != nil {
 					slog.Warn("capture failed", "url", targetURL, "err", err)
 					failures++

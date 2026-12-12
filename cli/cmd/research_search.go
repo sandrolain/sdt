@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/sandrolain/sdt/internal/research"
+	"github.com/sandrolain/sdt/internal/websearch"
 	"github.com/spf13/cobra"
 )
 
@@ -14,12 +15,12 @@ import (
 // network under `go test`. It reads the project's `research:` order, falls back to the
 // default one, and prepends an ad-hoc Firecrawl entry when --api-key/--api-url are given,
 // so a one-off run behaves as it always did without a config file.
-var searchProviderSetFactory = func(cmd *cobra.Command) (*research.ProviderSet, []research.Attempt, error) {
-	cfgs := research.DefaultProviders()
+var searchProviderSetFactory = func(cmd *cobra.Command) (*websearch.ProviderSet, []websearch.Attempt, error) {
+	cfgs := websearch.DefaultProviders()
 	if cfg, err := findProjectConfig(); err == nil && cfg != nil && len(cfg.Research) > 0 {
-		cfgs = make([]research.ProviderConfig, 0, len(cfg.Research))
+		cfgs = make([]websearch.ProviderConfig, 0, len(cfg.Research))
 		for _, entry := range cfg.Research {
-			cfgs = append(cfgs, research.ProviderConfig{
+			cfgs = append(cfgs, websearch.ProviderConfig{
 				Provider: entry.Provider,
 				Endpoint: entry.Endpoint,
 				Key:      entry.Key,
@@ -30,9 +31,9 @@ var searchProviderSetFactory = func(cmd *cobra.Command) (*research.ProviderSet, 
 	}
 	apiKey, apiURL := getStringFlag(cmd, "api-key", false), getStringFlag(cmd, "api-url", false)
 	if apiKey != "" || apiURL != "" {
-		cfgs = append([]research.ProviderConfig{{Provider: "firecrawl", Key: apiKey, Endpoint: apiURL}}, cfgs...)
+		cfgs = append([]websearch.ProviderConfig{{Provider: "firecrawl", Key: apiKey, Endpoint: apiURL}}, cfgs...)
 	}
-	return research.NewProviderSet(cfgs, os.Getenv)
+	return websearch.NewProviderSet(cfgs, os.Getenv)
 }
 
 var researchSearchCmd = &cobra.Command{
@@ -114,11 +115,16 @@ Examples:
 			if res.URL == "" {
 				continue
 			}
+			canonicalURL := res.CanonicalURL
+			if canonicalURL == "" {
+				canonicalURL = res.URL
+			}
 			if r.AddSource(research.Source{
-				CanonicalURL: res.URL,
-				Title:        res.Title,
-				Snippet:      res.Snippet,
-				Status:       research.StatusDiscovered,
+				CanonicalURL:  canonicalURL,
+				DiscoveredURL: res.URL,
+				Title:         res.Title,
+				Snippet:       res.Snippet,
+				Status:        research.StatusDiscovered,
 			}) {
 				added++
 			}

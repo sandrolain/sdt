@@ -100,6 +100,36 @@ func TestCrawler_RefusesAnOversizeDocument(t *testing.T) {
 	}
 }
 
+func TestCrawler_DocumentWorkerHonoursRobotsDisallow(t *testing.T) {
+	var documentRequests int
+	mux := http.NewServeMux()
+	mux.HandleFunc("/robots.txt", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("User-agent: *\nDisallow: /doc\n"))
+	})
+	mux.HandleFunc("/doc.pdf", func(w http.ResponseWriter, _ *http.Request) {
+		documentRequests++
+		w.Header().Set("Content-Type", "application/pdf")
+		_, _ = w.Write([]byte("%PDF-1.4"))
+	})
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte(`<html><body><main><p>` + strings.Repeat("content ", 10) + `</p><a href="/doc.pdf">doc</a></main></body></html>`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	c, err := crawler.NewCrawler(srv.URL, crawler.Options{MaxDepth: 2, DownloadDocuments: true, RespectRobotsTxt: true, Silent: true})
+	if err != nil {
+		t.Fatalf("NewCrawler: %v", err)
+	}
+	if err := c.Start(); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if documentRequests != 0 {
+		t.Fatalf("robots-disallowed document was requested %d times", documentRequests)
+	}
+}
+
 // TestCrawler_AttachmentWithoutExtensionIsADocument covers the page collector's
 // document branch: a URL with no document extension is fetched as a page, then
 // recognised by its Content-Disposition.

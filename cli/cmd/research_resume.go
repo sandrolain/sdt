@@ -29,7 +29,7 @@ Examples:
 		pending := r.PendingFetch()
 		fetched, failed := 0, 0
 		if len(pending) > 0 {
-			fetched, failed = fetchTargets(r, root, pending, getStringFlag(cmd, "user-agent", false), getIntFlag(cmd, "timeout", false))
+			fetched, failed = fetchTargets(cmd.Context(), r, root, pending, getStringFlag(cmd, "user-agent", false), getIntFlag(cmd, "timeout", false))
 		}
 
 		// Verify whatever has a payload but is not yet verified.

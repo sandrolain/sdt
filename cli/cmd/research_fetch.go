@@ -1,28 +1,25 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
 
-	"github.com/sandrolain/sdt/cli/utils/converter"
 	"github.com/sandrolain/sdt/internal/research"
+	"github.com/sandrolain/sdt/internal/webcapture"
 	"github.com/spf13/cobra"
 )
 
 // fetchTargets acquires each target into the run, recording provenance on
 // success and a retry/error on failure. It returns how many succeeded and how
 // many failed. It never aborts on a single failure. Callers persist the run.
-func fetchTargets(r *research.Run, root string, targets []string, userAgent string, timeout int) (fetched, failed int) {
-	conv, err := converter.NewConverter(converter.Options{})
-	if err != nil {
-		return 0, len(targets)
-	}
+func fetchTargets(ctx context.Context, r *research.Run, root string, targets []string, userAgent string, timeout int) (fetched, failed int) {
 	rawDir := filepath.Join(research.RunDir(root, r.RunID), research.RawDirName)
 
 	for _, target := range targets {
-		captured, ferr := fetchSinglePage(target, userAgent, timeout, false, false, false, 0, conv)
+		captured, ferr := webcapture.CaptureSingle(ctx, webcapture.Options{URL: target, UserAgent: userAgent, TimeoutSeconds: timeout})
 		if ferr != nil {
 			r.RecordFailure(target, ferr)
 			failed++
@@ -90,7 +87,7 @@ Examples:
 			return
 		}
 
-		fetched, failed := fetchTargets(r, root, targets, userAgent, timeout)
+		fetched, failed := fetchTargets(cmd.Context(), r, root, targets, userAgent, timeout)
 		if terr := requireNoError(cmd, failed, fetched); terr != nil {
 			saveOrLog(r, root)
 			exitWithError(cmd, terr)
