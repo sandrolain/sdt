@@ -12,8 +12,8 @@ import { render } from "pele";
  * so a diagram added later cannot reach a reader as the source fallback in a red
  * box without a failing test naming its file and line.
  *
- * Scope mirrors the served corpus (`viewer/server.go`, `handleTree`): `refs/` is
- * an immutable clone, `tmp/` and `scripts/` hold no documents.
+ * Scope mirrors the served corpus (`viewer/server.go`, `handleTree`): external
+ * source archives, scratch data and scripts hold no served documents.
  */
 const CORPUS_ROOT = fileURLToPath(new URL("../../../context", import.meta.url));
 

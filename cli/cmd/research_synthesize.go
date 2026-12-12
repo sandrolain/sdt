@@ -59,7 +59,7 @@ Examples:
 // (a *.draft.md name). Anything else is refused.
 func isTransientTarget(path string) bool {
 	clean := filepath.ToSlash(filepath.Clean(path))
-	if strings.HasPrefix(clean, "context/.tmp/") || strings.HasPrefix(clean, "./context/.tmp/") {
+	if strings.HasPrefix(clean, sdtTmpDir+"/") || strings.HasPrefix(clean, "./"+sdtTmpDir+"/") {
 		return true
 	}
 	return strings.HasSuffix(clean, ".draft.md")

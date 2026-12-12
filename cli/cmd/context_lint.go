@@ -266,22 +266,22 @@ func lintFrontmatterReferences(path, content string, prio func(string) string) [
 }
 
 // ctxCitationRegexp matches a hash-anchored body citation in the corpus
-// convention `refs/<path>@<hex>{6,}` with optional `:n` / `:n-m` line ranges.
+// convention `<source-locator>@<hex>{6,}` with optional `:n` / `:n-m` line ranges.
 // The optional `sha256:` prefix (the planned doc2md form) is captured so it can
 // be tolerated without resolution: it carries no file path to hash. Group 1 is
-// the `refs/...` path, group 2 the optional marker, group 3 the cited hex
+// the source locator, group 2 the optional marker, group 3 the cited hex
 // prefix.
 var ctxCitationRegexp = regexp.MustCompile(`(refs/[A-Za-z0-9_./-]+)@(sha256:)?([0-9a-f]{6,})(?::[0-9]+(?:-[0-9]+)?)?`)
 
 // ctxInlineCodeRegexp matches a single-backtick Markdown code span so a citation
-// written as an example (`refs/x.md@fbf61784`) is not read as a claim.
+// written as an example is not read as a claim.
 var ctxInlineCodeRegexp = regexp.MustCompile("`[^`\n]*`")
 
 // ctxDateRegexp matches an ISO date, used by the briefing `## Delta` check.
 var ctxDateRegexp = regexp.MustCompile(`\d{4}-\d{2}-\d{2}`)
 
 // lintBodyCitations verifies the corpus's hash-anchored body citations: the
-// target resolves under context/.refs/ and the cited SHA-256 prefix still matches
+// target resolves under the source archive and the cited SHA-256 prefix still matches
 // the file's current digest. Advisory (WARNING): it proves file presence and
 // freshness only, never that the cited lines still support the claim.
 func lintBodyCitations(path, content string) []ctxLintIssue {
@@ -317,7 +317,7 @@ func lintCitationText(path, body string) []ctxLintIssue {
 }
 
 // lintCitationMiss resolves a citation whose target path does not exist by
-// digest instead: context/.refs/ is walked once per run (cached; only the first
+// digest instead: the source archive is walked once per run (cached; only the first
 // unresolved citation pays for it — 4,493 files, 211 MB at the time of the
 // refs-custody analysis) looking for files whose SHA-256 starts with the cited
 // prefix. Found under another path → "moved, still resolvable" (SUGGESTION,
@@ -345,9 +345,9 @@ func lintCitationMiss(path, ref, cited string) []ctxLintIssue {
 	}
 }
 
-// ctxRefDigestIndex maps every file's full SHA-256 digest under context/.refs/
+// ctxRefDigestIndex maps every file's full SHA-256 digest in the source archive
 // to the refs-relative paths holding those bytes. Built once per run on the
-// first unresolved citation and read from the cache afterwards; `refs/` is
+// first unresolved citation and read from the cache afterwards; the archive is
 // immutable between runs, so a run never resolves against another run's walk.
 type ctxRefDigestIndex struct {
 	digests map[string][]string // full SHA-256 hex → refs-relative slash paths
@@ -359,7 +359,7 @@ var (
 	ctxRefDigestCache = map[string]*ctxRefDigestIndex{}
 )
 
-// ctxRefDigestIndexFor returns the digest index of context/.refs/, walking and
+// ctxRefDigestIndexFor returns the digest index of the source archive, walking and
 // hashing the tree lazily on the first call of the run.
 func ctxRefDigestIndexFor() *ctxRefDigestIndex {
 	refsRoot := sdtRefsDir
@@ -376,12 +376,12 @@ func ctxRefDigestIndexFor() *ctxRefDigestIndex {
 		return idx
 	}
 	idx := &ctxRefDigestIndex{digests: map[string][]string{}}
-	//nolint:errcheck // a missing or unreadable refs/ tree is an empty index, not an error
+	//nolint:errcheck // a missing or unreadable archive is an empty index, not an error
 	_ = filepath.WalkDir(root, func(p string, d os.DirEntry, werr error) error {
 		if werr != nil || d.IsDir() {
 			return nil // unreadable or non-regular entries contribute nothing
 		}
-		data, rerr := os.ReadFile(p) //#nosec G304,G122 -- path from the trusted context/.refs walk, never user input
+		data, rerr := os.ReadFile(p) //#nosec G304,G122 -- path from the trusted archive walk, never user input
 		if rerr != nil {
 			return nil
 		}
@@ -429,7 +429,7 @@ func stripInlineCode(body string) string {
 // ctxRefSHA8 reads a referenced file and returns the first 8 hex of its SHA-256
 // digest, or ok=false when the file is absent or unreadable.
 func ctxRefSHA8(path string) (string, bool) {
-	data, err := os.ReadFile(path) //#nosec G304,G703 -- path built from a context/.refs citation, never user input
+	data, err := os.ReadFile(path) //#nosec G304,G703 -- path built from a validated source citation, never user input
 	if err != nil {
 		return "", false
 	}
@@ -776,8 +776,8 @@ func lintDoc(path string) []ctxLintIssue {
 		}
 	}
 	issues = append(issues, lintFrontmatterReferences(path, content, prio)...)
-	// Body-level hash-anchored citations (`refs/<file>@<sha>:<lines>`): the
-	// target must resolve under context/.refs/ and its SHA-256 prefix must be
+	// Body-level hash-anchored citations: the target must resolve under the
+	// source archive and its SHA-256 prefix must be
 	// fresh. Advisory WARNING (file presence + hash freshness, not claim truth).
 	issues = append(issues, lintBodyCitations(path, content)...)
 	if ctxDerivedKinds[kind] && len(parseFrontmatterList(content, ctxFrontmatterSources)) == 0 {
@@ -1935,7 +1935,7 @@ closed document. Every change is named on stdout.`,
 			return
 		}
 		// The digest-resolution walk (citation misses) and the custody report
-		// are per-run views of context/.refs/: start every invocation cold.
+		// are per-run views of the source archive: start every invocation cold.
 		resetCtxRefDigestCache()
 		if getBoolFlag(cmd, "fix", false) {
 			lintFixTargets(cmd, args)

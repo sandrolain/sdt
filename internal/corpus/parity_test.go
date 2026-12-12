@@ -2,11 +2,14 @@ package corpus
 
 import (
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/sandrolain/sdt/internal/contextpaths"
 )
 
 // exclusionsTS is the client mirror of this package's exclusion set. The web
@@ -46,13 +49,28 @@ func readExclusionsTS(t *testing.T) string {
 
 var tsSetLiteralRE = regexp.MustCompile(`(?s)EXCLUDED_DIRS\s*=\s*new Set\(\[([^\]]*)\]\)`)
 
+var tsContextPathRE = regexp.MustCompile(`CONTEXT_PATHS\.(tmp|legacyTmp|trash|legacyTrash|scripts|refs|legacyRefs|sdtdocs)`)
+
 func tsExcludedDirs(t *testing.T, src string) map[string]struct{} {
 	t.Helper()
 	m := tsSetLiteralRE.FindStringSubmatch(src)
 	if m == nil {
 		t.Fatal("EXCLUDED_DIRS set literal not found in exclusions.ts")
 	}
-	return parseQuotedStrings(t, m[1])
+	out := map[string]struct{}{}
+	goPaths := map[string]string{
+		"tmp": contextpaths.Tmp, "legacyTmp": contextpaths.LegacyTmp,
+		"trash": contextpaths.Trash, "legacyTrash": contextpaths.LegacyTrash,
+		"scripts": contextpaths.Scripts, "refs": contextpaths.Refs,
+		"legacyRefs": contextpaths.LegacyRefs, "sdtdocs": contextpaths.SDTDocs,
+	}
+	for _, key := range tsContextPathRE.FindAllStringSubmatch(m[1], -1) {
+		out[path.Base(goPaths[key[1]])] = struct{}{}
+	}
+	for _, literal := range quotedStrings(m[1]) {
+		out[literal] = struct{}{}
+	}
+	return out
 }
 
 var tsPathVariableLiteralRE = regexp.MustCompile(`(?s)isExcludedPath\([^{]*\)\s*:[^{]*\{([^}]*)\}`)
@@ -91,7 +109,7 @@ func quotedStrings(body string) []string {
 }
 
 // assertNoUngatedExclusions fails when exclusions.ts references an exclusion
-// path outside the two gated constants: a hardcoded "refs/" predicate or a
+// path outside the two gated constants: a hardcoded archive predicate or a
 // second Set literal would silently bypass this gate.
 func assertNoUngatedExclusions(t *testing.T, src string, dirs, files map[string]struct{}) {
 	t.Helper()

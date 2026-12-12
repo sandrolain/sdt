@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { CONTEXT_PATHS } from "../lib/contextPaths";
 import { nestedCanvas, type CanvasNode } from "../lib/jsoncanvas/document";
 import { ExternalCanvasThumb } from "./ExternalCanvasThumb";
 import { JsonCanvas } from "./JsonCanvas";
@@ -17,7 +18,7 @@ export function externalCanvasPath(node: CanvasNode): string | null {
   if (node.type !== "file" && node.type !== "link") return null;
   const raw = node.file ?? node.url ?? "";
   if (!raw.endsWith(".canvas")) return null;
-  return raw.startsWith("context/") ? raw : `context/${raw}`;
+  return raw.startsWith(`${CONTEXT_PATHS.root}/`) ? raw : `${CONTEXT_PATHS.root}/${raw}`;
 }
 
 /**

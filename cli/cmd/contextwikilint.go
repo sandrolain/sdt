@@ -131,7 +131,7 @@ func lintWikiSchema(b *wikiIssueBuilder, pages []*contextwiki.Page) {
 				b.add(p.Path, ctxLintWarning, "claim %s has no refs/ citation", p.Body[cm[0]:cm[1]])
 			}
 		}
-		// Verify the hash of every body citation against context/.refs/ (the wiki
+		// Verify the hash of every body citation against the source archive (the wiki
 		// pages are outside the corpus-wide lint, so the check runs here too).
 		b.issues = append(b.issues, lintCitationText(p.Path, p.Body)...)
 		for _, t := range p.Tags {
@@ -718,7 +718,7 @@ func coverageMismatch(c contextwiki.Coverage, got distill.Counts) string {
 }
 
 // coverageArtifactRef returns the converted artifact a page's coverage block
-// describes: the first `refs/converted/…` entry among its links and sources, or
+// describes: the first converted-source entry among its links and sources, or
 // "" when the page names none (a block without an artifact cannot be checked).
 func coverageArtifactRef(p *contextwiki.Page) string {
 	for _, ref := range p.Sources {
@@ -820,7 +820,7 @@ func lintWikiMarkdownLD(b *wikiIssueBuilder, pages []*contextwiki.Page) {
 var ctxWikiMarkdownLDPrag = regexp.MustCompile(`<!--\s*markdown-ld\s*-->`)
 
 // lintWikiMarkers validates the immutable source dirs that carry a required
-// marker (ingestion/ pending, kind: reference). refs/ is deliberately excluded
+// marker (ingestion/ pending, kind: reference). Archived sources are deliberately excluded
 // from lint: it holds large immutable external captures that are not required
 // to follow the marker contract.
 func lintWikiMarkers(b *wikiIssueBuilder) {

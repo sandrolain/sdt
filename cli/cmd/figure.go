@@ -56,7 +56,7 @@ deliverable. Exit 0 on a complete mapping; dropped figures exit 3 with the
 drops recorded in the manifest.
 
 Examples:
-  sdt figure extract context/.refs/monolithtomicroservices.epub
+  sdt figure extract /path/to/book.epub
   sdt figure extract <source> --out /tmp/figs --strict-position`,
 	Args: cobra.ExactArgs(1),
 	Run:  runFigureExtract,

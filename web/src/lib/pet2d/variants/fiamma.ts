@@ -1,8 +1,8 @@
 /**
  * Fiamma — a flame of code: the film's rain, not as a backdrop but as a body.
  *
- * Vendored from `context/.refs/react/pet/proposals/Fiamma, pet in stile Matrix.html` (this
- * project's own material), translated and reduced to the panel's contract: no toolbar, no
+ * Adapted from a project prototype, translated and reduced to the panel's
+ * contract: no toolbar, no
  * scripted demo, no deep link and no `hold`. The shape is the outline the rain falls in,
  * and two holes are the eyes: the pet has no drawn face, only two gaps in the rain. The
  * state changes the fire — direction, density, width, and how much the flame sways.

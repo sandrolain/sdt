@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// citationRe matches the corpus citation form `refs/<path>@<hex>{6,}` with an
+// citationRe matches the corpus citation form `<source-locator>@<hex>{6,}` with an
 // optional `:n` or `:n-m` line range. It is the same shape `sdt context lint`
 // verifies, extended here to capture the range.
 var citationRe = regexp.MustCompile(`(refs/[A-Za-z0-9_./-]+)@([0-9a-f]{6,})(?::([0-9]+)(?:-([0-9]+))?)?`)
@@ -63,7 +63,7 @@ func RangesFor(citations []Citation, artifact string) (ranges []Range, whole int
 	return ranges, whole
 }
 
-// normalizeRef compares refs by their path below refs/.
+// normalizeRef compares source locators by their path below the archive root.
 func normalizeRef(ref string) string {
 	ref = strings.TrimPrefix(strings.TrimSpace(ref), "context/")
 	return strings.TrimPrefix(ref, "refs/")

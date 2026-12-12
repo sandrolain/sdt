@@ -1,9 +1,8 @@
 /**
  * GraphEngine — the ported three.js graph view core.
  *
- * Faithfully ported from `context/.refs/react/graph-react/src/KnowledgeGraph.jsx`
- * (`GraphEngine` 235-1362), which the project owns; the port keeps the reference
- * algorithms and visual behaviour (force/groups/radial layouts, the 2D↔3D morph,
+ * The project-owned implementation keeps its force, group and radial layouts,
+ * 2D↔3D morph,
  * CPU screen-space picking, the DOM label layer, camera framing and SVG export)
  * and adds SDT's `hierarchy`/`circular` layouts. It is deliberately React-free:
  * `GraphView.tsx` owns the React lifecycle and the controlled props.

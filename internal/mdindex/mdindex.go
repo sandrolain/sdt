@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sandrolain/sdt/internal/contextpaths"
 	"github.com/sandrolain/sdt/internal/contextwiki"
 	corpuspkg "github.com/sandrolain/sdt/internal/corpus"
 	"github.com/sandrolain/sdt/internal/mdstruct"
@@ -42,7 +43,7 @@ const kindMaterial = "material"
 
 // materialIndexPrefix is the lane's root, the only place the synthesized kind
 // applies.
-const materialIndexPrefix = "context/renders/materials/"
+const materialIndexPrefix = contextpaths.MaterialRenders + "/"
 
 // Entry is one indexed document with its derived facets.
 type Entry struct {

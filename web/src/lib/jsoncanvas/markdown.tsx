@@ -1,8 +1,7 @@
 /**
  * Markdown-lite node body for the shared JSON Canvas view.
  *
- * Adapted from `context/.refs/react/jc-vite/src/JsonCanvas.jsx` (MIT): headings
- * `#`-`###`, `-`/`*` lists, bold, italic, inline code and a styled wiki-link
+ * Renders headings `#`-`###`, `-`/`*` lists, bold, italic, inline code and a styled wiki-link
  * span. Rendered as React elements — never `dangerouslySetInnerHTML`.
  */
 import type { ReactNode } from "react";

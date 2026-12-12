@@ -84,7 +84,7 @@ func TestLintBodyCitations(t *testing.T) {
 
 // TestLintCitationMissResolvesByDigest proves the miss path of the citation
 // lint (option B of the refs-custody analysis): when the cited path does not
-// resolve, the run walks context/.refs/ once and reports a moved artifact as a
+// resolve, the run walks the source archive once and reports a moved artifact as a
 // resolvable SUGGESTION, a genuinely missing digest as the existing not-found
 // WARNING, and a digest collision by naming both files, never guessing.
 func TestLintCitationMissResolvesByDigest(t *testing.T) {

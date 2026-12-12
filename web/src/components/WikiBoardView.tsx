@@ -24,6 +24,7 @@ import {
   type IDockviewPanelProps,
 } from "dockview-react";
 import { fetchTree, fetchWikiBoard, type TreeEntry } from "../lib/api";
+import { CONTEXT_PATHS } from "../lib/contextPaths";
 import { canvasLayers } from "../lib/jsoncanvas/document";
 import { useDockviewWorkspace } from "../lib/dockviewWorkspace";
 import { normalizeBoard, type BoardModel, type BoardNode } from "../lib/canvas";
@@ -386,16 +387,20 @@ export function WikiBoardView() {
         (node.url && node.url.endsWith(".canvas") && node.url) ||
         "";
       if (canvasTarget) {
-        const path = canvasTarget.startsWith("context/") ? canvasTarget : `context/${canvasTarget}`;
+        const path = canvasTarget.startsWith(`${CONTEXT_PATHS.root}/`)
+          ? canvasTarget
+          : `${CONTEXT_PATHS.root}/${canvasTarget}`;
         onSource(path);
         return;
       }
       if (node.file) {
-        const path = node.file.startsWith("context/") ? node.file : `context/${node.file}`;
+        const path = node.file.startsWith(`${CONTEXT_PATHS.root}/`)
+          ? node.file
+          : `${CONTEXT_PATHS.root}/${node.file}`;
         openDoc(path);
         return;
       }
-      if (node.type === "text" && node.id) openDoc(`context/wiki/${node.id}.md`);
+      if (node.type === "text" && node.id) openDoc(`${CONTEXT_PATHS.wiki}/${node.id}.md`);
     },
     [openDoc, onSource, navigate, file, drillIds],
   );

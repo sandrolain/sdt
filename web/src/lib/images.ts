@@ -1,4 +1,5 @@
 import { normalizeCorpusPath } from "./exclusions";
+import { CONTEXT_PATHS } from "./contextPaths";
 
 /** URL-encode a corpus-relative path for the read-only /api/file endpoint. */
 export function fileUrl(path: string): string {
@@ -28,10 +29,10 @@ export function imageUrl(value: string, basePath?: string): string {
   if (!raw) return "";
   if (/^https?:\/\//i.test(raw)) return raw;
   let rel = raw.replace(/^\//, "");
-  if (!rel.startsWith("context/")) {
+  if (!rel.startsWith(`${CONTEXT_PATHS.root}/`)) {
     const dir =
       basePath && basePath.includes("/") ? basePath.slice(0, basePath.lastIndexOf("/")) : "";
-    rel = dir ? `${dir}/${rel}` : `context/${rel}`;
+    rel = dir ? `${dir}/${rel}` : `${CONTEXT_PATHS.root}/${rel}`;
   }
   return fileUrl(normalizeCorpusPath(rel));
 }

@@ -1,8 +1,7 @@
 /**
  * Side-anchored edge geometry for the shared JSON Canvas view.
  *
- * Adapted from `context/.refs/react/jc-vite/src/JsonCanvas.jsx` (MIT). Pure: no
- * React and no DOM, so the 2D canvas, the layered 3D view and the SVG/PNG export
+ * Pure geometry: no React and no DOM, so the 2D canvas, the layered 3D view and the SVG/PNG export
  * all consume the same `edgeGeom` result and cannot diverge.
  */
 import type { CanvasEdge, CanvasNode, CanvasSide } from "./document";

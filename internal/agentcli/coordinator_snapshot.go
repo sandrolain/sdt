@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/sandrolain/sdt/internal/agentconfig"
+	"github.com/sandrolain/sdt/internal/contextpaths"
 )
 
 const coordinatorSnapshotOutputLimit = 96 << 20
@@ -46,7 +47,7 @@ func exportActiveCoordinatorPlanSnapshotWith(ctx context.Context, root, executab
 		return nil, nil
 	}
 	cleanPlan := filepath.ToSlash(filepath.Clean(filepath.FromSlash(plans[0])))
-	if cleanPlan != plans[0] || !strings.HasPrefix(cleanPlan, "context/plan/") || filepath.IsAbs(plans[0]) || strings.Contains(plans[0], "\\") {
+	if cleanPlan != plans[0] || !strings.HasPrefix(cleanPlan, contextpaths.Plan+"/") || filepath.IsAbs(plans[0]) || strings.Contains(plans[0], "\\") {
 		return nil, fmt.Errorf("sdt returned an unsafe active plan path")
 	}
 	data, err := run(ctx, root, executable, "context", "plan", "export", plans[0], "--format", "json", "--quiet", "--progress", "none")

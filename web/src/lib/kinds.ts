@@ -1,4 +1,5 @@
 import type { TreeEntry } from "./api";
+import { CONTEXT_PATHS } from "./contextPaths";
 
 export type EntryKind =
   | "wiki"
@@ -77,7 +78,8 @@ export function entryScope(e: TreeEntry): DocumentScope {
   const kind = entryKind(e);
   if (KNOWLEDGE_KINDS.has(kind)) return "knowledge";
   if (kind === "canvas" || kind === "mermaid" || kind === "other") {
-    return e.path.startsWith("context/wiki/") || e.path.startsWith("context/learning/")
+    return e.path.startsWith(`${CONTEXT_PATHS.wiki}/`) ||
+      e.path.startsWith(`${CONTEXT_PATHS.learning}/`)
       ? "knowledge"
       : "project";
   }

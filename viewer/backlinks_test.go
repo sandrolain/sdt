@@ -189,7 +189,7 @@ func TestBacklinksIndexSkipsNonCorpusTargets(t *testing.T) {
 			t.Errorf("unexpected edge %+v", ref)
 		}
 	}
-	// refs/ and tmp/ are outside the served corpus, so they are never targets
+	// external sources and scratch data are outside the served corpus, so they are never targets
 	for _, target := range []string{"context/.refs/clone.md", "context/.tmp/scratch.md"} {
 		if refs := index.Referrers(target); len(refs) != 0 {
 			t.Errorf("unexpected referrers for %s: %+v", target, refs)
@@ -236,7 +236,7 @@ func TestNormalizeBacklinkRef(t *testing.T) {
 		"./analysis/analy-x.md":        "context/analysis/analy-x.md",
 		"/context/analysis/analy-x.md": "context/analysis/analy-x.md",
 		"  analysis/analy-x.md  ":      "context/analysis/analy-x.md",
-		"context/.refs/clone.md":        "",
+		"context/.refs/clone.md":       "",
 		"refs/clone.md":                "",
 		"tmp/scratch.md":               "",
 		"":                             "",

@@ -1,6 +1,16 @@
-/** Corpus paths excluded from tree/viewer/search (mirrors internal/corpus).
- *  instructions/ is corpus content; .tmp/.trash/scripts/.refs/sdtdocs stay out. */
-const EXCLUDED_DIRS = new Set([".tmp", "tmp", ".trash", "trash", "scripts", ".refs", "refs", "sdtdocs"]);
+import { CONTEXT_PATHS } from "./contextPaths";
+
+/** Corpus paths excluded from tree/viewer/search (mirrors internal/corpus). */
+const EXCLUDED_DIRS = new Set([
+  CONTEXT_PATHS.tmp.slice(CONTEXT_PATHS.root.length + 1),
+  CONTEXT_PATHS.legacyTmp.slice(CONTEXT_PATHS.root.length + 1),
+  CONTEXT_PATHS.trash.slice(CONTEXT_PATHS.root.length + 1),
+  CONTEXT_PATHS.legacyTrash.slice(CONTEXT_PATHS.root.length + 1),
+  CONTEXT_PATHS.scripts.slice(CONTEXT_PATHS.root.length + 1),
+  CONTEXT_PATHS.refs.slice(CONTEXT_PATHS.root.length + 1),
+  CONTEXT_PATHS.legacyRefs.slice(CONTEXT_PATHS.root.length + 1),
+  CONTEXT_PATHS.sdtdocs.slice(CONTEXT_PATHS.root.length + 1),
+]);
 
 /** Collapse `.`/`..` and normalize separators to a slash-separated relative path. */
 export function normalizeCorpusPath(rel: string): string {

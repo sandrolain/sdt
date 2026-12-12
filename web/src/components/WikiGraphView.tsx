@@ -3,6 +3,7 @@
  * the wiki graph data (analysis B1/B2/D1/D2/D4).
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { CONTEXT_PATHS } from "../lib/contextPaths";
 import { adaptToEngine, type AdaptedEngineGraph } from "../lib/graph/adapter";
 import { fetchWikiGraph, type GraphData } from "../lib/graphModel";
 import type { ClusterKey } from "../lib/graphModel";
@@ -48,7 +49,7 @@ export function WikiGraphView() {
     (clusterKey: ClusterKey) => (data ? adaptToEngine(data, { clusterKey }) : EMPTY),
     [data],
   );
-  const open = useCallback((id: string) => openDoc(`context/wiki/${id}.md`), [openDoc]);
+  const open = useCallback((id: string) => openDoc(`${CONTEXT_PATHS.wiki}/${id}.md`), [openDoc]);
 
   return (
     <GraphWorkspace

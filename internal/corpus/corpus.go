@@ -7,14 +7,16 @@ package corpus
 import (
 	"path"
 	"strings"
+
+	"github.com/sandrolain/sdt/internal/contextpaths"
 )
 
 // ContextDir is the served knowledge base subdirectory under the project root.
-const ContextDir = "context"
+const ContextDir = contextpaths.Root
 
 // excludedDirs are corpus subdirectory names never served, indexed or watched.
 // .tmp/ and scripts/ are working noise; .trash/ is what `sdt context rm` discarded;
-// .refs/ is the large external clone; sdtdocs/ is the generated per-command
+// the external archive is the large clone; sdtdocs/ is the generated per-command
 // reference. instructions/ (the per-type contract modules the agent reads) is
 // corpus content and is not excluded.
 //
@@ -22,14 +24,14 @@ const ContextDir = "context"
 // web/src/lib/exclusions.ts; parity_test.go enforces that the two never
 // diverge.
 var excludedDirs = map[string]struct{}{
-	".tmp":    {},
-	"tmp":     {},
-	".trash":  {},
-	"trash":   {},
-	"scripts": {},
-	".refs":   {},
-	"refs":    {},
-	"sdtdocs": {},
+	path.Base(contextpaths.Tmp):         {},
+	path.Base(contextpaths.LegacyTmp):   {},
+	path.Base(contextpaths.Trash):       {},
+	path.Base(contextpaths.LegacyTrash): {},
+	path.Base(contextpaths.Scripts):     {},
+	path.Base(contextpaths.Refs):        {},
+	path.Base(contextpaths.LegacyRefs):  {},
+	path.Base(contextpaths.SDTDocs):     {},
 }
 
 // excludedFiles are project-root-relative files never served or indexed.

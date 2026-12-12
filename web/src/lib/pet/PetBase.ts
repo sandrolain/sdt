@@ -1,8 +1,8 @@
 /**
  * The WebGL family's base: one renderer, one scene, one camera, on the shared clock.
  *
- * Vendored from `context/.refs/react/pet-react/PetBase.ts` (this project's own material),
- * with comments translated and two additions the panel needs: a still mode, so reduced
+ * This project's own material, with comments translated and two additions the
+ * panel needs: a still mode, so reduced
  * motion and a resting pet get one settled frame instead of a loop, and a disposal path
  * that is safe to call once per mounted strip.
  *

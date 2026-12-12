@@ -160,7 +160,7 @@ func TestNewAndBulkIndex(t *testing.T) {
 	ix := newIndex(t, root)
 	defer ix.Close()
 	// wiki(2) + analysis(2) + notes(1) + tasks(1) + map(1) + canvas(1) + mmd(1) = 9;
-	// tmp/scripts/refs/root-docs skipped
+	// temporary, generated, and archived source trees skipped
 	if len(ix.registry) != 9 {
 		t.Errorf("indexed %d docs, want 9", len(ix.registry))
 	}

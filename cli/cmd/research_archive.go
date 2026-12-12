@@ -8,7 +8,7 @@ import (
 )
 
 // archiveVerified copies every verified source's raw capture into the run's
-// archive directory under context/.refs/, returning the refs path
+// archive directory under the project context root, returning its locator
 // per canonical URL. It is the single archive implementation, shared by
 // `research archive` and (until its reduction) `research populate-wiki`.
 func archiveVerified(root string, r *research.Run) (map[string]string, error) {

@@ -6,12 +6,12 @@ import (
 )
 
 // ArchiveEntry is one verified capture planned for (or written to) a run's
-// archive directory under context/.refs/.
+// archive directory under the project context root.
 type ArchiveEntry struct {
 	CanonicalURL string `json:"canonical_url" yaml:"canonical_url"`
 	Title        string `json:"title,omitempty" yaml:"title,omitempty"`
-	Ref          string `json:"ref" yaml:"ref"`           // refs/<archive-dir>/<result>.md
-	Citation     string `json:"citation" yaml:"citation"` // refs/<archive-dir>/<result>.md@<sha8>
+	Ref          string `json:"ref" yaml:"ref"`           // project-relative archive locator
+	Citation     string `json:"citation" yaml:"citation"` // archive locator plus content digest
 }
 
 // ArchivePlan is the proposal of `sdt research archive`: the verified captures

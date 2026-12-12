@@ -84,7 +84,7 @@ func ArchiveDirName(r *Run) string {
 
 // ArchiveRefDir returns the run's archive directory relative to context/. A
 // recorded path is authoritative; new archives use
-// `refs/web/research/<timestamp-objective>`.
+// the research archive's `<timestamp-objective>` directory.
 func ArchiveRefDir(r *Run) string {
 	if r != nil && r.ArchiveDir != "" {
 		return r.ArchiveDir
@@ -134,16 +134,15 @@ func ArchiveFileName(r *Run, s Source) string {
 	return stem + ".md"
 }
 
-// RefRelPath returns the archive path of a source under context/.refs/, relative
-// to context/ (the shape wiki citations use: `refs/<dir>/<result>.md`).
+// RefRelPath returns the archive path of a source, relative to context/.
 func RefRelPath(r *Run, s Source) string {
 	return ArchiveRefDir(r) + "/" + ArchiveFileName(r, s)
 }
 
 // ArchiveSource copies a source's raw payload from the run into its recorded or
-// newly derived archive directory under context/.refs/, so the archived file is
+// newly derived archive directory, so the archived file is
 // the immutable capture a wiki claim cites. It returns the refs path relative to
-// context/ (e.g. `refs/web/research/20261004-113000-tooling/page.md`).
+// context/.
 //
 // It refuses a pre-existing archive directory that is not this run's own
 // (recorded in Run.ArchiveDir) without writing, and is otherwise idempotent: an
@@ -175,7 +174,7 @@ func (r *Run) ArchiveSource(root string, s Source) (string, error) {
 		return "", statErr
 	}
 
-	if existing, readErr := os.ReadFile(abs); readErr == nil { //#nosec G304 -- archive path under context/.refs
+	if existing, readErr := os.ReadFile(abs); readErr == nil { //#nosec G304 -- archive path under the project context directory
 		if string(existing) == string(raw) {
 			r.ArchiveDir = dir
 			return rel, nil // already archived, same content
@@ -188,7 +187,7 @@ func (r *Run) ArchiveSource(root string, s Source) (string, error) {
 	if err := os.MkdirAll(absDir, 0o750); err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(abs, raw, 0o644); err != nil { //#nosec G306,G703 -- immutable corpus capture under context/.refs/
+	if err := os.WriteFile(abs, raw, 0o644); err != nil { //#nosec G306,G703 -- immutable source capture under the project context directory
 		return "", err
 	}
 	r.ArchiveDir = dir

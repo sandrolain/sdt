@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { fetchTree, type TreeEntry } from "./api";
 import { entryKind, kindFromPath, type EntryFilterKind } from "./kinds";
+import { CONTEXT_PATHS } from "./contextPaths";
 
 /** Full tree entry (plus derived kind) for one corpus path, from `/api/tree`. */
 export interface CorpusInfo {
@@ -44,8 +45,8 @@ export function hrefCorpusPath(href: string): string | null {
     return decodeURIComponent(href.slice("/knowledge/docs/".length));
   if (href.startsWith("/docs/")) return decodeURIComponent(href.slice("/docs/".length));
   if (href.startsWith("/knowledge/wiki/"))
-    return `context/wiki/${href.slice("/knowledge/wiki/".length)}.md`;
-  if (href.startsWith("/wiki/")) return `context/wiki/${href.slice("/wiki/".length)}.md`;
+    return `${CONTEXT_PATHS.wiki}/${href.slice("/knowledge/wiki/".length)}.md`;
+  if (href.startsWith("/wiki/")) return `${CONTEXT_PATHS.wiki}/${href.slice("/wiki/".length)}.md`;
   return null;
 }
 

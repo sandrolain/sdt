@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/goccy/go-yaml"
+	"github.com/sandrolain/sdt/internal/contextpaths"
 	"github.com/spf13/cobra"
 )
 
@@ -76,7 +77,7 @@ func agentVerifyChecks() []ctxLintIssue {
 
 	if block != "" && hasSection(block, agentSectionNameInstructions) {
 		for _, f := range instructionFilesFor(profiles, "", "") {
-			want := "context/instructions/" + f.name
+			want := contextpaths.Instructions + "/" + f.name
 			if !strings.Contains(block, "`"+want+"`") {
 				issues = append(issues, ctxLintIssue{Path: agentTargetDefault, Priority: ctxLintCritical, Message: "instructions block does not reference generated file " + want})
 			}

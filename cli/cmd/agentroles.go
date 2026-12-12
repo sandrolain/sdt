@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/goccy/go-yaml"
+	"github.com/sandrolain/sdt/internal/contextpaths"
 	"github.com/spf13/cobra"
 )
 
@@ -41,15 +42,15 @@ const (
 // set is curated; adding a slug is a deliberate change (see roles check).
 
 var roleRegister = []roleDescriptor{
-	{Slug: roleSlugPM, Title: "Project manager", Coordinator: true, CostTier: roleCostExpensive, Owned: []string{"context/plan", "context/tasks"}},
+	{Slug: roleSlugPM, Title: "Project manager", Coordinator: true, CostTier: roleCostExpensive, Owned: []string{contextpaths.Plan, contextpaths.Tasks}},
 	{Slug: roleSlugBackend, Title: "Backend engineer", CostTier: roleCostExpensive},
 	{Slug: roleSlugFrontend, Title: "Frontend engineer", CostTier: roleCostExpensive},
-	{Slug: roleSlugArchitect, Title: "Solution architect", CostTier: roleCostExpensive, Owned: []string{"context/architecture", "context/decisions", "context/analysis"}},
-	{Slug: roleSlugReviewer, Title: "Reviewer", CostTier: roleCostExpensive, Owned: []string{"context/proposals", "context/questions"}},
+	{Slug: roleSlugArchitect, Title: "Solution architect", CostTier: roleCostExpensive, Owned: []string{contextpaths.Architecture, contextpaths.Decisions, contextpaths.Analysis}},
+	{Slug: roleSlugReviewer, Title: "Reviewer", CostTier: roleCostExpensive, Owned: []string{contextpaths.Proposals, contextpaths.Questions}},
 	{Slug: roleSlugQA, Title: "Quality assurance", CostTier: roleCostCheap},
 	{Slug: roleSlugDevops, Title: "DevOps engineer", CostTier: roleCostCheap},
-	{Slug: roleSlugDocs, Title: "Documentation engineer", CostTier: roleCostCheap, Owned: []string{"context/wiki", "context/instructions", "context/research"}},
-	{Slug: roleSlugEditor, Title: "Editorial writer", CostTier: roleCostExpensive, Owned: []string{"context/renders/materials", "context/learning/practice"}},
+	{Slug: roleSlugDocs, Title: "Documentation engineer", CostTier: roleCostCheap, Owned: []string{contextpaths.Wiki, contextpaths.Instructions, contextpaths.Research}},
+	{Slug: roleSlugEditor, Title: "Editorial writer", CostTier: roleCostExpensive, Owned: []string{contextpaths.MaterialRenders, contextpaths.Learning + "/practice"}},
 }
 
 func roleLookup(slug string) (roleDescriptor, bool) {

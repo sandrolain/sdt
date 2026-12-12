@@ -13,6 +13,7 @@ import (
 	"github.com/goccy/go-yaml"
 	"github.com/spf13/cobra"
 
+	"github.com/sandrolain/sdt/internal/contextpaths"
 	"github.com/sandrolain/sdt/internal/distill"
 	"github.com/sandrolain/sdt/internal/mdindex"
 	"github.com/sandrolain/sdt/internal/search"
@@ -191,14 +192,14 @@ read-only: it never writes a page, reserves a slug or dispositions a unit.`,
 }
 
 // resolveCorpusFile resolves a path as given, as context/-relative, or as a
-// refs/ path, and refuses anything outside the context corpus.
+// source locator, and refuses anything outside the context corpus.
 func resolveCorpusFile(ref string) (string, error) {
 	if !filepath.IsLocal(filepath.FromSlash(ref)) {
 		return "", fmt.Errorf("artifact %q is not corpus-relative", ref)
 	}
 	candidates := []string{ref}
 	cleanRef := filepath.ToSlash(filepath.Clean(ref))
-	if strings.HasPrefix(cleanRef, "refs/") || strings.HasPrefix(cleanRef, "context/refs/") {
+	if strings.HasPrefix(cleanRef, "refs/") || strings.HasPrefix(cleanRef, contextpaths.LegacyRefs+"/") {
 		candidates = append(candidates, physicalContextReference(cleanRef))
 		candidates = append(candidates, filepath.Join(sdtWorkDir, filepath.FromSlash(cleanRef)))
 	}
@@ -226,16 +227,16 @@ func resolveCorpusFile(ref string) (string, error) {
 	return "", fmt.Errorf("artifact %q not found (looked at %s)", ref, strings.Join(candidates, ", "))
 }
 
-// physicalContextReference maps the stable refs/ locator to the canonical
+// physicalContextReference maps the stable source locator to the canonical
 // hidden storage root. Existing projects remain readable until migration runs.
 func physicalContextReference(ref string) string {
 	clean := filepath.ToSlash(filepath.Clean(ref))
 	switch {
 	case strings.HasPrefix(clean, "refs/"):
 		return filepath.Join(sdtRefsDir, filepath.FromSlash(strings.TrimPrefix(clean, "refs/")))
-	case strings.HasPrefix(clean, "context/refs/"):
-		return filepath.Join(sdtRefsDir, filepath.FromSlash(strings.TrimPrefix(clean, "context/refs/")))
-	case strings.HasPrefix(clean, "context/.refs/"):
+	case strings.HasPrefix(clean, contextpaths.LegacyRefs+"/"):
+		return filepath.Join(sdtRefsDir, filepath.FromSlash(strings.TrimPrefix(clean, contextpaths.LegacyRefs+"/")))
+	case strings.HasPrefix(clean, sdtRefsDir+"/"):
 		return filepath.FromSlash(clean)
 	case strings.HasPrefix(clean, ".refs/"):
 		return filepath.Join(sdtWorkDir, filepath.FromSlash(clean))

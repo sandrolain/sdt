@@ -16,6 +16,7 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
+	"github.com/sandrolain/sdt/internal/contextpaths"
 	"github.com/sandrolain/sdt/internal/corpus"
 	"github.com/sandrolain/sdt/internal/frontmatter"
 )
@@ -26,7 +27,7 @@ const (
 	// Kind is the frontmatter kind of a wiki page.
 	Kind = "wiki"
 	// KindReference is the kind marker on the immutable source dirs
-	// (ingestion/ + refs/).
+	// (pending ingestion and archived sources).
 	KindReference = "reference"
 	// Status lifecycle values for wiki pages and reference markers.
 	StatusDraft    = "draft"
@@ -47,7 +48,7 @@ const (
 	// modifier over an existing document kind (the `.map.md` precedent).
 	SlideSuffix = ".slide.md"
 	// WikiDirPrefix is the corpus-relative wiki directory prefix.
-	WikiDirPrefix = "context/wiki/"
+	WikiDirPrefix = contextpaths.Wiki + "/"
 	// frontmatterDelim delimits a YAML frontmatter block.
 	frontmatterDelim = "---"
 	// fmStart is the opening frontmatter delimiter including its newline.
@@ -86,7 +87,7 @@ var (
 	LinkRegexp = regexp.MustCompile(`\[\[([^\]|]+)(?:\|([^\]]+))?\]\]`)
 	// ClaimRegexp matches a claim anchor in the page body.
 	ClaimRegexp = regexp.MustCompile(`\{#claim-\d+\}`)
-	// CitationRegexp matches a refs/ citation path on the claim line.
+	// CitationRegexp matches a source citation on the claim line.
 	CitationRegexp = regexp.MustCompile(`refs/[a-zA-Z0-9_./-]+`)
 	// TagRegexp is the strict tag form (lowercase a-z 0-9 - /).
 	TagRegexp = regexp.MustCompile(`^[a-z0-9]+(?:[-/][a-z0-9]+)*$`)

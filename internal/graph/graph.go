@@ -16,7 +16,7 @@
 // ctxrel resolver and the wiki builder, all of which rebuild from the markdown.
 //
 // An edge names a document, or it is not an edge: a reference outside the corpus
-// (`refs/…`), a target excluded from it, and a wiki relation whose target does
+// (an external source), a target excluded from it, and a wiki relation whose target does
 // not resolve are dropped here, exactly as the viewer's backlink index and graph
 // dropped them before. `Label` carries the wikilink label when one was written.
 package graph
@@ -28,6 +28,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/sandrolain/sdt/internal/contextpaths"
 	"github.com/sandrolain/sdt/internal/contextwiki"
 	"github.com/sandrolain/sdt/internal/corpus"
 	"github.com/sandrolain/sdt/internal/ctxrel"
@@ -85,7 +86,7 @@ func Build(projectRoot string) (*Graph, error) {
 	if err != nil {
 		return nil, err
 	}
-	wiki, err := loadWiki(filepath.Join(projectRoot, corpus.ContextDir, "wiki"))
+	wiki, err := loadWiki(filepath.Join(projectRoot, contextpaths.Wiki))
 	if err != nil {
 		return nil, err
 	}
@@ -285,13 +286,13 @@ func WikiRef(p *contextwiki.Page) string {
 	if p == nil || p.FileID == "" {
 		return ""
 	}
-	return filepath.ToSlash(filepath.Join(corpus.ContextDir, "wiki", p.FileID+contextwiki.MarkdownExt))
+	return filepath.ToSlash(filepath.Join(contextpaths.Wiki, p.FileID+contextwiki.MarkdownExt))
 }
 
 // NormalizeRef reduces a corpus reference to the one form an edge endpoint
 // carries: project-relative with the `context/` prefix. It accepts the forms the
 // corpus writes (`analysis/x.md`, `./analysis/x.md`, `context/analysis/x.md`) and
-// returns "" for an empty reference, a target outside the corpus (`refs/…`) and
+// returns "" for an empty reference, a target outside the corpus and
 // an excluded path (`tmp/`, `trash/`, `scripts/`, `sdtdocs/`) — a document the
 // corpus does not serve is not a node.
 func NormalizeRef(ref string) string {
@@ -302,11 +303,11 @@ func NormalizeRef(ref string) string {
 	p = strings.TrimPrefix(strings.TrimPrefix(p, "./"), "/")
 	if !strings.HasPrefix(p, corpus.ContextDir+"/") {
 		// `sources`/`links` are written corpus-internal (`analysis/x.md`), so a
-		// bare reference is read as one; refs/ lives outside the served corpus.
+		// bare reference is read as one; archived sources live outside the served corpus.
 		if strings.HasPrefix(p, "refs/") {
 			return ""
 		}
-		p = corpus.ContextDir + "/" + p
+		p = contextpaths.Root + "/" + p
 	}
 	if corpus.ExcludedPath(p) {
 		return ""

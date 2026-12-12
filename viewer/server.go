@@ -284,7 +284,7 @@ func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleTree walks the corpus (root/context) excluding tmp/, scripts/ and
-// refs/, returning .md (frontmatter title/summary/created) and .canvas files
+// the external capture area, returning .md (frontmatter title/summary/created) and .canvas files
 // tagged with canvas. A missing corpus yields an empty listing.
 func (s *server) handleTree(w http.ResponseWriter, _ *http.Request) {
 	entries := s.treeEntries()

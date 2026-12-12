@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/sandrolain/sdt/internal/agentconfig"
+	"github.com/sandrolain/sdt/internal/contextpaths"
 	"github.com/spf13/cobra"
 )
 
@@ -151,7 +152,7 @@ func collectAgentContextPaths(root string) ([]string, error) {
 	for _, path := range paths {
 		seen[path] = struct{}{}
 	}
-	for _, directory := range []string{"context/instructions", "context/roles", "context/sdtdocs", ".agents/skills"} {
+	for _, directory := range []string{contextpaths.Instructions, contextpaths.Roles, contextpaths.SDTDocs, ".agents/skills"} {
 		collected, err := collectAgentContextDirectory(root, directory)
 		if err != nil {
 			return nil, err
@@ -223,7 +224,7 @@ func agentContextPathAllowed(path string) bool {
 	if path == "AGENTS.md" || path == "context/essentials.md" {
 		return true
 	}
-	for _, prefix := range []string{"context/instructions/", "context/roles/", "context/sdtdocs/", ".agents/skills/"} {
+	for _, prefix := range []string{contextpaths.Instructions + "/", contextpaths.Roles + "/", contextpaths.SDTDocs + "/", ".agents/skills/"} {
 		if strings.HasPrefix(path, prefix) {
 			return true
 		}
@@ -242,10 +243,10 @@ func resolvePlanExportPath(root, reference string) (string, string, error) {
 		return "", "", fmt.Errorf("plan reference must be project-relative")
 	}
 	clean := filepath.ToSlash(filepath.Clean(reference))
-	if !strings.HasPrefix(clean, "context/plan/") {
+	if !strings.HasPrefix(clean, contextpaths.Plan+"/") {
 		clean = filepath.ToSlash(filepath.Join("context", "plan", reference))
 	}
-	if strings.Contains(clean, "\\") || clean == "context/plan" || strings.Contains(clean, "../") || clean == "context/plan/.." {
+	if strings.Contains(clean, "\\") || clean == contextpaths.Plan || strings.Contains(clean, "../") || clean == contextpaths.Plan+"/.." {
 		return "", "", fmt.Errorf("plan reference must stay inside context/plan")
 	}
 	resolved, err := filepath.EvalSymlinks(filepath.Join(root, filepath.FromSlash(clean)))

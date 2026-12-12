@@ -1,6 +1,9 @@
 package cmd
 
-import "github.com/sandrolain/sdt/internal/agentroles"
+import (
+	"github.com/sandrolain/sdt/internal/agentroles"
+	"github.com/sandrolain/sdt/internal/contextpaths"
+)
 
 const (
 	// Subcommand names used in multiple command files.
@@ -35,36 +38,36 @@ const (
 	sdtConfigFile = ".sdt.yaml"
 
 	// context/ working directory layout created by sdt init.
-	sdtWorkDir         = "context"
+	sdtWorkDir         = contextpaths.Root
 	readmeFile         = "README.md"
-	sdtPlanDir         = "context/plan"
-	sdtAnalysisDir     = "context/analysis"
-	sdtWorklogDir      = "context/worklog"
-	sdtNotesDir        = "context/notes"
-	sdtTasksDir        = "context/tasks"
-	sdtTmpDir          = "context/.tmp"
-	sdtTrashDir        = "context/.trash"
-	sdtDocsDir         = "context/sdtdocs"
-	sdtDocsReadme      = "context/sdtdocs/README.md"
-	sdtInstrDir        = "context/instructions"
-	sdtWorkReadme      = "context/README.md"
-	sdtContextIndex    = "context/index.md"
-	sdtArchitectureDir = "context/architecture"
-	sdtDecisionsDir    = "context/decisions"
-	sdtQuestionsDir    = "context/questions"
-	sdtProposalsDir    = "context/proposals"
-	sdtPromptsDir      = "context/prompts"
-	sdtResearchDir     = "context/research"
-	sdtScriptsDir      = "context/scripts"
-	sdtRolesDir        = "context/roles"
-	sdtScriptsIndex    = "context/scripts/index.md"
-	sdtWikiDir         = "context/wiki"
-	sdtLearningDir     = "context/learning"
-	sdtBriefingDir     = "context/briefing"
-	sdtSourcesDir      = "context/sources"
-	sdtIngestionDir    = "context/ingestion"
-	sdtRefsDir         = "context/.refs"
-	sdtConvertedDir    = "context/.refs/converted"
+	sdtPlanDir         = contextpaths.Plan
+	sdtAnalysisDir     = contextpaths.Analysis
+	sdtWorklogDir      = contextpaths.Worklog
+	sdtNotesDir        = contextpaths.Notes
+	sdtTasksDir        = contextpaths.Tasks
+	sdtTmpDir          = contextpaths.Tmp
+	sdtTrashDir        = contextpaths.Trash
+	sdtDocsDir         = contextpaths.SDTDocs
+	sdtDocsReadme      = contextpaths.SDTDocs + "/README.md"
+	sdtInstrDir        = contextpaths.Instructions
+	sdtWorkReadme      = contextpaths.Root + "/README.md"
+	sdtContextIndex    = contextpaths.Root + "/index.md"
+	sdtArchitectureDir = contextpaths.Architecture
+	sdtDecisionsDir    = contextpaths.Decisions
+	sdtQuestionsDir    = contextpaths.Questions
+	sdtProposalsDir    = contextpaths.Proposals
+	sdtPromptsDir      = contextpaths.Prompts
+	sdtResearchDir     = contextpaths.Research
+	sdtScriptsDir      = contextpaths.Scripts
+	sdtRolesDir        = contextpaths.Roles
+	sdtScriptsIndex    = contextpaths.Scripts + "/index.md"
+	sdtWikiDir         = contextpaths.Wiki
+	sdtLearningDir     = contextpaths.Learning
+	sdtBriefingDir     = contextpaths.Briefing
+	sdtSourcesDir      = contextpaths.Sources
+	sdtIngestionDir    = contextpaths.Ingestion
+	sdtRefsDir         = contextpaths.Refs
+	sdtConvertedDir    = contextpaths.Refs + "/converted"
 
 	// The tagged section names in AGENTS.md.
 	agentSectionNameInstructions = "instructions"

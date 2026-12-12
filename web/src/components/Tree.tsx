@@ -11,6 +11,7 @@ import {
 import { NavLink, useLocation } from "react-router-dom";
 import { fetchTree, type TreeEntry } from "../lib/api";
 import { MAP_ICON } from "../lib/documentModes";
+import { CONTEXT_PATHS } from "../lib/contextPaths";
 import { formatFieldDateTime } from "../lib/frontmatter";
 import { Icon } from "../lib/icon";
 import {
@@ -75,7 +76,7 @@ const RECENT_GROUP_ID = "recent";
 
 /** Wiki folder ids on the path to an entry, outermost first. */
 function wikiAncestorIds(path: string): string[] {
-  const prefix = "context/wiki/";
+  const prefix = `${CONTEXT_PATHS.wiki}/`;
   if (!path.startsWith(prefix)) return [];
   const segments = path.slice(prefix.length).split("/").filter(Boolean);
   segments.pop();
@@ -466,7 +467,7 @@ function WikiEntries({
   taskIndex: Map<string, TreeEntry[]>;
   sort: GroupSort | null;
 }) {
-  const { rootEntries, folders } = groupByFolder(entries, "context/wiki/", sort);
+  const { rootEntries, folders } = groupByFolder(entries, `${CONTEXT_PATHS.wiki}/`, sort);
   return (
     <>
       {rootEntries.length > 0 && (

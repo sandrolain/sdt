@@ -1,8 +1,7 @@
 /**
  * Layered 3D view for the shared JSON Canvas canvas.
  *
- * Adapted from `context/.refs/react/jc-vite/src/JsonCanvas.jsx` (MIT). This is the
- * **only** module that statically imports `three`, and it is loaded lazily by the
+ * This is the **only** module that statically imports `three`, and it is loaded lazily by the
  * view (only in 3D mode) so `three` never joins the entry chunk. Depth comes from
  * each node's `x-layer`; layer names from `doc["x-layers"]`. Read-only.
  */

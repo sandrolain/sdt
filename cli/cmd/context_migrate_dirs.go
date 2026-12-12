@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/goccy/go-yaml"
+	"github.com/sandrolain/sdt/internal/contextpaths"
 	"github.com/spf13/cobra"
 )
 
@@ -94,9 +95,9 @@ func planContextDirsMigration(root string) (contextDirsMigrationPlan, error) {
 	}
 	plan := contextDirsMigrationPlan{root: absRoot}
 	for _, pair := range [][2]string{
-		{"context/tmp", sdtTmpDir},
-		{"context/trash", sdtTrashDir},
-		{"context/refs", sdtRefsDir},
+		{contextpaths.LegacyTmp, sdtTmpDir},
+		{contextpaths.LegacyTrash, sdtTrashDir},
+		{contextpaths.LegacyRefs, sdtRefsDir},
 	} {
 		legacy := filepath.Join(absRoot, filepath.FromSlash(pair[0]))
 		hidden := filepath.Join(absRoot, filepath.FromSlash(pair[1]))

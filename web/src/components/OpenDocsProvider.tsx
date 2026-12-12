@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { fetchTree } from "../lib/api";
+import { CONTEXT_PATHS } from "../lib/contextPaths";
 import {
   documentPathAtRoute,
   documentRootRoute,
@@ -53,7 +54,9 @@ export function OpenDocsProvider({ children }: { children: ReactNode }) {
     if (LEGACY_VIEW_PATHS.has(location.pathname)) return;
     const legacyPath = location.pathname.slice(DOCS_PREFIX.length);
     if (!legacyPath) return;
-    const path = legacyPath.startsWith("context/") ? legacyPath : `context/${legacyPath}`;
+    const path = legacyPath.startsWith(`${CONTEXT_PATHS.root}/`)
+      ? legacyPath
+      : `${CONTEXT_PATHS.root}/${legacyPath}`;
     dispatch({ type: "route", path });
     const route = documentRoute(path);
     navigate(`${route}${location.search}${location.hash}`, { replace: true });

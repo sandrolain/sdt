@@ -61,7 +61,7 @@ type Document struct {
 }
 
 // provenance is the per-file frontmatter of a kept conversion. It mirrors the
-// crawldown capture shape (a source identity, a title, a timestamp) so a refs/
+// crawldown capture shape (a source identity, a title, a timestamp) so an archive
 // reader sees one convention across web captures and converted documents.
 type provenance struct {
 	Source      string   `yaml:"source"`

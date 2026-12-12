@@ -16,11 +16,12 @@ import (
 	"uuid"
 
 	"github.com/goccy/go-yaml"
+	"github.com/sandrolain/sdt/internal/contextpaths"
 )
 
 // RunDirName is the transient directory, relative to the project root, that
 // holds every research run.
-const RunDirName = "context/.tmp/research"
+const RunDirName = contextpaths.Tmp + "/research"
 
 // ManifestName is the machine-readable run manifest inside a run directory.
 const ManifestName = "manifest.yaml"

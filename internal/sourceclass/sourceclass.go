@@ -127,7 +127,7 @@ func CheckPage(declaredClassification, declaredLicense string, inherited Page) [
 }
 
 // readSidecar reads `<source>.source.yaml` relative to the project root. A source
-// is stored corpus-relative (`refs/...`), so the sidecar sits beside it under
+// is stored relative to the project corpus, so the sidecar sits beside it under
 // `context/`.
 func readSidecar(source string) (Meta, bool, error) {
 	rel := strings.TrimSpace(source)

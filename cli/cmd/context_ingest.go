@@ -197,7 +197,7 @@ nothing.`,
 			}
 			return
 		}
-		// A project may archive before it ever had a refs/ directory.
+		// A project may archive before it has an external-source directory.
 		if err := os.MkdirAll(filepath.Dir(dest), 0o750); err != nil {
 			exitWithError(cmd, fmt.Errorf("archive %s: %w", corpusRelative(dest), err))
 			return
@@ -526,7 +526,7 @@ func outputIngestEntry(cmd *cobra.Command, entry ingestEntry) {
 }
 
 // resolveIngestSource resolves a source under context/ingestion/ (or, for
-// status, under context/.refs/ingestion/ and legacy refs paths). It refuses the
+// status, under the canonical archive directory and legacy locations). It refuses the
 // manifest and sidecars.
 func resolveIngestSource(ref string, allowRefs bool) (string, error) {
 	candidates := []string{ref, filepath.Join(sdtWorkDir, ref), filepath.Join(sdtIngestionDir, ref)}

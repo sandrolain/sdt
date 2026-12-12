@@ -1,5 +1,6 @@
 import type { TreeEntry } from "./api";
 import { documentRoute } from "./documentRoutes";
+import { CONTEXT_PATHS } from "./contextPaths";
 
 /** id → title and title → id lookups for wiki pages, derived from the tree. */
 export interface WikiIndex {
@@ -9,7 +10,7 @@ export interface WikiIndex {
 
 /** Canonical wiki id for a corpus path: wiki-relative minus ".md". */
 export function wikiIdFromPath(path: string): string {
-  const prefix = "context/wiki/";
+  const prefix = `${CONTEXT_PATHS.wiki}/`;
   const p = path.endsWith(".md") ? path.slice(0, -3) : path;
   return p.startsWith(prefix) ? p.slice(prefix.length) : p;
 }
@@ -19,7 +20,7 @@ export function buildWikiIndex(entries: TreeEntry[]): WikiIndex {
   const byId = new Map<string, string>();
   const byTitle = new Map<string, string>();
   for (const e of entries) {
-    if (e.canvas || !e.path.startsWith("context/wiki/")) continue;
+    if (e.canvas || !e.path.startsWith(`${CONTEXT_PATHS.wiki}/`)) continue;
     const id = wikiIdFromPath(e.path);
     if (!byId.has(id)) byId.set(id, e.title ?? id);
     const title = e.title?.trim();
@@ -111,7 +112,7 @@ export function docsTargetFromHref(href: string): DocsTarget | null {
   if (wikiPrefix) {
     const id = pathname.slice(wikiPrefix.length);
     if (!id || id === "graph" || id === "board" || id.startsWith("board/")) return null;
-    return { path: `context/wiki/${decodeURIComponent(id)}.md`, hash };
+    return { path: `${CONTEXT_PATHS.wiki}/${decodeURIComponent(id)}.md`, hash };
   }
   return null;
 }

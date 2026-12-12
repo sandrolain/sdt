@@ -1,5 +1,6 @@
 import { parseFrontmatter } from "./frontmatter";
 import { displayTitle, frontmatterTitle } from "./titles";
+import { CONTEXT_PATHS } from "./contextPaths";
 
 /** Metadata card shown on link hover. */
 export interface PreviewMeta {
@@ -44,7 +45,7 @@ export function previewPathFromHref(href: string): string | null {
   if (wikiPrefix) {
     const id = pathname.slice(wikiPrefix.length);
     if (!id || id === "graph" || id === "board" || id.startsWith("board/")) return null;
-    return `context/wiki/${decodeURIComponent(id)}.md`;
+    return `${CONTEXT_PATHS.wiki}/${decodeURIComponent(id)}.md`;
   }
   return null;
 }

@@ -78,7 +78,7 @@ func lintSourceSheet(path, content, kind string) []ctxLintIssue {
 }
 
 // capturePathResolves reports whether the sheet's `capture_path` names a file
-// that exists under context/. The path is corpus-relative (`refs/...`,
+// that exists under context/. The path is corpus-relative (outside the work tree,
 // `ingestion/...`), the same shape the sheets record.
 func capturePathResolves(content string) bool {
 	capture := strings.TrimSpace(parseFrontmatterField(content, "capture_path"))

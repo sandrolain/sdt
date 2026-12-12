@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/sandrolain/sdt/internal/contextpaths"
 )
 
 const PlanSnapshotSchemaVersion = 2
@@ -88,7 +90,7 @@ func validateSnapshotIdentity(source PlanSnapshotSource) error {
 	if strings.TrimSpace(source.Project) == "" || strings.TrimSpace(source.Group) == "" {
 		return fmt.Errorf("plan snapshot source project and group are required")
 	}
-	if !safeSnapshotPath(source.Plan) || !strings.HasPrefix(filepath.ToSlash(source.Plan), "context/plan/") {
+	if !safeSnapshotPath(source.Plan) || !strings.HasPrefix(filepath.ToSlash(source.Plan), contextpaths.Plan+"/") {
 		return fmt.Errorf("plan snapshot source plan must be a project-relative context/plan path")
 	}
 	if !validSnapshotDigest(source.Revision) {
@@ -107,7 +109,7 @@ func validateSnapshotFiles(source PlanSnapshotSource, input []PlanSnapshotFile) 
 	var totalBytes int64
 	for i, file := range files {
 		path := filepath.ToSlash(file.Path)
-		validLocation := strings.HasPrefix(path, "context/plan/") || strings.HasPrefix(path, "context/tasks/")
+		validLocation := strings.HasPrefix(path, contextpaths.Plan+"/") || strings.HasPrefix(path, contextpaths.Tasks+"/")
 		if !safeSnapshotPath(file.Path) || !validLocation {
 			return nil, fmt.Errorf("plan snapshot source file %q has an invalid path", file.Path)
 		}
@@ -177,7 +179,7 @@ func agentContextPath(path string) bool {
 	if path == "AGENTS.md" || path == "context/essentials.md" {
 		return true
 	}
-	for _, prefix := range []string{"context/instructions/", "context/roles/", "context/sdtdocs/", "context/plan/", "context/tasks/", ".agents/skills/"} {
+	for _, prefix := range []string{contextpaths.Instructions + "/", contextpaths.Roles + "/", contextpaths.SDTDocs + "/", contextpaths.Plan + "/", contextpaths.Tasks + "/", ".agents/skills/"} {
 		if strings.HasPrefix(path, prefix) {
 			return true
 		}

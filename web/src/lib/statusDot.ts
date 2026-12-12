@@ -1,4 +1,5 @@
 import type { TreeEntry } from "./api";
+import { CONTEXT_PATHS } from "./contextPaths";
 import { STATUS_VALUES, valueLabel } from "./frontmatter";
 
 export type StatusTone = "danger" | "warn" | "ok" | "neutral" | "draft";
@@ -269,7 +270,9 @@ export function isDoneStatus(status?: string): boolean {
 export function normalizeRef(ref: string): string {
   const clean = ref.trim().replace(/^\.\//, "").replace(/^\/+/, "");
   const withExt = clean.endsWith(".md") ? clean : `${clean}.md`;
-  return withExt.startsWith("context/") ? withExt : `context/${withExt}`;
+  return withExt.startsWith(`${CONTEXT_PATHS.root}/`)
+    ? withExt
+    : `${CONTEXT_PATHS.root}/${withExt}`;
 }
 
 /** The plans an analysis is the parent of, from the server-resolved `plans`

@@ -261,7 +261,7 @@ func outputDoc2mdSingle(cmd *cobra.Command, results []doc2md.Result, keep bool, 
 	}
 }
 
-// writeDoc2mdFile keeps the conversion under context/.refs/converted/ or writes
+// writeDoc2mdFile keeps the conversion under the converted-source directory or writes
 // it to the explicit --output-file path, always with the provenance frontmatter.
 func writeDoc2mdFile(input string, res doc2md.Result, keep bool, outputFile, name string, force bool) (string, error) {
 	doc := doc2md.Document{Source: input, Name: name, Converter: res.Converter, Markdown: res.Markdown, Force: force}

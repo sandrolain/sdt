@@ -12,7 +12,7 @@ import (
 )
 
 // The custody report (`sdt context lint --custody`, option C of the
-// refs-custody analysis): four corpus counts over the cited refs/ artifacts and
+// refs-custody analysis): four corpus counts over cited source artifacts and
 // the source sheets, reported as a summary rather than one finding per file, so
 // the lint baseline cannot absorb the class. It is the check a deletion is
 // preceded by — what the file's removal would break, and which custody
@@ -48,7 +48,7 @@ type ctxCustodyReport struct {
 	GoneWithLiveFile   int      `json:"gone_with_capture_path_present" yaml:"gone_with_capture_path_present"`
 	DigestDisagreement int      `json:"sha256_disagreement" yaml:"sha256_disagreement"`
 	GoneNoRestore      int      `json:"gone_without_restore" yaml:"gone_without_restore"`
-	// Cost: what the one pass over the corpus and refs/ paid.
+	// Cost: what the one pass over the corpus and source archive paid.
 	DocsScanned int    `json:"documents_scanned" yaml:"documents_scanned"`
 	SheetsRead  int    `json:"sheets_read" yaml:"sheets_read"`
 	FilesHashed int    `json:"files_hashed" yaml:"files_hashed"`
@@ -70,11 +70,11 @@ func (r ctxCustodyReport) String() string {
 // ctxSourceSheet is the frontmatter slice of one source sheet the custody
 // report needs: the status, the pinned file, the pin and the recovery path.
 // capture stays as the sheet wrote it — a context-relative path, the same form
-// a citation uses (`refs/…`) — so file resolution and citation matching share
+// a citation uses — so file resolution and citation matching share
 // one address.
 type ctxSourceSheet struct {
 	status  string
-	capture string // context-relative, as written (typically `refs/…`)
+	capture string // context-relative, as written
 	extract string
 	sha     string // lowercase 64-hex, or "" when absent/malformed
 	restore string
@@ -87,7 +87,7 @@ func lintCustodyReport() ctxCustodyReport {
 	start := time.Now()
 	report := ctxCustodyReport{}
 
-	// (1) The cited artifacts: distinct refs/<path> targets with every digest
+	// (1) The cited artifacts: distinct source targets with every digest
 	// prefix cited against them.
 	cited := lintCitedArtifacts(&report)
 
@@ -125,7 +125,7 @@ func lintCustodyReport() ctxCustodyReport {
 }
 
 // lintCitedArtifacts scans every corpus document and returns the distinct cited
-// refs/ artifacts (normalized to context-relative, refs/-free paths) mapped to
+// archived artifacts (normalized to context-relative paths) mapped to
 // the digest prefixes cited against each. It counts the documents it read in
 // report.DocsScanned. A citation that is not a claim — inside a code span, a
 // fenced block, or the unresolved `@sha256:` form — is never counted, through
@@ -214,7 +214,7 @@ func lintSourceSheets(report *ctxCustodyReport) []ctxSourceSheet {
 }
 
 // ctxCustodyRelPath normalizes a cited ref or a sheet capture_path to a
-// context-relative slash path without the refs/ prefix: `refs/a/b.md` (the
+// context-relative slash path without the archive-root prefix (the
 // citation form) and `a/b.md` (a sheet's shorthand) name the same artifact.
 func ctxCustodyRelPath(p string) string {
 	p = filepath.ToSlash(strings.TrimSpace(p))

@@ -56,7 +56,7 @@ var ctxDeclaredKeys = map[string]bool{
 	"component": true, "procedure": true, "subject": true, "image": true,
 	"tasks": true, "summary_sources_note": true, ctxFrontmatterDeferredReason: true,
 	ctxFrontmatterEvidenceClass: true,
-	// Kept-document provenance (refs/, out of the work-file lint path but
+	// Kept-document provenance (outside the work-file lint path but
 	// declared here so the set is complete for any caller).
 	"url": true, "saved_at": true, "sha256": true, "converter": true, "converted_at": true,
 	"date": true, "description": true, "keywords": true, "author": true,

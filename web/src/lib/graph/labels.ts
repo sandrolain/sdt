@@ -1,8 +1,7 @@
 /**
  * Label-layer CSS for the ported graph engine.
  *
- * Ported faithfully from `context/.refs/react/graph-react/src/KnowledgeGraph.jsx`
- * (LABEL_CSS/EDGE_LABEL_CSS 224-233). The DOM label layer is the medium of the
+ * The DOM label layer is the medium of the
  * engine, so these raw values are graph identity (phase 9), not theme surfaces;
  * the Catppuccin theming phase may re-pick them but must keep them raw here.
  */

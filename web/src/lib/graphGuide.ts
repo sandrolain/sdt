@@ -1,3 +1,5 @@
+import { CONTEXT_PATHS } from "./contextPaths";
+
 /**
  * The docs map's inline guide, as data: one hotspot per sidebar section.
  *
@@ -17,7 +19,7 @@ export interface GuideHotspot {
 /** The guide lives in the corpus, not in the bundle: `fetchDoc` reads it through the
  * viewer's own document endpoint (which takes the corpus-relative path, `context/`
  * included) and the markdown pipeline renders it. */
-export const GUIDE_DOC_PATH = "context/wiki/viewer-docs-map-guide.md";
+export const GUIDE_DOC_PATH = `${CONTEXT_PATHS.wiki}/viewer-docs-map-guide.md`;
 
 export const GUIDE_HOTSPOTS: GuideHotspot[] = [
   { anchor: "surface", line: "What the map draws, and how it is laid out" },

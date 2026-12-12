@@ -171,7 +171,7 @@ context/.refs and context/.tmp are pruned unless ` + "`--refs`" + ` is given.
 
 EXAMPLE — ` + "`sdt find \"**/*_test.go\" --format json`" + `
           ` + "`sdt find \"context/decisions/*.md\" --limit 5`" + `
-          ` + "`sdt find \"context/.refs/**/README.md\" --refs --limit 3`" + `
+          ` + "`sdt find \"README.md\" --refs --limit 3`" + `
           ` + "`sdt find context/instructions/cli.md`" + ``,
 		Example: `  sdt find "*.tmpl"
   sdt find "context/analysis/*.md" --format json
@@ -216,7 +216,7 @@ EXAMPLE — ` + "`sdt find \"**/*_test.go\" --format json`" + `
 )
 
 // searchSkipPaths resolves the corpus scope for one content verb: the default
-// prunes context/.refs and context/.tmp, and --refs reaches the captured clones
+// prunes archived sources and scratch data, and --refs reaches captured clones
 // while the scratch directory stays pruned. The distinction matters because
 // --exclude cannot do it at all: that filters the results, leaving the descent
 // to walk 9,2 GB anyway.

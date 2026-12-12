@@ -1,8 +1,8 @@
 /**
  * Styles for the shared JsonCanvas view (decision 0025).
  *
- * Adapted from `context/.refs/react/jc-vite/src/JsonCanvas.jsx` (MIT), read-only:
- * the toolbar, handles and resize grips are gone. Colours come from the
+ * Read-only JSON Canvas styling (MIT): the toolbar, handles and resize grips
+ * are omitted. Colours come from the
  * `--bg`/`--grid`/… custom properties the component sets from the SDT tokens.
  */
 .jc {

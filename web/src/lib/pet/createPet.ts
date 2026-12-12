@@ -1,8 +1,7 @@
 /**
  * Creates the pet of one variant on a canvas.
  *
- * Vendored from `context/.refs/react/pet-react/createPet.ts`; the switch is the variant
- * vocabulary and is unchanged.
+ * The switch is the variant vocabulary and is unchanged.
  */
 import type { PetController, PetOptions, PetWebGLVariant } from "./types";
 import { DotPet } from "./variants/dot";

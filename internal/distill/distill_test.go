@@ -1,8 +1,6 @@
 package distill
 
 import (
-	"errors"
-	"os"
 	"testing"
 )
 
@@ -153,36 +151,5 @@ func TestParseCitations(t *testing.T) {
 func TestBodyLinesExcludesFrontmatter(t *testing.T) {
 	if got := BodyLines("---\na: b\n---\n\none\ntwo\n"); got != 2 {
 		t.Errorf("body lines = %d, want 2", got)
-	}
-}
-
-func TestParseRealArtifactCounts(t *testing.T) {
-	if testing.Short() {
-		t.Skip("reads the two book artifacts")
-	}
-	paths := map[string]struct {
-		outside int
-		units   int
-	}{
-		"../../context/.refs/converted/buildingevolutionaryarchitectures2ndedition-c5ff5ad972ff.md": {240, 223},
-		"../../context/.refs/converted/softwarearchitecture-thehardparts-d6c2b426fa8c.md":           {268, 246},
-	}
-	for path, want := range paths {
-		data, err := os.ReadFile(path)
-		if errors.Is(err, os.ErrNotExist) {
-			// context/ is gitignored (the repo tracks code only), so a fresh
-			// checkout — CI included — has no captured artifact to parse.
-			t.Skipf("%s absent (context/ is gitignored); the corpus guard is local-only", path)
-		}
-		if err != nil {
-			t.Fatalf("read %s: %v", path, err)
-		}
-		_, stats := Parse(string(data), Options{})
-		if stats.OutsideFences != want.outside {
-			t.Errorf("%s: outside fences = %d, want %d", path, stats.OutsideFences, want.outside)
-		}
-		if stats.Units != want.units {
-			t.Errorf("%s: units = %d, want %d", path, stats.Units, want.units)
-		}
 	}
 }

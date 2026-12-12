@@ -1,9 +1,8 @@
 /**
  * BFS shortest path over the graph.
  *
- * Ported from the reference demo `main.jsx` `findShortestPath`
- * (context/.refs/react/graph-react/src/main.jsx 6-37), narrowed to the string
- * endpoints the SDT adapter emits. Pure; unit-tested.
+ * Computes shortest paths for the string endpoints the SDT adapter emits.
+ * Pure; unit-tested.
  */
 import type { GraphLinkInput, GraphNodeInput } from "./types";
 

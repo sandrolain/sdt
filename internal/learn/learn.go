@@ -21,10 +21,11 @@ import (
 	"time"
 
 	"github.com/goccy/go-yaml"
+	"github.com/sandrolain/sdt/internal/contextpaths"
 )
 
 // File is the learner-state path, relative to the project root.
-const File = "context/learning/learner.yaml"
+const File = contextpaths.Learning + "/learner.yaml"
 
 // Version is the learner-state schema version this build writes. Versions 0, 1 and
 // 2 stay readable: every added field is optional, so an old file loads unchanged

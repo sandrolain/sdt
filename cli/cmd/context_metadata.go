@@ -132,7 +132,7 @@ func sourceSidecarMigration(root, legacyPath string) (metadataMigration, error) 
 	if err != nil {
 		return metadataMigration{}, err
 	}
-	raw, err := os.ReadFile(legacyPath) //#nosec G304 -- walked under context/.refs
+	raw, err := os.ReadFile(legacyPath) //#nosec G304 -- walked under the project context directory
 	if err != nil {
 		return metadataMigration{}, err
 	}

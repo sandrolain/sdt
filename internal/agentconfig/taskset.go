@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/sandrolain/sdt/internal/contextpaths"
 	"time"
 
 	"github.com/sandrolain/sdt/internal/agentroles"
@@ -72,7 +74,7 @@ func validateTaskSetSource(source *TaskSetSource) error {
 	if strings.TrimSpace(source.Project) == "" || strings.TrimSpace(source.Group) == "" {
 		return fmt.Errorf("task set source project and group are required")
 	}
-	if !safeSnapshotPath(source.Plan) || !strings.HasPrefix(filepath.ToSlash(source.Plan), "context/plan/") {
+	if !safeSnapshotPath(source.Plan) || !strings.HasPrefix(filepath.ToSlash(source.Plan), contextpaths.Plan+"/") {
 		return fmt.Errorf("task set source plan must be a project-relative context/plan path")
 	}
 	if len(source.Revision) != 64 {

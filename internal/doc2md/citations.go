@@ -24,7 +24,7 @@ func readCorpusFile(path string) []byte {
 }
 
 // citationPattern builds the scanner for one kept artifact: the corpus cites an
-// artifact by path and digest (`refs/converted/<file>@<sha8>`), and only the
+// artifact by its stable locator and digest, and only the
 // digest anchors a claim to the bytes, so the scan matches the path and the @.
 func citationPattern(keptFile string) *regexp.Regexp {
 	return regexp.MustCompile(`refs/converted/` + regexp.QuoteMeta(filepath.Base(keptFile)) + `@`)
@@ -82,7 +82,7 @@ func relToRoot(root, path string) string {
 	return filepath.ToSlash(filepath.Join("context", rel))
 }
 
-// corpusRoot walks up from the corpus directory (context/.refs/converted) to the
+// corpusRoot walks up from the converted artifact directory to the
 // project root — the three directories above it — so the guard and the scan can
 // see the documents that cite the artifacts it guards.
 func corpusRoot(dir string) string {

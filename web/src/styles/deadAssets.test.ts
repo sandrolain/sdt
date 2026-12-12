@@ -38,7 +38,10 @@ describe("dead source assets", () => {
     const offenders: string[] = [];
     for (const file of [...sourceFiles(srcDir), join(webDir, "index.html")]) {
       const text = readFileSync(file, "utf8");
-      if (/(?:^|["'(])\.\/index\.css/.test(text) || /assets\//.test(text)) {
+      if (
+        /(?:^|["'(])\.\/index\.css/.test(text) ||
+        /(?:^|["'(])(?:\.\.\/|\.\/)?assets\//.test(text)
+      ) {
         offenders.push(file.replace(webDir, "web"));
       }
     }

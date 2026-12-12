@@ -1689,7 +1689,7 @@ func TestAgentResearchTemplateCoherence(t *testing.T) {
 
 // TestAgentDevelopmentTemplateCoherence guards the development instruction
 // contract: style/architecture agreement, ambiguity escalation, library-first
-// and the web refs/<lib>/ library-docs convention must survive edits.
+// and the web library-docs convention must survive edits.
 func TestAgentDevelopmentTemplateCoherence(t *testing.T) {
 	for _, want := range []string{
 		`title: "Development (how to write code)"`,

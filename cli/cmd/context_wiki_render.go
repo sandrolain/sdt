@@ -14,6 +14,7 @@ import (
 	"github.com/goccy/go-yaml"
 	"github.com/spf13/cobra"
 
+	"github.com/sandrolain/sdt/internal/contextpaths"
 	"github.com/sandrolain/sdt/internal/contextwiki"
 	"github.com/sandrolain/sdt/internal/frontmatter"
 )
@@ -28,7 +29,7 @@ import (
 // malformed document.
 
 const (
-	renderDir = "context/renders/technical"
+	renderDir = contextpaths.TechnicalRenders
 	// RenderStatuses is the closed vocabulary of a render's freshness.
 	renderFresh   = "fresh"
 	renderStale   = "stale"
@@ -40,7 +41,7 @@ const (
 // material under context/renders/materials/<syllabus>/<concept>.<lang>.md, no kind
 // and no frontmatter, its whole machine contract on the first line.
 const (
-	materialDir  = "context/renders/materials"
+	materialDir  = contextpaths.MaterialRenders
 	materialLane = "material"
 )
 

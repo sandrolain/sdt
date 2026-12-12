@@ -16,6 +16,7 @@ import (
 	"github.com/goccy/go-yaml"
 	"github.com/spf13/cobra"
 
+	"github.com/sandrolain/sdt/internal/contextpaths"
 	"github.com/sandrolain/sdt/internal/contextwiki"
 	"github.com/sandrolain/sdt/internal/materialbrief"
 	"github.com/sandrolain/sdt/internal/materialpackage"
@@ -684,7 +685,7 @@ func packageAssetLink(root, source, dest, link, prefix string, included map[stri
 	if assetSource == ".." || strings.HasPrefix(assetSource, "../") {
 		return "", false, fmt.Errorf("asset link %q escapes the project", link)
 	}
-	if strings.HasPrefix(assetSource, "context/.refs/") || strings.HasPrefix(assetSource, "context/learning/") {
+	if strings.HasPrefix(assetSource, sdtRefsDir+"/") || strings.HasPrefix(assetSource, contextpaths.Learning+"/") {
 		return "", false, fmt.Errorf("asset link %q points into private or source material", link)
 	}
 	assetData, err := readPackageFile(root, assetSource)

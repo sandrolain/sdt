@@ -9,7 +9,7 @@ import (
 )
 
 // findCitationRe matches the hash-anchored citation shape used by the corpus
-// (`refs/<file>@<sha>:<lines>`); synthesize emits its own simple form
+// (a source locator with a digest and optional line range); synthesize emits its own simple form
 // (`[<slug>@<sha8>]`) and this keeps the format recognizable to a reader.
 func shortSHA(sha string) string {
 	if len(sha) > 8 {

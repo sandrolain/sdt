@@ -32,7 +32,7 @@ type inventoryNote struct {
 	InlineFormat string          `yaml:"inline_format"`
 }
 
-// artifactSource returns the refs/ entry the note describes. The inventory uses
+// artifactSource returns the archive entry the note describes. The inventory uses
 // the declared `sources` list rather than a private `source` key.
 func (n inventoryNote) artifactSource() string {
 	for _, source := range n.Sources {

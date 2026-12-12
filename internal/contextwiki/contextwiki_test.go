@@ -65,7 +65,7 @@ func TestSplitFrontmatter(t *testing.T) {
 		t.Errorf("unclosed: body = %q", body)
 	}
 	// Closing delimiter at EOF without trailing newline must not panic and
-	// must round-trip the full content (seen on refs/ corpus files).
+	// must round-trip the full content (including archived source documents).
 	full := "---\na: 1\n---"
 	fmEOF, bodyEOF := SplitFrontmatter(full)
 	if !strings.Contains(fmEOF, "a: 1") || bodyEOF != "" {

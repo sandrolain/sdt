@@ -1,6 +1,7 @@
 import { docHref, resolveDocPath, wikiHref, type WikiIndex } from "./wikiLinks";
 import { isExcludedPath, normalizeCorpusPath } from "./exclusions";
 import { displayTitle } from "./titles";
+import { CONTEXT_PATHS } from "./contextPaths";
 
 export interface DocLink {
   /** visible label */
@@ -16,8 +17,8 @@ export interface DocLink {
 /** Resolve a corpus path target (`foo.md`, `context/foo.md`) to a Docs route. */
 export function resolveCorpusDocHref(path: string, basePath: string): string {
   let rel = path.trim().replace(/^\//, "");
-  if (!rel.startsWith("context/")) {
-    rel = rel.includes("/") ? `context/${rel}` : resolveDocPath(rel, basePath);
+  if (!rel.startsWith(`${CONTEXT_PATHS.root}/`)) {
+    rel = rel.includes("/") ? `${CONTEXT_PATHS.root}/${rel}` : resolveDocPath(rel, basePath);
   }
   return docHref(normalizeCorpusPath(rel));
 }
@@ -54,7 +55,11 @@ export function resolveDocLink(target: string, basePath: string, index?: WikiInd
   }
 
   if (raw.endsWith(".md")) {
-    const rel = raw.startsWith("context/") ? raw : raw.includes("/") ? `context/${raw}` : raw;
+    const rel = raw.startsWith(`${CONTEXT_PATHS.root}/`)
+      ? raw
+      : raw.includes("/")
+        ? `${CONTEXT_PATHS.root}/${raw}`
+        : raw;
     const normalized = normalizeCorpusPath(rel);
     const label = displayTitle({ path: normalized });
     if (isExcludedPath(normalized)) return { label, excluded: true };

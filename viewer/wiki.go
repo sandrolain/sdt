@@ -8,12 +8,13 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/sandrolain/sdt/internal/contextpaths"
 	"github.com/sandrolain/sdt/internal/contextwiki"
 	"github.com/sandrolain/sdt/internal/graph"
 )
 
 // wikiDir is the wiki corpus subdirectory under the served root.
-const wikiDir = "context/wiki"
+const wikiDir = contextpaths.Wiki
 
 // graphNode is one wiki page node in /api/wiki/graph and the basis for the
 // JSON Canvas board.

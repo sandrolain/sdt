@@ -3,8 +3,8 @@
  * sentence I have already said flows under it from the left. The fan is what I have not
  * said yet.
  *
- * Vendored from `context/.refs/react/pet/proposals/Possibile, come mi vedo.html` (this
- * project's own material), translated and reduced to the panel's contract: no toolbar, no
+ * Adapted from a project prototype, translated and reduced to the panel's
+ * contract: no toolbar, no
  * scripted demo, no deep link and no `hold`.
  */
 import { Pet2D } from "../Pet2D";

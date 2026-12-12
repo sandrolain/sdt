@@ -6,9 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/sandrolain/sdt/internal/contextpaths"
 )
 
-const delegationRoleDir = "context/roles"
+const delegationRoleDir = contextpaths.Roles
 
 // materializeDelegationRole makes the generated role profile and shared rules
 // readable from the isolated task workspace, including when they are untracked
