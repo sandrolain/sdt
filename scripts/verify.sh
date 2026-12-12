@@ -158,7 +158,7 @@ case "${1:-}" in
                     print "EXCLUDED: " pkg " (test peer; acpbridge consumer tests required)"
                     continue
                 }
-                if (pkg == module || pkg == module "/cli") {
+                if (pkg == module || pkg == module "/cli" || pkg == module "/agent") {
                     print "EXCLUDED: " pkg " (entry point; build/install checks)"
                     continue
                 }

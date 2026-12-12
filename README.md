@@ -276,9 +276,9 @@ cd web && bun run lint && bun run fmt:check && bun run test && bun run build
 
 Coverage requires 70% per Go package by default. Existing exceptions have non-regression
 floors: `cli/utils` 18.1%, `internal/acpfixture` 66.7%, `internal/feedback` 77.7%,
-and `internal/figure` 77.0%. Root and `./cli` are entry points checked by build,
-installation and version metadata checks. `internal/acpbridge/acptest` is a test
-peer excluded from standalone coverage; its consumer tests remain required.
+and `internal/figure` 77.0%. Root, `./cli` and `./agent` are entry points checked
+by build, installation and version metadata checks. `internal/acpbridge/acptest`
+is a test peer excluded from standalone coverage; its consumer tests remain required.
 An absent package profile fails the
 coverage check. Frontend coverage is measured separately; no frontend threshold
 is enforced.

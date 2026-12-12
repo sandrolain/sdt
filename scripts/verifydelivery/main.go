@@ -256,7 +256,7 @@ func commandFor(check Check) ([]string, error) {
 	case "gosec":
 		return []string{"sh", "-c", "gosec -quiet -severity medium -exclude-dir=context ./cli/... ./internal/... ./viewer/... && (cd scripts/verifydelivery && gosec -quiet -severity medium .)"}, nil
 	case "trivy":
-		return []string{"trivy", "fs", "--scanners", "vuln,secret,misconfig", "--severity", "CRITICAL,HIGH", "--exit-code", "1", "--skip-version-check", "--no-progress", "--skip-dirs", "node_modules", "--skip-dirs", "context", "--skip-dirs", "bin", "."}, nil
+		return []string{"trivy", "fs", "--scanners", "vuln,secret,misconfig", "--severity", "CRITICAL,HIGH", "--exit-code", "1", "--skip-version-check", "--no-progress", "--skip-dirs", "node_modules", "--skip-dirs", "context", "--skip-dirs", "bin", "--skip-dirs", ".sdt", "."}, nil
 	default:
 		return nil, fmt.Errorf("unknown full check %q", check.Name)
 	}

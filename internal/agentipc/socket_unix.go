@@ -245,7 +245,7 @@ func runtimeDir() (string, error) {
 		return "", fmt.Errorf("refusing unsafe runtime directory %s", dir)
 	}
 	if info.Mode().Perm()&0o077 != 0 {
-		if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // owner-only directory permissions are required for socket privacy
+		if err := os.Chmod(dir, 0o700); err != nil { // #nosec G302 -- owner-only directory permissions are required for socket privacy
 			return "", fmt.Errorf("secure runtime directory: %w", err)
 		}
 	}

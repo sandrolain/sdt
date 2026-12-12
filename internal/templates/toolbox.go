@@ -127,12 +127,12 @@ func ToolboxRows() []ToolboxRow {
 			Replaces:    "`ls` of context/ingestion",
 		},
 		{
-			Operation:   "agent contracts",
-			Display:     "`sdtagent contracts list`",
-			Executable:  toolboxExecutableAgent,
-			Command:     "contracts",
-			Path:        []string{"contracts", "list"},
-			Replaces:    toolboxReplaceGuesswork,
+			Operation:  "agent contracts",
+			Display:    "`sdtagent contracts list`",
+			Executable: toolboxExecutableAgent,
+			Command:    "contracts",
+			Path:       []string{"contracts", "list"},
+			Replaces:   toolboxReplaceGuesswork,
 		},
 		{
 			Operation: "paths by glob",

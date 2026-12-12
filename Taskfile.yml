@@ -275,8 +275,8 @@ tasks:
           echo "Trivy is not installed. Installing..."
           brew install aquasecurity/trivy/trivy || echo "Please install Trivy manually"
         fi
-        trivy fs --scanners vuln,secret,misconfig .
-        trivy fs --format json --output trivy-results.json .
+        trivy fs --scanners vuln,secret,misconfig --skip-dirs .sdt .
+        trivy fs --format json --output trivy-results.json --skip-dirs .sdt .
 
   # Docker tasks
   docker-build:
