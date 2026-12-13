@@ -65,6 +65,19 @@ func TestCrawler_SinglePage(t *testing.T) {
 	}
 }
 
+func TestPageFromHTMLExtractsRenderedContentAndMetadata(t *testing.T) {
+	page, err := crawler.PageFromHTML("https://example.test/", `<html><head><title>Rendered title</title><meta name="description" content="Rendered description"><meta name="author" content="Page author"></head><body><main><h1>Client rendered</h1><p>Angular content is present.</p></main></body></html>`)
+	if err != nil {
+		t.Fatalf("PageFromHTML() error = %v", err)
+	}
+	if page.Title != "Rendered title" || page.Description != "Rendered description" || page.Author != "Page author" {
+		t.Fatalf("page metadata = %#v", page)
+	}
+	if !strings.Contains(page.Content, "Angular content is present.") {
+		t.Fatalf("rendered content missing from page: %q", page.Content)
+	}
+}
+
 func TestCrawler_ExcludedPath(t *testing.T) {
 	visitCount := 0
 

@@ -223,7 +223,7 @@ func TestCaptureURLsBoundsConcurrencyAndPreservesInputOrder(t *testing.T) {
 	cmd := &cobra.Command{}
 	cmd.SetContext(context.Background())
 	urls := []string{"https://example.test/first", "https://example.test/second", "https://example.test/third"}
-	records, successes, failures := captureURLs(cmd, urls, "", "", 1, 0, 2, false, false, false, "sdt/1.0", false)
+	records, successes, failures := captureURLs(cmd, urls, "", "", 1, 0, 2, false, false, false, "sdt/1.0", false, nil)
 	if successes != 3 || failures != 0 || maximum.Load() != 2 {
 		t.Fatalf("successes=%d failures=%d max-active=%d", successes, failures, maximum.Load())
 	}

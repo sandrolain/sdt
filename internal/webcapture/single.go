@@ -25,6 +25,7 @@ type Options struct {
 	MaxDocumentBytes    int
 	HostPacer           *HostPacer
 	AllowPrivateNetwork bool
+	Renderer            *Renderer
 }
 
 type Result struct {
@@ -67,24 +68,34 @@ func CaptureSingle(ctx context.Context, opts Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	c, err := crawler.NewCrawler(opts.URL, crawler.Options{
-		MaxDepth: 1, UserAgent: opts.UserAgent, SinglePage: true,
-		DownloadDocuments: opts.DownloadDocuments, RequestTimeout: opts.TimeoutSeconds,
-		MaxDocumentBytes: opts.MaxDocumentBytes, Silent: true, HTTPClient: client,
-		RespectRobotsTxt: opts.PublicWeb,
-	})
-	if err != nil {
-		return Result{}, err
-	}
 	var page *crawler.Page
 	var documents []crawler.Document
-	c.OnPage(func(p crawler.Page) { page = &p })
-	c.OnDocument(func(doc crawler.Document) { documents = append(documents, doc) })
-	if err := c.StartContext(ctx); err != nil {
-		return Result{}, err
-	}
-	if err := ctx.Err(); err != nil {
-		return Result{}, err
+	var errorsSeen, refused int64
+	if opts.Renderer != nil {
+		renderedPage, err := opts.Renderer.Render(ctx, opts.URL, opts.UserAgent)
+		if err != nil {
+			return Result{}, err
+		}
+		page = &renderedPage
+	} else {
+		c, err := crawler.NewCrawler(opts.URL, crawler.Options{
+			MaxDepth: 1, UserAgent: opts.UserAgent, SinglePage: true,
+			DownloadDocuments: opts.DownloadDocuments, RequestTimeout: opts.TimeoutSeconds,
+			MaxDocumentBytes: opts.MaxDocumentBytes, Silent: true, HTTPClient: client,
+			RespectRobotsTxt: opts.PublicWeb,
+		})
+		if err != nil {
+			return Result{}, err
+		}
+		c.OnPage(func(p crawler.Page) { page = &p })
+		c.OnDocument(func(doc crawler.Document) { documents = append(documents, doc) })
+		if err := c.StartContext(ctx); err != nil {
+			return Result{}, err
+		}
+		if err := ctx.Err(); err != nil {
+			return Result{}, err
+		}
+		errorsSeen, refused = c.Errors(), c.RefusedDocuments()
 	}
 	if page == nil {
 		return Result{}, fmt.Errorf("no content received from %s", opts.URL)
@@ -105,5 +116,5 @@ func CaptureSingle(ctx context.Context, opts Options) (Result, error) {
 		}
 		markdown = "---\n" + string(fm) + "---\n\n" + markdown
 	}
-	return Result{Page: *page, SavedAt: savedAt, Markdown: markdown, Documents: documents, Errors: c.Errors(), Refused: c.RefusedDocuments()}, nil
+	return Result{Page: *page, SavedAt: savedAt, Markdown: markdown, Documents: documents, Errors: errorsSeen, Refused: refused}, nil
 }

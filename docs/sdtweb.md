@@ -44,6 +44,7 @@ sdtweb crawldown https://example.org/article
 sdtweb crawldown --urls-file urls.txt --output captures/
 cat urls.txt | sdtweb crawldown --urls-file - --format json
 sdtweb crawldown https://example.org/ --output site/ --depth 2
+sdtweb crawldown --javascript https://example.org/app
 ```
 
 Without an output path, Markdown goes to stdout. `--output-file` writes one
@@ -62,6 +63,18 @@ request deadlines and response sizes. For a deliberately trusted local or
 private destination, pass `--allow-private-network`; the flag applies to seeds,
 discovered URLs, redirects and linked documents while continuing to reject
 unsupported schemes and embedded credentials.
+
+For client-rendered pages, opt in with `--javascript`. This mode requires a
+Chrome or Chromium executable installed on the host; `sdtweb` does not download
+or bundle a browser. One headless browser process is started per command
+invocation and reused for URL batches, with a fresh browser context for each
+URL. Browser requests pass through an embedded loopback proxy that applies the
+same public-address checks and DNS pinning; `--allow-private-network` also
+applies to browser subrequests. WebRTC APIs are disabled in rendered documents
+because Chromium can otherwise send STUN UDP outside an HTTP proxy; QUIC is
+disabled as well. Sites that require WebRTC cannot use that feature in this
+mode. JavaScript rendering supports single-page and batch capture, not
+recursive crawls or `--download-docs`.
 
 ## Configuration
 

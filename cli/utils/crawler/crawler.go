@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"codeberg.org/readeck/go-readability/v2"
+	"github.com/PuerkitoBio/goquery"
 	"github.com/gocolly/colly/v2"
 	"github.com/sandrolain/sdt/cli/utils/converter"
 )
@@ -40,6 +41,54 @@ type Page struct {
 	Keywords    string
 	Date        string
 	Author      string
+}
+
+// PageFromHTML extracts page metadata and main content from a rendered HTML document.
+func PageFromHTML(rawURL, html string) (Page, error) {
+	parsedURL, err := url.Parse(rawURL)
+	if err != nil || parsedURL.Hostname() == "" {
+		return Page{}, fmt.Errorf("invalid page URL")
+	}
+	if strings.TrimSpace(html) == "" {
+		return Page{}, fmt.Errorf("empty rendered HTML")
+	}
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
+	if err != nil {
+		return Page{}, fmt.Errorf("parse rendered HTML: %w", err)
+	}
+	meta := func(selector string) string {
+		value, _ := doc.Find(selector).First().Attr("content")
+		return value
+	}
+	description := meta("meta[name=description]")
+	if description == "" {
+		description = meta("meta[property='og:description']")
+	}
+	date := meta("meta[name=date]")
+	if date == "" {
+		date = meta("meta[property='article:published_time']")
+	}
+	if date == "" {
+		date = meta("meta[property='article:modified_time']")
+	}
+	content, err := extractReadableContentHTML(html, parsedURL)
+	if err != nil || content == "" {
+		for _, selector := range []string{"main", "article", "[role='main']", ".content", "#content", ".main-content", "#main-content", "body"} {
+			content, _ = doc.Find(selector).First().Html()
+			if content != "" {
+				break
+			}
+		}
+	}
+	return Page{
+		URL:         normalizeURL(rawURL),
+		Title:       strings.TrimSpace(doc.Find("title").First().Text()),
+		Content:     content,
+		Description: description,
+		Keywords:    meta("meta[name=keywords]"),
+		Date:        date,
+		Author:      meta("meta[name=author]"),
+	}, nil
 }
 
 // Options defines crawler configuration.
@@ -552,10 +601,11 @@ func extractReadableContent(e *colly.HTMLElement) (string, error) {
 		return "", fmt.Errorf("missing response or URL")
 	}
 
-	article, err := readability.FromReader(
-		strings.NewReader(string(e.Response.Body)),
-		e.Request.URL,
-	)
+	return extractReadableContentHTML(string(e.Response.Body), e.Request.URL)
+}
+
+func extractReadableContentHTML(html string, pageURL *url.URL) (string, error) {
+	article, err := readability.FromReader(strings.NewReader(html), pageURL)
 	if err != nil {
 		return "", fmt.Errorf("readability failed: %w", err)
 	}
@@ -572,12 +622,12 @@ func extractReadableContent(e *colly.HTMLElement) (string, error) {
 
 	// A tiny slice of a large page is a readability failure, not a short page:
 	// hand the page to the selector cascade instead.
-	if pageLen := visibleTextLen(string(e.Response.Body)); pageLen >= extractionMinChars {
+	if pageLen := visibleTextLen(html); pageLen >= extractionMinChars {
 		extracted := visibleTextLen(content)
 		if underExtracted(extracted, pageLen) {
 			slog.Debug(
 				"readability under-extracted the page",
-				"url", e.Request.URL.String(),
+				"url", pageURL.String(),
 				"extracted", extracted,
 				"page", pageLen,
 				"percent", extracted*100/pageLen,

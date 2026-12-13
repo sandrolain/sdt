@@ -98,7 +98,25 @@ func NewPublicClient(opts PublicClientOptions) *http.Client {
 }
 
 func newPublicClient(opts PublicClientOptions, resolver publicResolver, dial publicDialContext) *http.Client {
-	transport := &http.Transport{DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+	transport := newPublicTransport(opts, resolver, dial)
+	var base http.RoundTripper = transport
+	if opts.Pacer != nil {
+		base = pacedTransport{base: base, pacer: opts.Pacer}
+	}
+	return &http.Client{Transport: retryTransport{base: base}, Timeout: opts.Timeout, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return fmt.Errorf("too many redirects")
+		}
+		return validatePublicURLWithPolicy(req.URL, opts.AllowPrivateNetwork)
+	}}
+}
+
+func newPublicTransport(opts PublicClientOptions, resolver publicResolver, dial publicDialContext) *http.Transport {
+	return &http.Transport{DialContext: publicDialer(opts, resolver, dial), MaxIdleConnsPerHost: 2}
+}
+
+func publicDialer(opts PublicClientOptions, resolver publicResolver, dial publicDialContext) func(context.Context, string, string) (net.Conn, error) {
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
 		host, port, err := net.SplitHostPort(address)
 		if err != nil {
 			return nil, err
@@ -127,17 +145,7 @@ func newPublicClient(opts PublicClientOptions, resolver publicResolver, dial pub
 			ips = resolved[0]
 		}
 		return dial(ctx, network, net.JoinHostPort(ips.String(), port))
-	}, MaxIdleConnsPerHost: 2}
-	var base http.RoundTripper = transport
-	if opts.Pacer != nil {
-		base = pacedTransport{base: base, pacer: opts.Pacer}
 	}
-	return &http.Client{Transport: retryTransport{base: base}, Timeout: opts.Timeout, CheckRedirect: func(req *http.Request, via []*http.Request) error {
-		if len(via) >= 10 {
-			return fmt.Errorf("too many redirects")
-		}
-		return validatePublicURLWithPolicy(req.URL, opts.AllowPrivateNetwork)
-	}}
 }
 
 type retryTransport struct{ base http.RoundTripper }

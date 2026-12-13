@@ -87,6 +87,7 @@ func newCrawldownCommand() *cobra.Command {
 	cmd.Flags().Bool("no-frontmatter", false, "Omit YAML frontmatter")
 	cmd.Flags().Bool("no-title", false, "Do not inject the page title as an H1")
 	cmd.Flags().Bool("allow-private-network", false, "Allow HTTP(S) requests to private, loopback and link-local addresses")
+	cmd.Flags().Bool("javascript", false, "Render pages with JavaScript using headless Chrome")
 	return cmd
 }
 
@@ -121,11 +122,15 @@ func runCrawldown(cmd *cobra.Command, args []string) error {
 		return errors.New("--output-file requires exactly one URL")
 	}
 	downloadDocs, _ := cmd.Flags().GetBool("download-docs")
+	javascript, _ := cmd.Flags().GetBool("javascript")
 	if downloadDocs && outDir == "" {
 		return errors.New("--download-docs requires --output")
 	}
 	fromList := inputFile != ""
 	if outDir != "" && len(urls) == 1 && !fromList {
+		if javascript {
+			return errors.New("--javascript is available for single-page and batch capture, not recursive crawl")
+		}
 		return runRecursiveCrawl(cmd, urls[0], outDir)
 	}
 	if cmd.Flags().Changed("depth") || cmd.Flags().Changed("exclude") || cmd.Flags().Changed("allowed-path") || cmd.Flags().Changed("allowed-path-regex") || cmd.Flags().Changed("sitemap") || cmd.Flags().Changed("follow-external") || cmd.Flags().Changed("ignore-robots-txt") || cmd.Flags().Changed("limit") {
@@ -167,12 +172,23 @@ func runCrawldown(cmd *cobra.Command, args []string) error {
 	noTitle, _ := cmd.Flags().GetBool("no-title")
 	userAgent, _ := cmd.Flags().GetString("user-agent")
 	allowPrivate, _ := cmd.Flags().GetBool("allow-private-network")
+	if javascript && downloadDocs {
+		return errors.New("--javascript cannot be combined with --download-docs")
+	}
+	var renderer *webcapture.Renderer
+	if javascript {
+		renderer, err = webcapture.NewRenderer(cmd.Context(), allowPrivate, time.Duration(timeout)*time.Second)
+		if err != nil {
+			return err
+		}
+		defer renderer.Close()
+	}
 	if outDir != "" {
 		if err := os.MkdirAll(outDir, 0o700); err != nil {
 			return fmt.Errorf("create output directory: %w", err)
 		}
 	}
-	records, successes, failures := captureURLs(cmd, urls, outFile, outDir, timeout, maxBytes, concurrency, downloadDocs, noFrontmatter, noTitle, userAgent, allowPrivate)
+	records, successes, failures := captureURLs(cmd, urls, outFile, outDir, timeout, maxBytes, concurrency, downloadDocs, noFrontmatter, noTitle, userAgent, allowPrivate, renderer)
 	if format == "text" {
 		if err := renderCaptureText(cmd, records, outFile == "" && outDir == ""); err != nil {
 			return err
@@ -189,7 +205,7 @@ func runCrawldown(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-func captureURLs(cmd *cobra.Command, urls []string, outFile, outDir string, timeout, maxBytes, concurrency int, downloadDocs, noFrontmatter, noTitle bool, userAgent string, allowPrivate bool) ([]captureRecord, int, int) {
+func captureURLs(cmd *cobra.Command, urls []string, outFile, outDir string, timeout, maxBytes, concurrency int, downloadDocs, noFrontmatter, noTitle bool, userAgent string, allowPrivate bool, renderer *webcapture.Renderer) ([]captureRecord, int, int) {
 	type result struct {
 		record captureRecord
 		ok     bool
@@ -208,7 +224,7 @@ func captureURLs(cmd *cobra.Command, urls []string, outFile, outDir string, time
 		go func() {
 			defer workers.Done()
 			for index := range jobs {
-				record, ok := captureOneWithOptions(cmd, urls[index], timeout, maxBytes, pacer, downloadDocs, noFrontmatter, noTitle, userAgent, allowPrivate)
+				record, ok := captureOneWithOptions(cmd, urls[index], timeout, maxBytes, pacer, downloadDocs, noFrontmatter, noTitle, userAgent, allowPrivate, renderer)
 				results[index] = result{record: record, ok: ok}
 			}
 		}()
@@ -274,9 +290,9 @@ func captureURLs(cmd *cobra.Command, urls []string, outFile, outDir string, time
 	return records, successes, failures
 }
 
-func captureOneWithOptions(cmd *cobra.Command, rawURL string, timeout, maxBytes int, pacer *webcapture.HostPacer, downloadDocs, noFrontmatter, noTitle bool, userAgent string, allowPrivate bool) (captureRecord, bool) {
+func captureOneWithOptions(cmd *cobra.Command, rawURL string, timeout, maxBytes int, pacer *webcapture.HostPacer, downloadDocs, noFrontmatter, noTitle bool, userAgent string, allowPrivate bool, renderer *webcapture.Renderer) (captureRecord, bool) {
 	record := captureRecord{URL: rawURL}
-	result, err := capturePage(cmd.Context(), webcapture.Options{URL: rawURL, PublicWeb: true, TimeoutSeconds: timeout, MaxDocumentBytes: maxBytes, HostPacer: pacer, DownloadDocuments: downloadDocs, NoFrontmatter: noFrontmatter, NoTitle: noTitle, UserAgent: userAgent, AllowPrivateNetwork: allowPrivate})
+	result, err := capturePage(cmd.Context(), webcapture.Options{URL: rawURL, PublicWeb: true, TimeoutSeconds: timeout, MaxDocumentBytes: maxBytes, HostPacer: pacer, DownloadDocuments: downloadDocs, NoFrontmatter: noFrontmatter, NoTitle: noTitle, UserAgent: userAgent, AllowPrivateNetwork: allowPrivate, Renderer: renderer})
 	if err != nil {
 		record.Error = "capture failed"
 		return record, false
