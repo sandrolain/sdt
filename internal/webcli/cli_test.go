@@ -274,6 +274,45 @@ func TestCrawldownRecursivelyCapturesLocalSiteOnlyWithExplicitFlag(t *testing.T)
 	}
 }
 
+func TestCrawldownPreservesArticleTablesAndSurroundingContent(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			_, _ = fmt.Fprint(w, "User-agent: *\nAllow: /\n")
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = fmt.Fprint(w, `<!doctype html><html><head><title>Specifiche tecniche</title></head><body>
+		<nav>Navigation noise</nav>
+		<main><article><h1>Specifiche tecniche</h1><p>Un testo introduttivo sull’estrazione. Texte français pour vérifier les caractères accentués.</p>
+		<table><thead><tr><th>Componente</th><th>Valore</th><th>Riferimento</th></tr></thead><tbody>
+		<tr><td>Parser</td><td>Markdown</td><td><a href="/docs/parser">documentazione</a></td></tr>
+		<tr><td>Crawler</td><td>HTML</td><td>locale</td></tr></tbody></table>
+		<pre><code>func parse(input string) error { return nil }</code></pre>
+		</article></main><footer>Footer noise</footer></body></html>`)
+	}))
+	defer server.Close()
+
+	var stdout, stderr bytes.Buffer
+	args := []string{"crawldown", server.URL, "--allow-private-network", "--quiet"}
+	if code := Run(context.Background(), args, nil, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit=%d stderr=%q", code, stderr.String())
+	}
+	markdown := stdout.String()
+	for _, expected := range []string{"Componente", "Valore", "Parser", "Markdown", "documentazione", "/docs/parser", "func parse", "Texte français"} {
+		if !strings.Contains(markdown, expected) {
+			t.Errorf("Markdown missing %q: %s", expected, markdown)
+		}
+	}
+	for _, excluded := range []string{"Navigation noise", "Footer noise"} {
+		if strings.Contains(markdown, excluded) {
+			t.Errorf("Markdown retained %q: %s", excluded, markdown)
+		}
+	}
+	if !strings.Contains(markdown, "| Componente | Valore | Riferimento |") {
+		t.Errorf("HTML table was not converted to a Markdown table: %s", markdown)
+	}
+}
+
 func TestConfigRejectsLiteralCredentialFields(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yml")
 	if err := os.WriteFile(path, []byte("providers:\n  - name: tavily\n    key: do-not-accept\n"), 0o600); err != nil {
