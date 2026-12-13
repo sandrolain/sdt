@@ -5,14 +5,21 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/sandrolain/sdt/cli/utils/crawler"
 	"github.com/sandrolain/sdt/internal/webcapture"
 	"github.com/sandrolain/sdt/internal/websearch"
+	"github.com/spf13/cobra"
 )
 
 type testProvider struct{}
@@ -183,6 +190,87 @@ func TestCrawldownFileListPreservesSuccessAndReturnsPartialExit(t *testing.T) {
 	}
 	if got.SchemaVersion != schemaVersion || len(got.Captures) != 2 || got.Captures[0].Path == "" || got.Captures[1].Error == "" {
 		t.Fatalf("capture output = %#v", got)
+	}
+}
+
+func TestCaptureURLsBoundsConcurrencyAndPreservesInputOrder(t *testing.T) {
+	previous := capturePage
+	var active, maximum atomic.Int32
+	var sharedPacer *webcapture.HostPacer
+	var pacerMu sync.Mutex
+	capturePage = func(_ context.Context, opts webcapture.Options) (webcapture.Result, error) {
+		pacerMu.Lock()
+		if opts.HostPacer == nil {
+			t.Fatal("capture received no shared host pacer")
+		}
+		if sharedPacer == nil {
+			sharedPacer = opts.HostPacer
+		} else if sharedPacer != opts.HostPacer {
+			t.Fatal("captures did not share one host pacer")
+		}
+		pacerMu.Unlock()
+		current := active.Add(1)
+		defer active.Add(-1)
+		for old := maximum.Load(); current > old && !maximum.CompareAndSwap(old, current); old = maximum.Load() {
+		}
+		if strings.HasSuffix(opts.URL, "/first") {
+			time.Sleep(30 * time.Millisecond)
+		}
+		return webcapture.Result{Page: crawler.Page{Title: opts.URL}, Markdown: opts.URL}, nil
+	}
+	t.Cleanup(func() { capturePage = previous })
+
+	cmd := &cobra.Command{}
+	cmd.SetContext(context.Background())
+	urls := []string{"https://example.test/first", "https://example.test/second", "https://example.test/third"}
+	records, successes, failures := captureURLs(cmd, urls, "", "", 1, 0, 2, false, false, false, "sdt/1.0", false)
+	if successes != 3 || failures != 0 || maximum.Load() != 2 {
+		t.Fatalf("successes=%d failures=%d max-active=%d", successes, failures, maximum.Load())
+	}
+	for index, record := range records {
+		if record.URL != urls[index] || record.Markdown != urls[index] {
+			t.Fatalf("record %d = %#v", index, record)
+		}
+	}
+}
+
+func TestCrawldownRecursivelyCapturesLocalSiteOnlyWithExplicitFlag(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			_, _ = fmt.Fprint(w, "User-agent: *\nAllow: /\n")
+			return
+		}
+		if r.URL.Path == "/file.pdf" {
+			w.Header().Set("Content-Type", "application/pdf")
+			_, _ = fmt.Fprint(w, "document")
+			return
+		}
+		if r.URL.Path == "/" {
+			_, _ = fmt.Fprint(w, `<html><head><title>Home</title></head><body><main><a href="/child">Child</a><a href="/file.pdf">PDF</a></main></body></html>`)
+			return
+		}
+		_, _ = fmt.Fprint(w, `<html><head><title>Child</title></head><body><main><p>Child content</p></main></body></html>`)
+	}))
+	defer server.Close()
+	output := filepath.Join(t.TempDir(), "site")
+	var stdout, stderr bytes.Buffer
+	args := []string{"crawldown", server.URL, "--output", output, "--depth", "2", "--download-docs", "--format", "json", "--quiet"}
+	if code := Run(context.Background(), args, nil, &stdout, &stderr); code != 1 {
+		t.Fatalf("private crawl without opt-in: exit=%d stderr=%q", code, stderr.String())
+	}
+	stdout.Reset()
+	stderr.Reset()
+	args = append(args, "--allow-private-network")
+	if code := Run(context.Background(), args, nil, &stdout, &stderr); code != 0 {
+		t.Fatalf("private crawl with opt-in: exit=%d stderr=%q", code, stderr.String())
+	}
+	files, err := filepath.Glob(filepath.Join(output, "*.md"))
+	if err != nil || len(files) != 2 {
+		t.Fatalf("crawl files=%v err=%v", files, err)
+	}
+	documents, err := filepath.Glob(filepath.Join(output, "*.pdf"))
+	if err != nil || len(documents) != 1 {
+		t.Fatalf("crawl documents=%v err=%v", documents, err)
 	}
 }
 

@@ -59,7 +59,7 @@ var researchFetchCmd = &cobra.Command{
 	Use:   "fetch <url>...",
 	Short: "Acquire named URLs into the run with provenance",
 	Long: `Fetch explicitly named URLs (or every 'discovered' source when no URL is
-given) into the run with 'sdt crawldown's pipeline: each page is converted to
+given) into the run with 'sdtweb crawldown's pipeline: each page is converted to
 Markdown, written under the run's raw/ directory, and recorded in the manifest
 with its title, date, content type, size, SHA-256 and a checkpoint.
 

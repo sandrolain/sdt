@@ -3,16 +3,65 @@ package webcapture
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
 
 type fixedResolver []netip.Addr
+
+func TestRetryTransportRetriesTransientStatusAndHonorsCancellation(t *testing.T) {
+	var calls atomic.Int32
+	transport := retryTransport{base: webcaptureRoundTripper(func(req *http.Request) (*http.Response, error) {
+		if calls.Add(1) == 1 {
+			return &http.Response{StatusCode: http.StatusServiceUnavailable, Header: http.Header{"Retry-After": []string{"0"}}, Body: io.NopCloser(strings.NewReader("retry")), Request: req}, nil
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("ok")), Request: req}, nil
+	})}
+	resp, err := transport.RoundTrip(httptest.NewRequest(http.MethodGet, "https://example.test/", nil))
+	if err != nil || resp.StatusCode != http.StatusOK || calls.Load() != 2 {
+		t.Fatalf("response=%v err=%v calls=%d", resp, err, calls.Load())
+	}
+	_ = resp.Body.Close()
+}
+
+func TestRetryAfterParsesAndRejectsInvalidValues(t *testing.T) {
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	if got := retryAfter("3", now); got != 3*time.Second {
+		t.Fatalf("seconds = %s", got)
+	}
+	if got := retryAfter("invalid", now); got != 0 {
+		t.Fatalf("invalid = %s", got)
+	}
+}
+
+func TestHostPacerSpacesSameHostAndSeparatesHosts(t *testing.T) {
+	pacer := NewHostPacer(40 * time.Millisecond)
+	if err := pacer.wait(context.Background(), "Example.test"); err != nil {
+		t.Fatal(err)
+	}
+	started := time.Now()
+	if err := pacer.wait(context.Background(), "example.test"); err != nil {
+		t.Fatal(err)
+	}
+	if elapsed := time.Since(started); elapsed < 30*time.Millisecond {
+		t.Fatalf("same-host wait = %s", elapsed)
+	}
+	started = time.Now()
+	if err := pacer.wait(context.Background(), "other.test"); err != nil {
+		t.Fatal(err)
+	}
+	if elapsed := time.Since(started); elapsed > 20*time.Millisecond {
+		t.Fatalf("independent-host wait = %s", elapsed)
+	}
+}
 
 func (r fixedResolver) LookupNetIP(context.Context, string, string) ([]netip.Addr, error) {
 	return r, nil
@@ -85,6 +134,28 @@ func TestPublicClientRejectsPrivateRedirect(t *testing.T) {
 	}
 }
 
+func TestPublicClientAllowsPrivateRedirectWhenExplicitlyEnabled(t *testing.T) {
+	private := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "local target")
+	}))
+	defer private.Close()
+	public := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, private.URL, http.StatusFound)
+	}))
+	defer public.Close()
+
+	client := NewPublicClient(PublicClientOptions{Timeout: time.Second, AllowPrivateNetwork: true})
+	resp, err := client.Get(public.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil || string(body) != "local target" {
+		t.Fatalf("body=%q err=%v", body, err)
+	}
+}
+
 func TestPublicURLRejectsPrivateLiteral(t *testing.T) {
 	for _, raw := range []string{"http://127.0.0.1/", "http://192.168.1.1/", "file:///etc/passwd"} {
 		u, err := url.Parse(raw)
@@ -93,6 +164,29 @@ func TestPublicURLRejectsPrivateLiteral(t *testing.T) {
 		}
 		if validatePublicURL(u) == nil {
 			t.Errorf("accepted %s", raw)
+		}
+	}
+}
+
+func TestPrivatePolicyAllowsOnlyHTTPUnicastTargets(t *testing.T) {
+	for _, raw := range []string{
+		"http://127.0.0.1/", "https://10.0.0.8/", "http://169.254.1.2/", "http://[fe80::1]/",
+	} {
+		u, err := url.Parse(raw)
+		if err != nil || validatePublicURLWithPolicy(u, true) != nil {
+			t.Errorf("opt-in rejected %q: %v", raw, err)
+		}
+	}
+	for _, raw := range []string{
+		"file:///etc/passwd", "http://user:pass@127.0.0.1/", "http://0.0.0.0/",
+		"http://224.0.0.1/", "http://[ff02::1]/",
+	} {
+		u, err := url.Parse(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if validatePublicURLWithPolicy(u, true) == nil {
+			t.Errorf("opt-in accepted unsafe target %q", raw)
 		}
 	}
 }
@@ -120,6 +214,20 @@ func TestCaptureSinglePublicProfileRejectsPrivateURLBeforeInjectedClient(t *test
 	}
 	if called {
 		t.Fatal("injected client was used for a denied URL")
+	}
+}
+
+func TestCaptureSingleAllowsLoopbackOnlyWhenExplicitlyEnabled(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "<html><head><title>Local</title></head><body><main><p>Local page</p></main></body></html>")
+	}))
+	defer server.Close()
+	if _, err := CaptureSingle(context.Background(), Options{URL: server.URL, PublicWeb: true, TimeoutSeconds: 2}); err == nil {
+		t.Fatal("loopback capture succeeded without opt-in")
+	}
+	result, err := CaptureSingle(context.Background(), Options{URL: server.URL, PublicWeb: true, AllowPrivateNetwork: true, TimeoutSeconds: 2})
+	if err != nil || !strings.Contains(result.Markdown, "Local page") {
+		t.Fatalf("capture error=%v markdown=%q", err, result.Markdown)
 	}
 }
 

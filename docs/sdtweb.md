@@ -34,14 +34,16 @@ title, snippet and provider attempts. A successful search with no results exits
 
 ## Capture
 
-Positional URLs or `--urls-file` can supply one URL per line. Use `-` as the file
-name to read standard input. List input is always treated as individual captures,
-including a list with one URL; it never starts a recursive crawl.
+Positional URLs or `--urls-file` can supply URLs. Use `-` as the file name to
+read standard input. Multiple URLs and every URL-list input are individual
+captures, including a one-item list. A single positional URL with `--output`
+starts a recursive crawl.
 
 ```sh
 sdtweb crawldown https://example.org/article
 sdtweb crawldown --urls-file urls.txt --output captures/
 cat urls.txt | sdtweb crawldown --urls-file - --format json
+sdtweb crawldown https://example.org/ --output site/ --depth 2
 ```
 
 Without an output path, Markdown goes to stdout. `--output-file` writes one
@@ -51,12 +53,15 @@ results preserve successful files and receipts, report failed entries, and exit
 3. Exit 0 means every requested operation succeeded; exit 1 means none
 produced a usable result or the command could not run.
 
-Standalone capture uses a public-web policy: it accepts HTTP(S), rejects
+Capture uses a public-web policy by default: it accepts HTTP(S), rejects
 non-public destinations, checks resolved addresses when connecting, pins the
-connection to a validated address, and rechecks redirects. It follows robots.txt
-rules and applies bounded request deadlines and response sizes. Use the existing
-`sdt crawldown` command for project workflows that intentionally capture local
-or private hosts.
+connection to a validated address, and rechecks redirects. Recursive crawl also
+supports depth, path and domain filters, robots.txt, sitemap seeding, request
+delay, user agent, page limits and linked-document downloads. It applies bounded
+request deadlines and response sizes. For a deliberately trusted local or
+private destination, pass `--allow-private-network`; the flag applies to seeds,
+discovered URLs, redirects and linked documents while continuing to reject
+unsupported schemes and embedded credentials.
 
 ## Configuration
 

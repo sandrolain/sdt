@@ -148,12 +148,6 @@ func ToolboxRows() []ToolboxRow {
 			Replaces:  "`grep -r`/`grep -n`",
 		},
 		{
-			Operation: "web page",
-			Display:   "`sdt crawldown <url>`",
-			Command:   "crawldown",
-			Replaces:  "fetcher",
-		},
-		{
 			Operation: "JSON, API",
 			Display:   "`sdt http` into `sdt q get - <path>`",
 			Command:   "http",

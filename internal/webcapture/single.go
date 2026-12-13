@@ -14,15 +14,17 @@ import (
 )
 
 type Options struct {
-	PublicWeb         bool
-	HTTPClient        *http.Client
-	URL               string
-	UserAgent         string
-	TimeoutSeconds    int
-	DownloadDocuments bool
-	NoFrontmatter     bool
-	NoTitle           bool
-	MaxDocumentBytes  int
+	PublicWeb           bool
+	HTTPClient          *http.Client
+	URL                 string
+	UserAgent           string
+	TimeoutSeconds      int
+	DownloadDocuments   bool
+	NoFrontmatter       bool
+	NoTitle             bool
+	MaxDocumentBytes    int
+	HostPacer           *HostPacer
+	AllowPrivateNetwork bool
 }
 
 type Result struct {
@@ -54,12 +56,12 @@ func CaptureSingle(ctx context.Context, opts Options) (Result, error) {
 		if err != nil {
 			return Result{}, err
 		}
-		if err := validatePublicURL(parsed); err != nil {
+		if err := validatePublicURLWithPolicy(parsed, opts.AllowPrivateNetwork); err != nil {
 			return Result{}, err
 		}
 		// Public-web captures must always use the guarded transport. Do not allow
 		// an injected client to bypass destination validation.
-		client = NewPublicClient(PublicClientOptions{Timeout: time.Duration(opts.TimeoutSeconds) * time.Second})
+		client = NewPublicClient(PublicClientOptions{Timeout: time.Duration(opts.TimeoutSeconds) * time.Second, Pacer: opts.HostPacer, AllowPrivateNetwork: opts.AllowPrivateNetwork})
 	}
 	conv, err := converter.NewConverter(converter.Options{})
 	if err != nil {

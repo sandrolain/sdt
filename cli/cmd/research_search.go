@@ -44,7 +44,7 @@ the order .sdt.yaml gives them, and record them as 'discovered' in the run
 manifest. Search is opt-in: it refuses to run without --network and --confirm,
 because it reaches the network and consumes provider credits.
 
-Only discovery happens here; content acquisition stays with 'sdt crawldown'.
+Only discovery happens here; content acquisition stays with 'sdtweb crawldown'.
 
 No research: block means tavily, firecrawl, exa, searxng. A paid provider whose
 key is not set is skipped and recorded; SearXNG needs a declared endpoint. Keys

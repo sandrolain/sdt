@@ -180,8 +180,12 @@ func TestCrawldownWritesTextDirectoryReceiptAndReportsFileErrors(t *testing.T) {
 
 	root := t.TempDir()
 	outDir := filepath.Join(root, "captures")
+	list := filepath.Join(root, "urls.txt")
+	if err := os.WriteFile(list, []byte("https://example.test/\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	var stdout, stderr bytes.Buffer
-	code := Run(context.Background(), []string{"crawldown", "https://example.test/", "--output", outDir, "--quiet"}, nil, &stdout, &stderr)
+	code := Run(context.Background(), []string{"crawldown", "--urls-file", list, "--output", outDir, "--quiet"}, nil, &stdout, &stderr)
 	if code != 0 || !strings.Contains(stderr.String(), "001-example.test.md") {
 		t.Fatalf("directory receipt: exit=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
 	}

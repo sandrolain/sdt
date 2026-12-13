@@ -45,7 +45,6 @@ func init() {
 		b64Cmd:       {id: categoryFilesData},
 		b64UrlCmd:    {id: categoryFilesData},
 		convCmd:      {id: categoryFilesData},
-		crawldownCmd: {id: categoryFilesData},
 		diffCmd:      {id: categoryFilesData},
 		doc2mdCmd:    {id: categoryFilesData},
 		editCmd:      {id: categoryFilesData},

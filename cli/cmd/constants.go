@@ -6,6 +6,10 @@ import (
 )
 
 const (
+	formatText = "text"
+	formatJSON = "json"
+	formatYAML = "yaml"
+
 	// Subcommand names used in multiple command files.
 	cmdDec     = "dec"
 	cmdReplace = "replace"

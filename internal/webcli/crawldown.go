@@ -8,9 +8,14 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/goccy/go-yaml"
+	"github.com/sandrolain/sdt/cli/utils/converter"
+	"github.com/sandrolain/sdt/cli/utils/crawler"
 	"github.com/sandrolain/sdt/internal/webcapture"
 	"github.com/spf13/cobra"
 )
@@ -21,12 +26,32 @@ type captureOutput struct {
 }
 
 type captureRecord struct {
-	URL      string `json:"url" yaml:"url"`
-	Title    string `json:"title,omitempty" yaml:"title,omitempty"`
-	SavedAt  string `json:"saved_at,omitempty" yaml:"saved_at,omitempty"`
-	Path     string `json:"path,omitempty" yaml:"path,omitempty"`
-	Markdown string `json:"markdown,omitempty" yaml:"markdown,omitempty"`
-	Error    string `json:"error,omitempty" yaml:"error,omitempty"`
+	URL           string            `json:"url" yaml:"url"`
+	Title         string            `json:"title,omitempty" yaml:"title,omitempty"`
+	SavedAt       string            `json:"saved_at,omitempty" yaml:"saved_at,omitempty"`
+	Kind          string            `json:"kind,omitempty" yaml:"kind,omitempty"`
+	Path          string            `json:"path,omitempty" yaml:"path,omitempty"`
+	Markdown      string            `json:"markdown,omitempty" yaml:"markdown,omitempty"`
+	Error         string            `json:"error,omitempty" yaml:"error,omitempty"`
+	Documents     []captureDocument `json:"documents,omitempty" yaml:"documents,omitempty"`
+	rawDocuments  []crawler.Document
+	refused       int64
+	captureErrors int64
+}
+
+type captureDocument struct {
+	URL  string `json:"url" yaml:"url"`
+	Path string `json:"path" yaml:"path"`
+}
+
+type captureFrontmatter struct {
+	URL         string `yaml:"url"`
+	Title       string `yaml:"title"`
+	SavedAt     string `yaml:"saved_at"`
+	Date        string `yaml:"date,omitempty"`
+	Description string `yaml:"description,omitempty"`
+	Keywords    string `yaml:"keywords,omitempty"`
+	Author      string `yaml:"author,omitempty"`
 }
 
 type partialError struct{ err error }
@@ -47,6 +72,21 @@ func newCrawldownCommand() *cobra.Command {
 	cmd.Flags().String("output", "", "Write captures to this directory")
 	cmd.Flags().Int("timeout", 0, "Request timeout in seconds (default 30)")
 	cmd.Flags().Int("max-document-bytes", 0, "Maximum attachment size in bytes")
+	cmd.Flags().Int("concurrency", 4, "Maximum simultaneous URL captures (1-32)")
+	cmd.Flags().IntP("depth", "d", 2, "Maximum crawl depth")
+	cmd.Flags().StringArrayP("exclude", "e", nil, "URL path prefixes to exclude (repeatable)")
+	cmd.Flags().StringArray("allowed-path", nil, "Only crawl URLs whose path starts with this prefix (repeatable)")
+	cmd.Flags().StringArray("allowed-path-regex", nil, "Only crawl URLs whose path matches this regex (repeatable)")
+	cmd.Flags().Int("delay", 0, "Delay in seconds between requests")
+	cmd.Flags().String("user-agent", "sdt/1.0", "HTTP user agent for requests")
+	cmd.Flags().Bool("ignore-robots-txt", false, "Ignore robots.txt restrictions")
+	cmd.Flags().Bool("sitemap", false, "Seed recursive crawl from site sitemaps")
+	cmd.Flags().Bool("follow-external", false, "Follow links to external domains")
+	cmd.Flags().Bool("download-docs", false, "Also download linked documents")
+	cmd.Flags().Int("limit", 0, "Maximum number of pages in a crawl (0 = unlimited)")
+	cmd.Flags().Bool("no-frontmatter", false, "Omit YAML frontmatter")
+	cmd.Flags().Bool("no-title", false, "Do not inject the page title as an H1")
+	cmd.Flags().Bool("allow-private-network", false, "Allow HTTP(S) requests to private, loopback and link-local addresses")
 	return cmd
 }
 
@@ -80,6 +120,17 @@ func runCrawldown(cmd *cobra.Command, args []string) error {
 	if outFile != "" && len(urls) != 1 {
 		return errors.New("--output-file requires exactly one URL")
 	}
+	downloadDocs, _ := cmd.Flags().GetBool("download-docs")
+	if downloadDocs && outDir == "" {
+		return errors.New("--download-docs requires --output")
+	}
+	fromList := inputFile != ""
+	if outDir != "" && len(urls) == 1 && !fromList {
+		return runRecursiveCrawl(cmd, urls[0], outDir)
+	}
+	if cmd.Flags().Changed("depth") || cmd.Flags().Changed("exclude") || cmd.Flags().Changed("allowed-path") || cmd.Flags().Changed("allowed-path-regex") || cmd.Flags().Changed("sitemap") || cmd.Flags().Changed("follow-external") || cmd.Flags().Changed("ignore-robots-txt") || cmd.Flags().Changed("limit") {
+		return errors.New("recursive crawl options require one URL and --output")
+	}
 	path, err := configPath(cmd)
 	if err != nil {
 		return err
@@ -99,12 +150,29 @@ func runCrawldown(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	concurrency, err := cmd.Flags().GetInt("concurrency")
+	if err != nil {
+		return err
+	}
+	if concurrency < 1 || concurrency > 32 {
+		return errors.New("concurrency must be between 1 and 32")
+	}
+	if maxBytes < 0 {
+		return errors.New("max-document-bytes must be positive")
+	}
+	if maxBytes == 0 {
+		maxBytes = 100 << 20
+	}
+	noFrontmatter, _ := cmd.Flags().GetBool("no-frontmatter")
+	noTitle, _ := cmd.Flags().GetBool("no-title")
+	userAgent, _ := cmd.Flags().GetString("user-agent")
+	allowPrivate, _ := cmd.Flags().GetBool("allow-private-network")
 	if outDir != "" {
 		if err := os.MkdirAll(outDir, 0o700); err != nil {
 			return fmt.Errorf("create output directory: %w", err)
 		}
 	}
-	records, successes, failures := captureURLs(cmd, urls, outFile, outDir, timeout, maxBytes)
+	records, successes, failures := captureURLs(cmd, urls, outFile, outDir, timeout, maxBytes, concurrency, downloadDocs, noFrontmatter, noTitle, userAgent, allowPrivate)
 	if format == "text" {
 		if err := renderCaptureText(cmd, records, outFile == "" && outDir == ""); err != nil {
 			return err
@@ -121,16 +189,83 @@ func runCrawldown(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-func captureURLs(cmd *cobra.Command, urls []string, outFile, outDir string, timeout, maxBytes int) ([]captureRecord, int, int) {
-	records := make([]captureRecord, 0, len(urls))
-	successes, failures := 0, 0
-	for i, rawURL := range urls {
-		if reporter := commandProgress(cmd); reporter != nil {
-			reporter.Progress("capture", i+1, len(urls))
+func captureURLs(cmd *cobra.Command, urls []string, outFile, outDir string, timeout, maxBytes, concurrency int, downloadDocs, noFrontmatter, noTitle bool, userAgent string, allowPrivate bool) ([]captureRecord, int, int) {
+	type result struct {
+		record captureRecord
+		ok     bool
+	}
+	results := make([]result, len(urls))
+	delay, _ := cmd.Flags().GetInt("delay")
+	interval := 200 * time.Millisecond
+	if delay > 0 {
+		interval = time.Duration(delay) * time.Second
+	}
+	pacer := webcapture.NewHostPacer(interval)
+	jobs := make(chan int)
+	var workers sync.WaitGroup
+	for worker := 0; worker < min(concurrency, len(urls)); worker++ {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			for index := range jobs {
+				record, ok := captureOneWithOptions(cmd, urls[index], timeout, maxBytes, pacer, downloadDocs, noFrontmatter, noTitle, userAgent, allowPrivate)
+				results[index] = result{record: record, ok: ok}
+			}
+		}()
+	}
+
+	for index := range urls {
+		select {
+		case jobs <- index:
+		case <-cmd.Context().Done():
+			for remaining := index; remaining < len(urls); remaining++ {
+				results[remaining] = result{record: captureRecord{URL: urls[remaining], Error: "capture failed"}}
+			}
+			index = len(urls)
 		}
-		record, ok := captureOne(cmd, rawURL, i, outFile, outDir, timeout, maxBytes)
-		records = append(records, record)
-		if ok {
+		if index == len(urls) {
+			break
+		}
+	}
+	close(jobs)
+	workers.Wait()
+
+	records := make([]captureRecord, len(urls))
+	successes, failures := 0, 0
+	for index, result := range results {
+		record := result.record
+		if result.ok && (outFile != "" || outDir != "") {
+			path := outFile
+			if outDir != "" {
+				path = filepath.Join(outDir, captureFilename(urls[index], index))
+			}
+			record, result.ok = writeCaptureFile(record, path, record.Markdown)
+			record.Markdown = ""
+			if result.ok {
+				for _, doc := range record.rawDocuments {
+					name := converter.FilenameFromDisposition(doc.Disposition)
+					if name == "" {
+						name = converter.GenerateAssetFilename(doc.URL)
+					}
+					docPath := filepath.Join(outDir, name)
+					if err := os.WriteFile(docPath, doc.Body, 0o600); err != nil {
+						result.ok = false
+						record.Error = "document write failed"
+						break
+					}
+					record.Documents = append(record.Documents, captureDocument{URL: doc.URL, Path: docPath})
+				}
+			}
+		}
+		if result.ok && (record.refused > 0 || record.captureErrors > 0) {
+			result.ok = false
+			record.Error = "capture completed with errors"
+		}
+		if reporter := commandProgress(cmd); reporter != nil {
+			reporter.Progress("capture", index+1, len(urls))
+		}
+		records[index] = record
+		if result.ok {
 			successes++
 		} else {
 			failures++
@@ -139,23 +274,165 @@ func captureURLs(cmd *cobra.Command, urls []string, outFile, outDir string, time
 	return records, successes, failures
 }
 
-func captureOne(cmd *cobra.Command, rawURL string, index int, outFile, outDir string, timeout, maxBytes int) (captureRecord, bool) {
+func captureOneWithOptions(cmd *cobra.Command, rawURL string, timeout, maxBytes int, pacer *webcapture.HostPacer, downloadDocs, noFrontmatter, noTitle bool, userAgent string, allowPrivate bool) (captureRecord, bool) {
 	record := captureRecord{URL: rawURL}
-	result, err := capturePage(cmd.Context(), webcapture.Options{URL: rawURL, PublicWeb: true, TimeoutSeconds: timeout, MaxDocumentBytes: maxBytes})
+	result, err := capturePage(cmd.Context(), webcapture.Options{URL: rawURL, PublicWeb: true, TimeoutSeconds: timeout, MaxDocumentBytes: maxBytes, HostPacer: pacer, DownloadDocuments: downloadDocs, NoFrontmatter: noFrontmatter, NoTitle: noTitle, UserAgent: userAgent, AllowPrivateNetwork: allowPrivate})
 	if err != nil {
 		record.Error = "capture failed"
 		return record, false
 	}
 	record.Title, record.SavedAt = result.Page.Title, result.SavedAt
-	if outFile != "" {
-		return writeCaptureFile(record, outFile, result.Markdown)
-	}
-	if outDir != "" {
-		path := filepath.Join(outDir, captureFilename(rawURL, index))
-		return writeCaptureFile(record, path, result.Markdown)
-	}
 	record.Markdown = result.Markdown
+	record.rawDocuments = result.Documents
+	record.refused = result.Refused
+	record.captureErrors = result.Errors
 	return record, true
+}
+
+func runRecursiveCrawl(cmd *cobra.Command, targetURL, outputDir string) error {
+	format, err := outputFormat(cmd)
+	if err != nil {
+		return err
+	}
+	configFile, err := configPath(cmd)
+	if err != nil {
+		return err
+	}
+	cfg, err := loadConfig(configFile)
+	if err != nil {
+		return err
+	}
+	timeout, err := resolvedInt(cmd, "timeout", "SDTWEB_TIMEOUT_SECONDS", cfg.TimeoutSeconds, 60)
+	if err != nil {
+		return err
+	}
+	if timeout <= 0 {
+		return errors.New("timeout must be positive")
+	}
+	depth, _ := cmd.Flags().GetInt("depth")
+	delay, _ := cmd.Flags().GetInt("delay")
+	limit, _ := cmd.Flags().GetInt("limit")
+	maxBytes, _ := cmd.Flags().GetInt("max-document-bytes")
+	userAgent, _ := cmd.Flags().GetString("user-agent")
+	ignoreRobots, _ := cmd.Flags().GetBool("ignore-robots-txt")
+	sitemap, _ := cmd.Flags().GetBool("sitemap")
+	followExternal, _ := cmd.Flags().GetBool("follow-external")
+	downloadDocs, _ := cmd.Flags().GetBool("download-docs")
+	allowPrivate, _ := cmd.Flags().GetBool("allow-private-network")
+	noFrontmatter, _ := cmd.Flags().GetBool("no-frontmatter")
+	noTitle, _ := cmd.Flags().GetBool("no-title")
+	excluded, _ := cmd.Flags().GetStringArray("exclude")
+	allowed, _ := cmd.Flags().GetStringArray("allowed-path")
+	regexes, _ := cmd.Flags().GetStringArray("allowed-path-regex")
+	if maxBytes < 0 {
+		return errors.New("max-document-bytes must be positive")
+	}
+	if maxBytes == 0 {
+		maxBytes = 100 << 20
+	}
+	if err := os.MkdirAll(outputDir, 0o700); err != nil {
+		return fmt.Errorf("create output directory: %w", err)
+	}
+	client := webcapture.NewPublicClient(webcapture.PublicClientOptions{Timeout: time.Duration(timeout) * time.Second, AllowPrivateNetwork: allowPrivate})
+	crawl, err := crawler.NewCrawler(targetURL, crawler.Options{HTTPClient: client, MaxDepth: depth, UserAgent: userAgent, IgnoreRobotsTxt: ignoreRobots, RespectRobotsTxt: true, Sitemap: sitemap, FollowExternalLinks: followExternal, DownloadDocuments: downloadDocs, RequestTimeout: timeout, RequestDelay: delay, ExcludedPaths: excluded, AllowedPaths: allowed, AllowedPathRegexes: regexes, MaxDocumentBytes: maxBytes, MaxPages: limit, Silent: true})
+	if err != nil {
+		return err
+	}
+	conv, err := converter.NewConverter(converter.Options{})
+	if err != nil {
+		return err
+	}
+	type entry struct {
+		record   captureRecord
+		markdown string
+		body     []byte
+		document bool
+	}
+	var mu sync.Mutex
+	entries := make(map[string]entry)
+	localFiles := make(map[string]string)
+	crawl.OnPage(func(page crawler.Page) {
+		markdown, convertErr := conv.Convert(page.Content)
+		if convertErr != nil {
+			return
+		}
+		if !noTitle && page.Title != "" && !strings.HasPrefix(strings.TrimSpace(markdown), "# ") {
+			markdown = fmt.Sprintf("# %s\n\n%s", page.Title, markdown)
+		}
+		saved := time.Now().UTC().Format(time.RFC3339)
+		if !noFrontmatter {
+			frontmatter, marshalErr := yaml.Marshal(captureFrontmatter{URL: page.URL, Title: page.Title, SavedAt: saved, Date: page.Date, Description: page.Description, Keywords: page.Keywords, Author: page.Author})
+			if marshalErr != nil {
+				return
+			}
+			markdown = "---\n" + string(frontmatter) + "---\n\n" + markdown
+		}
+		name := converter.GenerateFilename(page.URL)
+		mu.Lock()
+		entries[page.URL] = entry{record: captureRecord{URL: page.URL, Title: page.Title, SavedAt: saved, Kind: "page", Path: filepath.Join(outputDir, name)}, markdown: markdown}
+		localFiles[strings.TrimSuffix(page.URL, "/")] = name
+		mu.Unlock()
+	})
+	crawl.OnDocument(func(doc crawler.Document) {
+		name := converter.FilenameFromDisposition(doc.Disposition)
+		if name == "" {
+			name = converter.GenerateAssetFilename(doc.URL)
+		}
+		saved := time.Now().UTC().Format(time.RFC3339)
+		mu.Lock()
+		entries[doc.URL] = entry{record: captureRecord{URL: doc.URL, SavedAt: saved, Kind: "document", Path: filepath.Join(outputDir, name)}, body: doc.Body, document: true}
+		localFiles[strings.TrimSuffix(doc.URL, "/")] = name
+		mu.Unlock()
+	})
+	if err := crawl.StartContext(cmd.Context()); err != nil {
+		return err
+	}
+	mu.Lock()
+	keys := make([]string, 0, len(entries))
+	for key := range entries {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	files := make(map[string]string, len(localFiles))
+	for key, value := range localFiles {
+		files[key] = value
+	}
+	mu.Unlock()
+	records := make([]captureRecord, 0, len(keys))
+	failures := 0
+	for _, key := range keys {
+		item := entries[key]
+		path := item.record.Path
+		var writeErr error
+		if item.document {
+			writeErr = os.WriteFile(path, item.body, 0o600)
+		} else {
+			writeErr = os.WriteFile(path, []byte(converter.ConvertLinksToLocal(item.markdown, item.record.URL, files)), 0o600)
+		}
+		if writeErr != nil {
+			failures++
+			item.record.Error = "write output failed"
+		}
+		records = append(records, item.record)
+	}
+	if format != "text" {
+		if err := writeCaptureOutput(cmd, format, captureOutput{SchemaVersion: schemaVersion, Captures: records}); err != nil {
+			return err
+		}
+	} else {
+		for _, record := range records {
+			if _, err := fmt.Fprintln(cmd.ErrOrStderr(), record.Path); err != nil {
+				return err
+			}
+		}
+	}
+	if len(records) == 0 {
+		return errors.New("crawl produced no captures")
+	}
+	if failures > 0 || crawl.Errors() > 0 || crawl.RefusedDocuments() > 0 {
+		return partialError{err: fmt.Errorf("%d captures written; crawl had failures", len(records)-failures)}
+	}
+	return nil
 }
 
 func writeCaptureFile(record captureRecord, path, markdown string) (captureRecord, bool) {

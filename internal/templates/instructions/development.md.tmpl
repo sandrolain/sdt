@@ -42,8 +42,8 @@ that affect future maintenance.
 
 - For every library the project adopts, keep an updated local copy of its docs
   under `context/.refs/web/<lib>/`, fetched with
-  `sdt crawldown <docs-url> --output context/.refs/web/<lib>` — web pages are
-  captured only through `sdt crawldown` (see the AGENTS.md HARD RULES). Store a
+  `sdtweb crawldown <docs-url> --output context/.refs/web/<lib>` — web pages are
+  captured only through `sdtweb crawldown` (see the AGENTS.md HARD RULES). Store a
   version marker (fetched version + date).
 - Other routes: package snapshots `context/.refs/packages/<topic>/`, local files
   `context/.refs/files/<topic>/`, repository checkouts

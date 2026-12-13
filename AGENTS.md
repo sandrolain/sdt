@@ -26,7 +26,6 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
 | agent contracts | `sdtagent contracts list` | guesswork |
 | paths by glob | `sdt find <glob>` | `find` |
 | tree search, one file | `sdt grep <p> [--path <f>]` | `grep -r`/`grep -n` |
-| web page | `sdt crawldown <url>` | fetcher |
 | JSON, API | `sdt http` into `sdt q get - <path>` | `curl`/`jq` |
 | two files | `sdt diff <a> <b>` | `diff` |
 | append, table row, fence | `sdt context edit --append/--row/--fence` | `cat >>`/`python3` |
@@ -82,14 +81,15 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
    for checklist items. Do not hand-edit frontmatter state or tick `- [ ]`
    markers, and never touch the CLI-assigned `<!-- c<N> -->` id anchors.
    *Don't:* flip `status:`/`updated:` or a checkbox with the file-editing tool.
-10. **Web capture via `sdt crawldown`** — read and keep web pages only through
-    `sdt crawldown`: to **stdout** when the content is needed now, to a **file**
+10. **Web capture via `sdtweb crawldown`** — read and keep web pages only through
+    `sdtweb crawldown`: to **stdout** when the content is needed now, to a **file**
     under `context/.tmp/web/<topic>/` for disposable bodies or `context/.refs/`
     for approved evidence. Durable docs cite URLs, never temp/trash paths.
     Never use a host web-fetch tool. When
     it provably cannot fetch the page
     (auth wall, JavaScript-only, non-HTML, robots/rate limit), use the fallback
-    and record `captured: <url> — crawldown failed: <reason>`; a claim resting on
+    By default it accepts public HTTP(S) destinations. For a deliberately trusted local/private destination, pass `--allow-private-network`. When
+    capture fails, record `captured: <url> — crawldown failed: <reason>`; a claim resting on
     an uncaptured page is not *verified*. Git clones, package managers, JSON/API
     endpoints, authenticated pages and local files are not web pages.
     *Don't:* fetch a web page with a host tool, or cite an uncaptured page as fact.

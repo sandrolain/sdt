@@ -62,7 +62,7 @@ The user invokes ingestion through the **sdt-ingestion skill**, specifying one o
 - `all` — every pending file in `context/ingestion/` (default when no scope).
 - `<file>` — a single pending source (path, name or id).
 - `<glob>` — a specific group of files.
-- `<url>` — a web page to capture with `sdt crawldown` before distilling.
+- `<url>` — a web page to capture with `sdtweb crawldown` before distilling.
 
 Only files inside the requested scope are considered; already-archived files
 are always skipped.
@@ -131,10 +131,10 @@ the run's receipt counters.
 
 Sources are frequently not plain markdown — convert first, then distil.
 
-- **Capture web pages with `sdt crawldown`** — the only path for a URL (see the
-  AGENTS.md HARD RULES): read one on stdout (`sdt crawldown <url>`), keep one
-  with `sdt crawldown <url> --output-file <path>`, or keep several with
-  `sdt crawldown <url>... --output <dir>`. Disposable copies use
+- **Capture web pages with `sdtweb crawldown`** — the only path for a URL (see the
+  AGENTS.md HARD RULES): read one on stdout (`sdtweb crawldown <url>`), keep one
+  with `sdtweb crawldown <url> --output-file <path>`, or keep several with
+  `sdtweb crawldown <url>... --output <dir>`. Disposable copies use
   `context/.tmp/ingestion/<source-id>/`; `context/ingestion/` is pending.
   Only approved archives move to `context/.refs/ingestion/` when archived; direct captures use
   `context/.refs/web/<topic>/`. Cite source identities; never cite
