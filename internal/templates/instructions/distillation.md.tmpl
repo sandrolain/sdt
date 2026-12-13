@@ -226,7 +226,9 @@ the verify-step vocabulary (**passed** / **expected** / **inferred**) and
 - **Cross-ref integrity** — every `depends_on` has its reciprocal `required_by`
   (and vice versa); a dangling reference is fixed or explicitly listed.
 - **Stale-index rule** — generate the core index **last**, scanning the files on
-  disk, never from memory; then run `sdt context reindex` and `sdt context lint`.
+  disk, never from memory; then run `sdt context reindex --lint` when both default
+  full-corpus checks are required. Use separate invocations when lint needs options
+  or target paths, or when the results must be inspected independently.
 - **Never drop errors silently** — on a failure, save the partial output and list
   exactly what was dropped and why; a silent omission is a defect.
 - **Pre-approval checklist** — record each gate as passed/expected/inferred; an

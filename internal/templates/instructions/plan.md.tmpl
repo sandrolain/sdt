@@ -178,7 +178,9 @@ session: <session id>        # optional
      (`1a`, `1b`) instead of widening it;
   6. **Completion criteria** is the authoritative list of global exit conditions
      and final acceptance checks, including the project's build/test/lint and
-     `sdt context reindex`/`lint` as applicable. A dedicated final Validation
+     `sdt context reindex --lint` when both default full-corpus checks are required;
+     use separate invocations when lint needs options or target paths, or when the
+     results must be inspected independently. A dedicated final Validation
      phase is optional when it represents a real deliverable; it is not required
      merely to collect final checks. Keep implementation and focused checks in
      the phase checklists for the work they verify, without copying those steps

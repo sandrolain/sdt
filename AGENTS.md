@@ -345,12 +345,12 @@ packages. Scope it — `go build $(go list -e ./... | grep -v /context/)` — or
 build the package you touch (`go build ./cli ...`).
 
 **Regenerating the generated surfaces** (after any `internal/templates/**` edit, in
-this order): `go build -o bin/sdt ./cli`, then `sdt agent init --force` (instruction
-modules + `AGENTS.md`), `sdt agent roles init --force` (`context/roles/**`) and
+this order): `go build -o bin/sdt ./cli`, then `sdt init --force` (instruction
+modules + `AGENTS.md`), `sdt context roles init --force` (`context/roles/**`) and
 `sdt context docs` (`context/sdtdocs/`). An edit to **this project block** needs only
 the roles one: `roleProjectFacts` derives every role profile's `Conventions` from it, so
 a line added here drifts all 8 profiles. Skipping the roles one leaves
-`TestGeneratedRolesMatchTemplates` failing on a change that looked complete. For template or CLI-generated-surface changes, commit the implementation provisionally, run `task build-and-install`, then `sdt agent refresh` and the required tests and checks; if a fix is needed, amend the commit and repeat build/install, refresh and verification. Two
+`TestGeneratedRolesMatchTemplates` failing on a change that looked complete. For template or CLI-generated-surface changes, commit the implementation provisionally, run `task build-and-install`, then `sdt context refresh` and the required tests and checks; if a fix is needed, amend the commit and repeat build/install, refresh and verification. Two
 goldens are **inline in tests** rather than on disk — `TestRoleSharedTemplateGolden`
 and the head strings in `TestProjectTemplateIdentity` — so `UPDATE_GOLDEN=1` does
 not reach them and the literal is edited by hand.
@@ -462,8 +462,8 @@ cd web && bun run lint && bun run fmt:check    # oxlint + oxfmt
   `--no-color`, `--input`, `--inb64`, `--file`. Read `--format` with `getFormat(cmd)`.
 - **Project-scoped commands** (e.g. `sdt context`) read identity from `--project`/`--group`
   flags, then `.sdt.yaml` (walking up from `$CWD` like `.git`); error if absent.
-  Create with `sdt agent init --project … --group … --yes` or `sdt config init`.
-- **Instruction-module portability** — the instructions `sdt agent init` writes
+  Create with `sdt init --project … --group … --yes` or `sdt config init`.
+- **Instruction-module portability** — the instructions `sdt init` writes
   into *every* bootstrapped project must be portable: the agent must not need, or
   know, this repository's own implementation. This rule is **this repository
   only** and is not shipped to bootstrapped projects. A new or edited module is

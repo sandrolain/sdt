@@ -66,8 +66,10 @@ Follow this flow after the proposal reaches `status: accepted`:
    shape, update the relevant living `context/architecture/` document in the
    same execution phase and link it to the decision record. Non-architectural
    decisions may be recorded by the decision record alone.
-5. **Reconcile** — run `sdt context reindex` and `sdt context lint`; verify
-   the proposal → decision → architecture chain is clean before closing the phase.
+5. **Reconcile** — when both default full-corpus checks are required, run
+   `sdt context reindex --lint`; use separate invocations when lint needs options or
+   target paths, or when the results must be inspected independently. Verify the
+   proposal → decision → architecture chain before closing the phase.
 
 Proposals propose; decision records decide; architecture documents describe the
 current state. Do not treat research in `refs/` or a proposal status alone as

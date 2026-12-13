@@ -288,8 +288,11 @@ tracks the work.
 - **The verify-step closes a phase**: completeness, coherence, correctness, in that
   order, prioritizing CRITICAL / WARNING / SUGGESTION and degrading gracefully when
   a check cannot run.
-- **Reindex after the change**: `sdt context reindex` and `sdt context lint`; run
-  `sdt context resume` to read the recorded execution state (it reports the paper,
+- **Reindex after the change**: when both default full-corpus checks are required,
+  run `sdt context reindex --lint` to regenerate the index and then lint the corpus.
+  Use separate `sdt context reindex` and `sdt context lint` invocations when lint
+  needs options or target paths, or when the results must be inspected independently.
+  Run `sdt context resume` to read the recorded execution state (it reports the paper,
   not live work) and spot a stale in-progress file. `sdt context doctor` reports
   workspace health. CI and release run the complete required suite; local
   implementation work runs focused tests for the changed behavior.
