@@ -243,7 +243,7 @@ the derived indexes.
   new · edit · set · unset · get · touch    create a document, edit its frontmatter or body
   rename · rm · clean                       move, retire or discard one
   list · worklog · search · map · status · resume     worklog reports, corpus contents and execution state
-  path · template · docs                    a document path, a type contract, the command docs
+  path · template · docs · migrate-dirs     a document path, a type contract, command docs, storage migration
   doctor · verify · refresh · roles         health, contract, rerender, generated role assets
   task · check · checklist · close · deprecate
                                             run a plan: checklists, item states, the close

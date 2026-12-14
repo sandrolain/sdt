@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -42,6 +43,24 @@ func TestLintFrontmatterReferencesResolution(t *testing.T) {
 	issues = lintFrontmatterReferences("context/notes/flowb.md", flowBroken, noPrio)
 	if len(issues) != 1 || !strings.Contains(issues[0].Message, "analysis/gone.md") {
 		t.Fatalf("expected only analysis/gone.md flagged, got %v", issues)
+	}
+}
+
+func TestCtxResolvePathReferenceStorage(t *testing.T) {
+	setupContextProject(t)
+	writeCtxDoc(t, "context/.refs/canonical.md", "canonical source\n")
+	writeCtxDoc(t, "context/refs/legacy.md", "legacy source\n")
+
+	for _, tc := range []struct {
+		ref, want string
+	}{
+		{"refs/canonical.md", filepath.Join(sdtRefsDir, "canonical.md")},
+		{"refs/legacy.md", filepath.Join(sdtWorkDir, "refs", "legacy.md")},
+	} {
+		got, ok := ctxResolvePath(sdtWorkDir, tc.ref)
+		if !ok || got != tc.want {
+			t.Errorf("ctxResolvePath(%q) = %q, %t; want %q, true", tc.ref, got, ok, tc.want)
+		}
 	}
 }
 

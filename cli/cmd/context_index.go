@@ -179,22 +179,29 @@ func ctxResolvePath(base, ref string) (string, bool) {
 	if ref == "" {
 		return "", false
 	}
-	abs := filepath.Join(base, ref)
-	if !strings.HasSuffix(abs, sdtMarkdownExt) {
-		// A corpus file that is not markdown but is cited by its exact path — an
-		// archived source stored as `<name>.source` after the third-party
-		// instruction rename, an asset, a sidecar — resolves as itself. Without
-		// this, the rename would make the file uncitable in `sources` and the
-		// provenance it exists to carry would be lost.
-		if info, err := os.Stat(abs); err == nil && !info.IsDir() { //#nosec G703 -- validated against context/ tree
+	candidates := []string{filepath.Join(base, ref)}
+	if strings.HasPrefix(filepath.ToSlash(ref), "refs/") {
+		// `refs/` is the stable corpus locator; `.refs/` is its physical storage.
+		// Keep the legacy in-context path as a fallback until migration is complete.
+		candidates = append([]string{physicalContextReference(filepath.ToSlash(ref))}, candidates...)
+	}
+	for _, abs := range candidates {
+		if !strings.HasSuffix(abs, sdtMarkdownExt) {
+			// A corpus file that is not markdown but is cited by its exact path — an
+			// archived source stored as `<name>.source` after the third-party
+			// instruction rename, an asset, a sidecar — resolves as itself. Without
+			// this, the rename would make the file uncitable in `sources` and the
+			// provenance it exists to carry would be lost.
+			if info, err := os.Stat(abs); err == nil && !info.IsDir() { //#nosec G703 -- validated against context/ tree
+				return abs, true
+			}
+			abs += sdtMarkdownExt
+		}
+		if _, err := os.Stat(abs); err == nil { //#nosec G703 -- validated against context/ tree
 			return abs, true
 		}
-		abs += sdtMarkdownExt
 	}
-	if _, err := os.Stat(abs); err != nil { //#nosec G703 -- validated against context/ tree
-		return "", false
-	}
-	return abs, true
+	return "", false
 }
 
 // ctxResolveCorpusRef resolves a reference the way frontmatter stores one —

@@ -84,7 +84,7 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
     Never use a host web-fetch tool. When
     it provably cannot fetch the page
     (auth wall, JavaScript-only, non-HTML, robots/rate limit), use the fallback
-    By default it accepts public HTTP(S) destinations. For a deliberately trusted local/private destination, pass `--allow-private-network`. When
+    Public HTTP(S) by default; pass `--allow-private-network` only for deliberately trusted local/private destinations. When
     capture fails, record `captured: <url> — crawldown failed: <reason>`; a claim resting on
     an uncaptured page is not *verified*. Git clones, package managers, JSON/API
     endpoints, authenticated pages and local files are not web pages.
@@ -141,7 +141,7 @@ something is due, surface it and ask whether to run it before or after the reque
 | `context/instructions/sources.md` | Capturing a source |
 | `context/instructions/source.md` | Cataloguing an external source |
 | `context/instructions/ingestion.md` | The knowledge pipeline |
-| `context/instructions/distillation.md` | A source too large to read whole |
+| `context/instructions/distillation.md` and `context/instructions/distillation-bridge.md` | Book-scale distillation and wiki bridge |
 | `context/instructions/prompts.md` | Creating or running a tracked prompt |
 | `context/instructions/reference.md` | Looking up a command |
 | `context/instructions/cli.md` | Looking up usage examples |

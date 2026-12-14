@@ -1,0 +1,44 @@
+---
+kind: instructions
+title: "Distillation — reference to wiki bridge"
+summary: "Link a distilled source reference to its wiki index and concept pages without duplicating content."
+---
+
+Read this with `context/instructions/distillation.md` when linking a source's
+load-on-demand reference to its concept graph. It owns that relationship; the
+source extraction procedure stays in `distillation.md`, and the page schema stays
+in `wiki.md`.
+
+## Reference → wiki bridge
+
+A distilled reference and the concept graph are two layers of one result, and
+one artifact spans them — the **index page**:
+
+- The reference's **section files** are the *load-on-demand navigable layer*:
+  they keep the source's own order and carry its structure with provenance, but
+  are not the knowledge layer. They live under
+  `context/.refs/reference/<source-slug>/`, outside the linted wiki; one file per
+  source-native section, or a declared chapter bundle named in the receipt.
+  Every file cites its artifact range.
+- The **index page** in `context/wiki/` is the source's own page — one per source.
+  It declares what the source covers (`wiki.md`, *The coverage record*), cites the
+  reference's section files, and links the concept nodes that came out of the
+  source.
+- The graph grows **outward** from the index page: each concept node links back
+  with the relation that is true (`part_of` / `refers_to`), and the index page
+  never turns into a container page holding those concepts itself.
+
+**No restatement, either way.** The index page carries no concept content beyond
+a one-line disposition per unit, and a concept node never restates an index row:
+it links to it. A definition, a mechanism or a worked example lives in exactly one
+layer; the other points at it. This is what keeps the source-oriented layer and the
+concept-oriented one from becoming two copies of the same book. The failure it
+guards against is clipping and storing a source instead of processing it: a
+reference file no index page links, or an index page nobody links from, is that
+failure, visible.
+
+## Boundary
+
+The source coverage block stays on the index page (`context/instructions/wiki.md`,
+*The coverage record*). This module owns only the boundary between the archived
+reference and the wiki graph.
