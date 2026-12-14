@@ -36,8 +36,12 @@ func ctxTmpBundleCandidate(ref string) (string, bool) {
 	if filepath.IsAbs(ref) || ref == sdtTmpDir || strings.HasPrefix(ref, sdtTmpDir+string(filepath.Separator)) {
 		return ref, true
 	}
-	if ref == gitIgnoreModeTmp || strings.HasPrefix(ref, gitIgnoreModeTmp+string(filepath.Separator)) {
-		return filepath.Join(sdtWorkDir, ref), true
+	if ref == gitIgnoreModeTmp {
+		return sdtTmpDir, true
+	}
+	tmpPrefix := gitIgnoreModeTmp + string(filepath.Separator)
+	if strings.HasPrefix(ref, tmpPrefix) {
+		return filepath.Join(sdtTmpDir, strings.TrimPrefix(ref, tmpPrefix)), true
 	}
 	return "", false
 }
