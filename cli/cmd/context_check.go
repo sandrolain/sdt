@@ -299,7 +299,7 @@ selector or an explicit ID list: they are alternatives, not refinements.
 
 Pass exactly one ` + "`--state`" + `: done, wip, block or pending. ` + "`--state block`" + ` takes an
 ` + "`--reason`" + `. The document's ` + "`updated`" + ` is refreshed when its kind requires it.
-Pass --expected-revision with the full SHA-256 from ` + "`sdt sha256 --file <path> --hex`" + `
+Pass --expected-revision with the full SHA-256 from ` + "`sdtx sha256 --file <path> --hex`" + `
 to refuse a stale write.
 The per-state booleans (` + "`--done`" + `, ` + "`--wip`" + `, ` + "`--block`" + `, ` + "`--pending`" + `) still work but are
 deprecated: they name a value where a flag should name a field.

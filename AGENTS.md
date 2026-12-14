@@ -20,13 +20,13 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
 | worklog | `sdt context worklog report` | manual report |
 | book search | `sdt chunk search <artifact> <q>` | index |
 | line read | `sdt read -p <ref> [--lines a:b] [--numbered] [--count]` | `cat`/`sed -n`/host reader |
-| checksum | `sdt sha256 <file> --hex` | `shasum` |
+| checksum | `sdtx sha256 <file> --hex` | `shasum` |
 | listing | `sdt ls --stat` | `ls -la` |
 | ingestion queue | `sdt context ingest list` | `ls` of context/ingestion |
 | agent contracts | `sdtagent contracts list` | guesswork |
 | paths by glob | `sdt find <glob>` | `find` |
 | tree search, one file | `sdt grep <p> [--path <f>]` | `grep -r`/`grep -n` |
-| JSON, API | `sdt http` into `sdt q get - <path>` | `curl`/`jq` |
+| JSON, API | `sdt http` into `sdtx q get - <path>` | `curl`/`jq` |
 | two files | `sdt diff <a> <b>` | `diff` |
 | append, table row, fence | `sdt context edit --append/--row/--fence` | `cat >>`/`python3` |
 | literal, pattern, batch or block | `sdt edit --old/--new [--regex] [--lines a:b] [--from-marker/--to-marker]` | `python3`/`sed -i` |
@@ -41,8 +41,8 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
 | coordinate delegated work | `sdtagent task message send|list <task-id>` | untracked agent handoffs |
 | apply accepted delegated changes | `sdtagent task apply preview|execute <task-id>` | manual worktree patch transfer |
 | parallel commands | `sdt parallel --cmd '<json argv>'` | shell job control |
-| colour contrast | `sdt color contrast <fg> <bg>` | a calculator |
-| image size and pixel diff | `sdt image inspect|diff` | `magick`/`sharp` |
+| colour contrast | `sdtx color contrast <fg> <bg>` | a calculator |
+| image size and pixel diff | `sdtx image inspect|diff` | `magick`/`sharp` |
 | manage recipient profiles | `sdt material profile create|check <id> <revision>` | manual YAML |
 | export a syllabus ZIP | `sdt material package export <syllabus-id>` | manual ZIP |
 | material/asset privacy | `sdt material privacy set|asset` | manual edits |
@@ -281,7 +281,7 @@ An agreed style, architecture or workflow goes back into the project block and
   older `instructions.frontmatter` settings are ignored. Base keys (`kind`, `id`,
   `title`, `summary`, `status`, `created`, `updated`) stay mandatory.
 - **Create with the CLI first** — `sdt context new --type <t>` (or
-  `sdt context task`); timestamps come from `sdt time iso`. Hand-write only what
+  `sdt context task`); timestamps come from `sdtx time iso`. Hand-write only what
   the CLI lacks.
 - **Form is grounded, not guessed.** A human-judged form no captured source states
   starts with scoped research (`development.md`, *Grounding a form*).

@@ -1,0 +1,31 @@
+# The standalone utility CLI
+
+`sdtx` provides utilities that run without project configuration or corpus data.
+The release archive includes it alongside `sdt`, `sdtweb`, `sdtagent` and
+`sdtviewer`. To install only this executable from a tagged release:
+
+```bash
+go install github.com/sandrolain/sdt/cmd/sdtx@latest
+```
+
+## Command migration
+
+These commands moved from `sdt` to `sdtx` in the same release. Existing scripts
+must use the new executable; the old `sdt` paths are no longer registered.
+
+| Previous path | Replacement |
+|---|---|
+| `sdt sha1`, `sdt sha256`, `sdt sha384`, `sdt sha512`, `sdt md5` | same path under `sdtx` |
+| `sdt q get`, `sdt q set`, `sdt q del` | same path under `sdtx` |
+| `sdt time` / `sdt tm`, `unix`, `iso`, `http` | same path under `sdtx` |
+| `sdt color contrast` | `sdtx color contrast` |
+| `sdt url encode`, `formencode`, `decode` | same path under `sdtx` |
+| `sdt uid v4`, `v7`, `nano`, `ks` | same path under `sdtx` |
+| `sdt string uppercase`, `lowercase`, `titlecase`, `escape`, `unescape`, `replacespace`, `count` | same path under `sdtx` |
+| `sdt image inspect`, `sdt image diff` | same path under `sdtx` |
+
+Subcommand aliases and command flags are unchanged. Project and knowledge commands,
+including `sdt census`, `sdt repo` and `sdt context`, remain under `sdt`.
+
+`sdtx` does not load `.sdt.yaml`, a project-root `.env`, or corpus data. Its
+`schema` command and Cobra shell completion describe the standalone command tree.

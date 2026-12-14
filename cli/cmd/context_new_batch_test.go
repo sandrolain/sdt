@@ -31,7 +31,7 @@ func TestContextNewBatchCreatesEveryEntry(t *testing.T) {
   maturity: provisional
   confidence: medium
   source: architecture/scalability.md
-  body: tmp/body.md
+  body: .tmp/body.md
 - kind: wiki
   type: concept
   title: Beta

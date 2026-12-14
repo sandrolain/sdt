@@ -584,14 +584,6 @@ func getIntFlag(cmd *cobra.Command, name string, required bool) int {
 	})
 }
 
-func getInt64Flag(cmd *cobra.Command, name string, required bool) int64 {
-	return getFlag(cmd, name, required, func(flags *pflag.FlagSet) (int64, error) {
-		return flags.GetInt64(name)
-	}, func() int64 {
-		return viper.GetInt64(name)
-	})
-}
-
 func getUintFlag(cmd *cobra.Command, name string, required bool) uint {
 	return getFlag(cmd, name, required, func(flags *pflag.FlagSet) (uint, error) {
 		return flags.GetUint(name)

@@ -36,7 +36,7 @@ WHEN — the body of an existing document must change and the new text is in han
 WHEN NOT — a frontmatter key changes: use sdt context set <doc> <key> <value>.
 A whole new document is created: use sdt context new.
 Pass --expected-revision with the full SHA-256 from
-` + "`sdt sha256 --file <path> --hex`" + ` to refuse a stale write.
+` + "`sdtx sha256 --file <path> --hex`" + ` to refuse a stale write.
 --expect-sha256 is an equivalent spelling for callers that prepared the digest
 separately.
 
@@ -230,7 +230,7 @@ func writeContextEditRevision(cmd *cobra.Command, state contextEditState, newCon
 		return
 	}
 	if state.expectedRevision == "" && !getPersistentBool(cmd, "quiet") {
-		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "warning: context edit without --expected-revision cannot detect a stale caller; read it with `sdt sha256 --file %s --hex` and pass the digest\n", state.doc.Path) //nolint:errcheck // Warning output cannot fail the edit.
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "warning: context edit without --expected-revision cannot detect a stale caller; read it with `sdtx sha256 --file %s --hex` and pass the digest\n", state.doc.Path) //nolint:errcheck // Warning output cannot fail the edit.
 	}
 	if err := guardedContextDocWrite(state.doc.Path, state.data, newContent, state.expectedRevision); err != nil {
 		exitWithContextMutationError(cmd, err)

@@ -1,4 +1,4 @@
-package cmd
+package toolbox
 
 import (
 	"encoding/json"
@@ -28,7 +28,7 @@ array indexes (a.0), wildcards (*, ?), queries (#(...)), projections (a.#.b)
 and modifiers (@reverse, @pretty, @keys, @flatten).
 
 JSON only: a .yaml/.yml argument is rejected with a named error. Convert YAML
-first with "sdt conv --in yaml --out json" (usable on stdin).
+first with "sdt conv --in yaml --out json", then pipe the JSON to sdtx.
 
 Exit codes: 0 success · 1 path/file not found · 2 malformed JSON or an
 unsupported input format. Diagnostics go to stderr, never to stdout.`,
@@ -46,9 +46,9 @@ an {path,value,exists,type} envelope; --default returns a value instead of
 failing when the path is absent.
 
 Examples:
-  sdt q get context/index.json 'documents.0.title'
-  sdt q get context/index.json 'documents.#(kind=="analysis")#.path'
-  cat data.json | sdt q get 'items.#'`,
+  sdtx q get data.json 'documents.0.title'
+  sdtx q get data.json 'documents.#(kind=="analysis")#.path'
+  cat data.json | sdtx q get 'items.#'`,
 	Args: cobra.RangeArgs(1, 2),
 	Run:  runQGet,
 }
@@ -66,9 +66,9 @@ With a real file the edit is in place; with - or piped input the result goes
 to stdout.
 
 Examples:
-  sdt q set package.json 'scripts.test' 'go test ./...'
-  sdt q set data.json 'items.0.done' true
-  printf '%s' '{"a":1}' | sdt q set - a.b '"x"'`,
+  sdtx q set package.json 'scripts.test' 'go test ./...'
+  sdtx q set data.json 'items.0.done' true
+  printf '%s' '{"a":1}' | sdtx q set - a.b '"x"'`,
 	Args: cobra.RangeArgs(2, 3),
 	Run:  runQSet,
 }
@@ -81,8 +81,8 @@ real file the edit is in place; with - or piped input the result goes to
 stdout.
 
 Examples:
-  sdt q del package.json 'scripts.legacy'
-  cat data.json | sdt q del - 'items.0'`,
+  sdtx q del package.json 'scripts.legacy'
+  cat data.json | sdtx q del - 'items.0'`,
 	Args: cobra.RangeArgs(1, 2),
 	Run:  runQDel,
 }
@@ -106,7 +106,7 @@ func qReadSource(cmd *cobra.Command, args []string, allowGlobalDoc bool) (data [
 	origin = args[0]
 	lower := strings.ToLower(origin)
 	if strings.HasSuffix(lower, ".yaml") || strings.HasSuffix(lower, ".yml") {
-		return nil, nil, "", qExitMalformed, fmt.Errorf("unsupported YAML input %q: convert it first with \"sdt conv --in yaml --out json\"", origin)
+		return nil, nil, "", qExitMalformed, fmt.Errorf("unsupported YAML input %q: convert it first with \"sdt conv --in yaml --out json\" and pipe the JSON to sdtx", origin)
 	}
 	if origin == "-" {
 		data := getInputBytes(cmd, nil)
@@ -146,7 +146,7 @@ func runQGet(cmd *cobra.Command, args []string) {
 		return
 	}
 	if len(rest) != 1 {
-		exitWithError(cmd, fmt.Errorf("usage: sdt q get <file> <path>"))
+		exitWithError(cmd, fmt.Errorf("usage: sdtx q get <file> <path>"))
 		return
 	}
 	if code, err := qRequireValidJSON(data); err != nil {
@@ -202,7 +202,7 @@ func runQSet(cmd *cobra.Command, args []string) {
 		return
 	}
 	if len(rest) < 1 || len(rest) > 2 {
-		exitWithError(cmd, fmt.Errorf("usage: sdt q set <file> <path> <value>"))
+		exitWithError(cmd, fmt.Errorf("usage: sdtx q set <file> <path> <value>"))
 		return
 	}
 	if code, err := qRequireValidJSON(data); err != nil {
@@ -236,7 +236,7 @@ func runQDel(cmd *cobra.Command, args []string) {
 		return
 	}
 	if len(rest) != 1 {
-		exitWithError(cmd, fmt.Errorf("usage: sdt q del <file> <path>"))
+		exitWithError(cmd, fmt.Errorf("usage: sdtx q del <file> <path>"))
 		return
 	}
 	if code, err := qRequireValidJSON(data); err != nil {

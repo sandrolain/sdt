@@ -6,14 +6,15 @@ Install the matching Linux or macOS archive and `checksums.txt` from the
 [latest release](https://github.com/sandrolain/sdt/releases/latest). Calculate the
 archive's SHA-256 (`shasum -a 256 <archive>` on macOS, `sha256sum <archive>` on Linux)
 and compare it with the matching filename in `checksums.txt`. Then unpack it and put
-`sdt`, `sdtagent` and `sdtviewer` together in a directory on `PATH`. The archive also
-contains `sdtweb`, which can be installed and used by itself outside a project; see
-[the standalone web CLI guide](sdtweb.md).
+`sdt`, `sdtx`, `sdtagent` and `sdtviewer` together in a directory on `PATH`. The
+archive also contains `sdtweb`, which can be installed and used by itself outside a
+project; see the [standalone utility CLI guide](sdtx.md) and
+[standalone web CLI guide](sdtweb.md).
 
 To build and install from source, install Go 1.27.4 or later, Bun and Task (go-task).
 Start from a clean checkout: the versioned install refuses a dirty working tree, so
-commit or stash local changes first. This also installs `sdtweb` independently of
-project configuration.
+commit or stash local changes first. This also installs `sdtx` and `sdtweb`
+independently of project configuration.
 
 ```sh
 git clone https://github.com/sandrolain/sdt
@@ -26,8 +27,8 @@ sdt init --project my-project --group my-project --yes
 The setup creates `.sdt.yaml`, `AGENTS.md`, and the `context/` directory. Review the
 generated instructions before using them with an agent. Go is not required when using
 an installed release. Confirm the project commands are on `PATH` with `sdt version`,
-`sdtagent version` and `sdtviewer --version`. Confirm the standalone command with
-`sdtweb --version`.
+`sdtagent version` and `sdtviewer --version`. Confirm the standalone commands with
+`sdtx version` and `sdtweb --version`.
 
 ## Record and deliver a change
 

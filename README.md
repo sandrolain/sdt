@@ -28,20 +28,21 @@ Download the archive for your macOS or Linux architecture and `checksums.txt` fr
 [latest release](https://github.com/sandrolain/sdt/releases/latest). Calculate the
 archive's SHA-256 (`shasum -a 256 <archive>` on macOS, `sha256sum <archive>` on Linux)
 and compare it with the matching filename in `checksums.txt`. Then unpack the archive
-and place `sdt`, `sdtagent` and `sdtviewer` in a directory on `PATH`. The archive
-also includes the project-independent `sdtweb` executable; install only that binary
-when you need standalone web search and capture.
+and place `sdt`, `sdtx`, `sdtagent` and `sdtviewer` in a directory on `PATH`. The
+archive also includes the project-independent `sdtweb` executable; install only
+that binary when you need standalone web search and capture.
 
 Confirm the installed executables are reachable:
 
 ```bash
 sdt version
+sdtx version
 sdtagent version
 sdtviewer --version
 sdtweb --version
 ```
 
-To build and install all four from source, install Go 1.27.4 or later,
+To build and install all five from source, install Go 1.27.4 or later,
 [Bun](https://bun.sh/), and Task (go-task). Start from a clean checkout: the
 versioned install refuses a dirty working tree, so commit or stash local changes
 first.
@@ -49,7 +50,7 @@ first.
 ```bash
 git clone https://github.com/sandrolain/sdt
 cd sdt
-task build-and-install # installs sdt, sdtweb, sdtagent and sdtviewer to GOPATH/bin
+task build-and-install # installs sdt, sdtx, sdtweb, sdtagent and sdtviewer to GOPATH/bin
 ```
 
 Then initialize a project:
@@ -82,12 +83,18 @@ sdtviewer serve --open
 | Executable | Owns |
 |---|---|
 | `sdt` | Project setup, document and corpus commands, generated project assets |
+| `sdtx` | Project-independent utilities such as hashing, JSON queries, time, colour, URL, ID, string and image tools |
 | `sdtweb` | Project-independent web search and Markdown capture |
 | `sdtagent` | ACP sessions, task execution and management, and the project Coordinator service |
 | `sdtviewer` | Browser UI, corpus HTTP API and same-origin browser boundary; proxies agent chat to `sdtagent` over the project socket |
 
 See [the standalone web CLI guide](docs/sdtweb.md) for provider configuration,
 URL-list capture, output formats and exit codes.
+
+Install only the utility CLI from a tagged release with
+`go install github.com/sandrolain/sdt/cmd/sdtx@latest`. Utility commands that
+formerly lived under `sdt` now live under `sdtx`; see the [utility CLI migration
+guide](docs/sdtx.md) for the path map.
 
 The project Coordinator broker and timer commands are owned by `sdtagent`
 under `sdtagent coordinator`. The service processes durable project events
@@ -235,16 +242,17 @@ agent:
 
 ## Installation
 
-Release archives contain all three executables for Linux and macOS. Put the
-three files together in a directory on `PATH`; `sdtviewer` locates its companion
-`sdtagent` beside itself before searching `PATH`.
+Release archives contain all five executables for Linux and macOS. Put `sdt`,
+`sdtx`, `sdtagent` and `sdtviewer` together in a directory on `PATH`; `sdtviewer`
+locates its companion `sdtagent` beside itself before searching `PATH`. Install
+only `sdtx` when you need the standalone utility CLI.
 
 Build and install from a clean source checkout (Go 1.27.4+ and Bun required):
 
 ```bash
 git clone https://github.com/sandrolain/sdt
 cd sdt
-task build-and-install                # build and install sdt, sdtagent, sdtviewer
+task build-and-install                # build and install sdt, sdtx, sdtweb, sdtagent, sdtviewer
 ```
 
 ## Documentation

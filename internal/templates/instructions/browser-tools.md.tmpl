@@ -78,12 +78,12 @@ half answers which question before reaching for a driver:
   text (`sdtweb crawldown`), document conversion (`sdt doc2md`), source inspection
   and guarded edits (`sdt grep`, `sdt read`, `sdt edit`), evidence records
   (`sdt context new`), contrast arithmetic from two colour values
-  (`sdt color contrast`) and image inspection or pixel diff (`sdt image`).
+  (`sdtx color contrast`) and image inspection or pixel diff (`sdtx image`).
 - **Cannot supply, and must come from the driver** — navigation and waiting,
   screenshots (plain and annotated), box and computed styles, pixel or
   structural diff against a baseline, the accessibility audit, Web Vitals, and
   media or visibility emulation.
-- **The line** — `sdt color` measures two values, not a render; `sdt image diff`
+- **The line** — `sdtx color` measures two values, not a render; `sdtx image diff`
   compares two artefacts, not two renders. A visual claim still needs the
   driver, and an absent driver still means **SKIPPED**, never PASSED.
 

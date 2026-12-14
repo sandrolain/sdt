@@ -259,7 +259,7 @@ relevance tier (essential, important, medium, operational, history), plus
 context/index.json — the same documents as a flat, queryable projection.
 
 Query the JSON with sdt q, e.g.:
-  sdt q get context/index.json ` + "`" + ctxIndexJSONDotPath + "`" + `
+  sdtx q get context/index.json ` + "`" + ctxIndexJSONDotPath + "`" + `
 
 Examples:
   sdt context reindex

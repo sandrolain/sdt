@@ -131,24 +131,6 @@ func captureCmdErr(t *testing.T) *bytes.Buffer {
 	return buf
 }
 
-// primeCmdFlags merges the persistent flags into rootCmd's local set so the
-// shared flag helpers can look them up before the first Execute.
-func primeCmdFlags() {
-	_ = rootCmd.LocalFlags()
-	_ = rootCmd.InheritedFlags()
-}
-
-// captureCmdIn makes the command tree's stdin reader deterministic: cobra's
-// getIn walks up to the root when an intermediate command has no reader, and
-// the root otherwise reads the real os.Stdin.
-func captureCmdIn(t *testing.T, data []byte) {
-	t.Helper()
-	primeCmdFlags()
-	previous := rootCmd.InOrStdin()
-	rootCmd.SetIn(bytes.NewReader(data))
-	t.Cleanup(func() { rootCmd.SetIn(previous) })
-}
-
 func TestDoc2mdUnsupportedInput(t *testing.T) {
 	runInTempDir(t)
 	logs := captureCmdErr(t)

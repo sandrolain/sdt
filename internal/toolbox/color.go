@@ -1,4 +1,4 @@
-package cmd
+package toolbox
 
 import (
 	"encoding/json"
@@ -232,10 +232,10 @@ for any valid pair: a failing ratio is a finding, not a command error.
 Accepted input: #rgb, #rrggbb, rgb(r, g, b), rgba(r, g, b, 1). An alpha below 1
 is refused, because the composited colour is the one that has a ratio.
 
-EXAMPLE — sdt color contrast '#777777' '#ffffff'`,
+EXAMPLE — sdtx color contrast '#777777' '#ffffff'`,
 	Run: func(cmd *cobra.Command, args []string) {
 		if len(args) != 2 {
-			exitWithError(cmd, fmt.Errorf("two colours required: sdt color contrast <fg> <bg>"))
+			exitWithError(cmd, fmt.Errorf("two colours required: sdtx color contrast <fg> <bg>"))
 			return
 		}
 		fg, err := parseColourValue(args[0])

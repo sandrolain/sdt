@@ -25,9 +25,10 @@ type ToolboxRow struct {
 	// which the sibling set above cannot express: the gate walks it verb by verb.
 	Path []string
 	// Into is a second verb the row writes into, when the row spans two
-	// invocations (`sdt http` into `sdt q get`): the full command path after
-	// `sdt`, so the gate can prove every part the display names.
+	// invocations: the full command path after its executable.
 	Into []string
+	// IntoExecutable is the executable for Into; empty means sdt.
+	IntoExecutable string
 	// Flags are the flag names the Display advertises.
 	Flags []string
 	// Replaces is the markdown cell naming the host tool this makes redundant.
@@ -38,6 +39,7 @@ type ToolboxRow struct {
 // the gate's lookups agree on one spelling.
 const (
 	toolboxExecutableAgent  = "sdtagent"
+	toolboxExecutableUtils  = "sdtx"
 	toolboxCmdContext       = "context"
 	toolboxCmdRead          = "read"
 	toolboxCmdAgent         = "agent"
@@ -107,10 +109,11 @@ func ToolboxRows() []ToolboxRow {
 			Replaces:  "`cat`/`sed -n`/host reader",
 		},
 		{
-			Operation: "checksum",
-			Display:   "`sdt sha256 <file> --hex`",
-			Command:   "sha256",
-			Replaces:  "`shasum`",
+			Operation:  "checksum",
+			Display:    "`sdtx sha256 <file> --hex`",
+			Executable: toolboxExecutableUtils,
+			Command:    "sha256",
+			Replaces:   "`shasum`",
 		},
 		{
 			Operation: "listing",
@@ -148,11 +151,12 @@ func ToolboxRows() []ToolboxRow {
 			Replaces:  "`grep -r`/`grep -n`",
 		},
 		{
-			Operation: "JSON, API",
-			Display:   "`sdt http` into `sdt q get - <path>`",
-			Command:   "http",
-			Into:      []string{"q", "get"},
-			Replaces:  "`curl`/`jq`",
+			Operation:      "JSON, API",
+			Display:        "`sdt http` into `sdtx q get - <path>`",
+			Command:        "http",
+			Into:           []string{"q", "get"},
+			IntoExecutable: toolboxExecutableUtils,
+			Replaces:       "`curl`/`jq`",
 		},
 		{
 			Operation: "two files",
@@ -267,18 +271,20 @@ func ToolboxRows() []ToolboxRow {
 			Replaces:  "shell job control",
 		},
 		{
-			Operation: "colour contrast",
-			Display:   "`sdt color contrast <fg> <bg>`",
-			Command:   "color",
+			Operation:  "colour contrast",
+			Display:    "`sdtx color contrast <fg> <bg>`",
+			Executable: toolboxExecutableUtils,
+			Command:    "color",
 			Subcommands: []string{
 				"contrast",
 			},
 			Replaces: "a calculator",
 		},
 		{
-			Operation: "image size and pixel diff",
-			Display:   "`sdt image inspect|diff`",
-			Command:   "image",
+			Operation:  "image size and pixel diff",
+			Display:    "`sdtx image inspect|diff`",
+			Executable: toolboxExecutableUtils,
+			Command:    "image",
 			Subcommands: []string{
 				"inspect",
 				"diff",

@@ -2,11 +2,13 @@ package cmd
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/sandrolain/sdt/internal/agentcli"
 	"github.com/sandrolain/sdt/internal/templates"
+	"github.com/sandrolain/sdt/internal/toolbox"
 	"github.com/spf13/cobra"
 )
 
@@ -107,7 +109,12 @@ func checkToolboxPath(t *testing.T, manifest CommandManifest, row templates.Tool
 
 func toolboxRoot(row templates.ToolboxRow) *cobra.Command {
 	if row.Executable != "" {
-		return agentcli.NewRootCmd()
+		switch row.Executable {
+		case "sdtagent":
+			return agentcli.NewRootCmd()
+		case "sdtx":
+			return toolbox.NewRootCmd()
+		}
 	}
 	return rootCmd
 }
@@ -188,12 +195,21 @@ func TestToolboxRowsExistInManifest(t *testing.T) {
 		// second invocation the display names.
 		if len(row.Into) > 0 {
 			into := strings.Join(row.Into, " ")
-			if findManifestCommand(manifest, row.Into...) == nil {
-				t.Errorf("toolbox row %q: `sdt %s` is not in sdt manifest", row.Operation, into)
+			intoExecutable := row.IntoExecutable
+			if intoExecutable == "" {
+				intoExecutable = "sdt"
 			}
-			intoCmd := findTopCommandIn(root, row.Into[0])
+			intoRoot := root
+			if row.IntoExecutable != "" {
+				intoRoot = toolboxRoot(templates.ToolboxRow{Executable: row.IntoExecutable})
+			}
+			intoManifest := buildCommandManifest(intoRoot)
+			if findManifestCommand(intoManifest, row.Into...) == nil {
+				t.Errorf("toolbox row %q: `%s %s` is not in %s manifest", row.Operation, intoExecutable, into, intoExecutable)
+			}
+			intoCmd := findTopCommandIn(intoRoot, row.Into[0])
 			if intoCmd == nil {
-				t.Errorf("toolbox row %q: %q is not a command", row.Operation, row.Into[0])
+				t.Errorf("toolbox row %q: %q is not a command in %s", row.Operation, row.Into[0], intoExecutable)
 			} else {
 				for _, sub := range row.Into[1:] {
 					found := false
@@ -208,8 +224,8 @@ func TestToolboxRowsExistInManifest(t *testing.T) {
 					}
 				}
 			}
-			if !strings.Contains(row.Display, "sdt "+into) {
-				t.Errorf("toolbox row %q: display %q does not invoke `sdt %s`", row.Operation, row.Display, into)
+			if !strings.Contains(row.Display, intoExecutable+" "+into) {
+				t.Errorf("toolbox row %q: display %q does not invoke `%s %s`", row.Operation, row.Display, intoExecutable, into)
 			}
 		}
 
@@ -220,6 +236,59 @@ func TestToolboxRowsExistInManifest(t *testing.T) {
 				t.Errorf("toolbox row %q: display advertises --%s, which %q does not declare", row.Operation, match[1], row.Command)
 			}
 		}
+	}
+}
+
+func TestUtilityCommandsAreOwnedOnlyBySDTX(t *testing.T) {
+	for _, name := range []string{"sha1", "sha256", "sha384", "sha512", "md5", "q", "time", "color", "url", "uid", "string", "image"} {
+		if findTopCommandIn(rootCmd, name) != nil {
+			t.Errorf("sdt still registers moved utility %q", name)
+		}
+		if findTopCommandIn(toolbox.NewRootCmd(), name) == nil {
+			t.Errorf("sdtx does not register moved utility %q", name)
+		}
+	}
+	if got := findTopCommandIn(toolbox.NewRootCmd(), "time").Aliases; !slices.Contains(got, "tm") {
+		t.Errorf("sdtx time aliases = %v, want tm", got)
+	}
+	url := findTopCommandIn(toolbox.NewRootCmd(), "url")
+	if got := findSubcommand(url, "encode").Aliases; !slices.Contains(got, "enc") {
+		t.Errorf("sdtx url encode aliases = %v, want enc", got)
+	}
+	if got := findSubcommand(url, "formencode").Aliases; !slices.Contains(got, "formenc") {
+		t.Errorf("sdtx url formencode aliases = %v, want formenc", got)
+	}
+	if got := findSubcommand(url, "decode").Aliases; !slices.Contains(got, "dec") {
+		t.Errorf("sdtx url decode aliases = %v, want dec", got)
+	}
+	timeHTTP := findSubcommand(findTopCommandIn(toolbox.NewRootCmd(), "time"), "http")
+	for _, alias := range []string{"gmt", "utc", "header"} {
+		if !slices.Contains(timeHTTP.Aliases, alias) {
+			t.Errorf("sdtx time http aliases = %v, want %s", timeHTTP.Aliases, alias)
+		}
+	}
+	if got := findTopCommandIn(toolbox.NewRootCmd(), "time").PersistentFlags().Lookup("time").Shorthand; got != "t" {
+		t.Errorf("sdtx time --time shorthand = %q, want t", got)
+	}
+	if got := findTopCommandIn(toolbox.NewRootCmd(), "time").PersistentFlags().Lookup("millis").Shorthand; got != "m" {
+		t.Errorf("sdtx time --millis shorthand = %q, want m", got)
+	}
+	if got := findTopCommandIn(toolbox.NewRootCmd(), "time").PersistentFlags().Lookup("diff").Shorthand; got != "d" {
+		t.Errorf("sdtx time --diff shorthand = %q, want d", got)
+	}
+	uid := findTopCommandIn(toolbox.NewRootCmd(), "uid")
+	if got := findSubcommand(uid, "ks").Aliases; !slices.Contains(got, "ksuid") || !slices.Contains(got, "sortable") {
+		t.Errorf("sdtx uid ks aliases = %v, want ksuid and sortable", got)
+	}
+	stringCmd := findTopCommandIn(toolbox.NewRootCmd(), "string")
+	stringFlags := stringCmd.PersistentFlags()
+	for name, shorthand := range map[string]string{"start": "s", "end": "e"} {
+		if got := stringFlags.Lookup(name).Shorthand; got != shorthand {
+			t.Errorf("sdtx string --%s shorthand = %q, want %s", name, got, shorthand)
+		}
+	}
+	if got := findSubcommand(stringCmd, "replacespace").PersistentFlags().Lookup("replace").Shorthand; got != "r" {
+		t.Errorf("sdtx string replacespace --replace shorthand = %q, want r", got)
 	}
 }
 

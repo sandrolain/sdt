@@ -7,9 +7,9 @@ require (
 	github.com/JohannesKaufmann/html-to-markdown v1.6.0
 	github.com/PuerkitoBio/goquery v1.13.0
 	github.com/blevesearch/bleve/v2 v2.6.3
-	github.com/coder/acp-go-sdk v0.13.5
 	github.com/chromedp/cdproto v0.161.4
 	github.com/chromedp/chromedp v0.24.8
+	github.com/coder/acp-go-sdk v0.13.5
 	github.com/elazarl/goproxy v1.9.5
 	github.com/firecrawl/firecrawl/apps/go-sdk v1.16.9
 	github.com/fsnotify/fsnotify v1.10.1

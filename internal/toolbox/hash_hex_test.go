@@ -1,4 +1,4 @@
-package cmd
+package toolbox
 
 import (
 	"crypto/sha256"
@@ -34,7 +34,7 @@ func TestSHA256DefaultIsRawDigest(t *testing.T) {
 }
 
 // TestSHA256HexOnFileViaFileFlag is the call the Toolbox row advertises:
-// `sdt sha256 --file <f> --hex`, the global input flag end to end.
+// `sdtx sha256 --file <f> --hex`, the global input flag end to end.
 func TestSHA256HexOnFileViaFileFlag(t *testing.T) {
 	dir := runInTempDir(t)
 	writeTestFile(t, filepath.Join(dir, "p.txt"), "payload")

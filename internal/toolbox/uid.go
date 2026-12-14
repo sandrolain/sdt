@@ -1,4 +1,4 @@
-package cmd
+package toolbox
 
 import (
 	gonanoid "github.com/matoous/go-nanoid/v2"

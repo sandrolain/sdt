@@ -35,8 +35,9 @@ const (
 	pemTypePublicKey     = "PUBLIC KEY"
 
 	// cmdNameHTTP is the `Use:` token two commands share: `sdt http` and
-	// `sdt time http`. Named once so the same token is not three string literals.
-	cmdNameHTTP = "http"
+	// `sdtx time http`. Named once so the same token is not three string literals.
+	cmdNameHTTP  = "http"
+	imageCmdName = "image"
 
 	// SDT project config file name.
 	sdtConfigFile = ".sdt.yaml"

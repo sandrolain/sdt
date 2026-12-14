@@ -1,4 +1,4 @@
-package cmd
+package toolbox
 
 import (
 	"bytes"
@@ -240,10 +240,10 @@ surface rendered correctly; that is ` + "`browser.md`" + `.
 RETURNS — one line per fact, or a JSON object with path, format, width, height,
 bytes and alpha. Supported decoders: png, jpeg, gif (the standard library's).
 
-EXAMPLE — sdt image inspect context/assets/brand-mark.png`,
+EXAMPLE — sdtx image inspect brand-mark.png`,
 	Run: func(cmd *cobra.Command, args []string) {
 		if len(args) != 1 {
-			exitWithError(cmd, fmt.Errorf("one image required: sdt image inspect <file>"))
+			exitWithError(cmd, fmt.Errorf("one image required: sdtx image inspect <file>"))
 			return
 		}
 		img, format, data, err := decodeImage(args[0])
@@ -282,10 +282,10 @@ skipped), differing pixels, their ratio, the largest per-channel delta, the
 changed bounding box, and the threshold used. ` + "`--out <file>`" + ` writes a PNG with
 the differing pixels marked. Supported decoders: png, jpeg, gif.
 
-EXAMPLE — sdt image diff before.png after.png --threshold 8 --out context/.tmp/diff.png`,
+EXAMPLE — sdtx image diff before.png after.png --threshold 8 --out diff.png`,
 	Run: func(cmd *cobra.Command, args []string) {
 		if len(args) != 2 {
-			exitWithError(cmd, fmt.Errorf("two images required: sdt image diff <a> <b>"))
+			exitWithError(cmd, fmt.Errorf("two images required: sdtx image diff <a> <b>"))
 			return
 		}
 		threshold := getIntFlag(cmd, "threshold", false)

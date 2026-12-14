@@ -25,7 +25,7 @@ sdt context task add "<step>" [--phase <n>] [--stream <label>] [--plan <plan-fil
 
 `--phase <n>` places the step in that `## Phase` section (created when absent);
 without it the step lands unphased. `--stream` selects a split file
-(`<slug-plan>-<label>.md`). Timestamps: `sdt time iso` (RFC3339 UTC).
+(`<slug-plan>-<label>.md`). Timestamps: `sdtx time iso` (RFC3339 UTC).
 
 ## Intent first
 
@@ -93,7 +93,7 @@ one by hand. A repeated id is a `sdt context lint` WARNING, and
 | summary | yes | 1-2 sentences → index source. |
 | phases | no | Sections this file covers (`[1, 2]`); split file only. |
 | status | yes | `pending` / `in-progress` / `completed` / `archived`; `active` is legacy. |
-| created | yes | ISO 8601 UTC (`sdt time iso`). |
+| created | yes | ISO 8601 UTC (`sdtx time iso`). |
 | updated | yes | Written only by the CLI; a body edit uses `sdt context touch`. |
 | links | yes | Relative path to the plan this file executes. |
 | project | yes | Project id from `.sdt.yaml` (`<project-id>`). |

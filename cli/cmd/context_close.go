@@ -35,7 +35,7 @@ recorded in the same invocation with ` + "`--files`" + `, ` + "`--decisions`" + 
 out keeps its marker; a rerun regenerates the derived part and keeps what the
 author wrote.
 Pass --expected-revision with the full SHA-256 from
-` + "`sdt sha256 --file <path> --hex`" + ` to refuse a stale close.
+` + "`sdtx sha256 --file <path> --hex`" + ` to refuse a stale close.
 
 Supported kinds: tasks, plan, analysis.
 

@@ -9,7 +9,7 @@ Release archives include `sdtweb` alongside the SDT commands. Verify the archive
 against `checksums.txt`, unpack it, and put only `sdtweb` on `PATH` when the
 standalone command is all you need. From a clean source checkout, use
 `task build-sdtweb` to build it, `task install-sdtweb` to install only `sdtweb`,
-or `task install` to install `sdt` and `sdtweb` together.
+or `task install` to install `sdt`, `sdtx` and `sdtweb` together.
 
 ## Search
 

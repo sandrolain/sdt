@@ -1,4 +1,4 @@
-package cmd
+package toolbox
 
 import (
 	//#nosec G501 -- implementation of generic utility
@@ -45,8 +45,8 @@ var sha256Cmd = &cobra.Command{
 ` + "`--hex`" + ` prints the hexadecimal form (the ` + "`shasum`" + ` shape); the default is
 the raw digest bytes.
 
-EXAMPLE — ` + "`sdt sha256 fixture.bin --hex`" + ``,
-	Example: `  sdt sha256 fixture.bin --hex`,
+EXAMPLE — ` + "`sdtx sha256 fixture.bin --hex`" + ``,
+	Example: `  sdtx sha256 fixture.bin --hex`,
 	Run: func(cmd *cobra.Command, args []string) {
 		byt := getInputBytes(cmd, args)
 		h := sha256.New()
