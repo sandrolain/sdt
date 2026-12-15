@@ -1,4 +1,4 @@
-package cmd
+package toolbox
 
 import (
 	"crypto/sha256"
@@ -154,10 +154,10 @@ Source priority:
   3. stdin                read PEM from stdin
 
 Examples:
-  sdt cert inspect --host example.com
-  sdt cert inspect --host example.com:8443 --format json
-  sdt cert inspect --file cert.pem
-  cat cert.pem | sdt cert inspect`,
+  sdtx cert inspect --host example.com
+  sdtx cert inspect --host example.com:8443 --format json
+  sdtx cert inspect --file cert.pem
+  cat cert.pem | sdtx cert inspect`,
 	Run: func(cmd *cobra.Command, args []string) {
 		host := getStringFlag(cmd, "host", false)
 		filePath := getStringFlag(cmd, "file", false)
@@ -199,9 +199,9 @@ var certExpiryCmd = &cobra.Command{
 	Long: `Show only expiry date and days remaining for a certificate.
 
 Examples:
-  sdt cert expiry --host example.com
-  sdt cert expiry --host example.com:443 --format json
-  sdt cert expiry --file cert.pem`,
+  sdtx cert expiry --host example.com
+  sdtx cert expiry --host example.com:443 --format json
+  sdtx cert expiry --file cert.pem`,
 	Run: func(cmd *cobra.Command, args []string) {
 		host := getStringFlag(cmd, "host", false)
 		filePath := getStringFlag(cmd, "file", false)

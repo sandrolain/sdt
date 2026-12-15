@@ -30,6 +30,9 @@ func TestTransferredUtilitiesHaveOneExecutableOwner(t *testing.T) {
 		{name: "parallel"},
 		{name: "http", aliases: []string{"request", "req"}},
 		{name: "ipinfo", aliases: []string{"ip"}},
+		{name: "cert"},
+		{name: "dns"},
+		{name: "port"},
 	} {
 		if findTopCommandIn(rootCmd, command.name) != nil {
 			t.Errorf("sdt still registers %q", command.name)

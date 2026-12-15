@@ -1,4 +1,4 @@
-package cmd
+package toolbox
 
 import (
 	"encoding/json"
@@ -110,4 +110,10 @@ func TestPortCmd_badTimeout(t *testing.T) {
 		execute(t, portCmd, nil, "--host", "localhost", "--port", "80", "--timeout", "notaduration")
 		return ""
 	})
+}
+
+func TestPortCmd_timeoutDefault(t *testing.T) {
+	if got := portCmd.Flags().Lookup("timeout").DefValue; got != "5s" {
+		t.Errorf("--timeout default = %q, want 5s", got)
+	}
 }

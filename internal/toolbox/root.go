@@ -161,6 +161,12 @@ func getIntFlag(cmd *cobra.Command, name string, required bool) int {
 	return value
 }
 
+func requireFlag(cmd *cobra.Command, name string) {
+	if !cmd.Flags().Changed(name) {
+		exitWithError(cmd, fmt.Errorf("the flag %q is required", name))
+	}
+}
+
 func getInt64Flag(cmd *cobra.Command, name string, required bool) int64 {
 	value, err := cmd.Flags().GetInt64(name)
 	if err != nil && required {

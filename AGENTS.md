@@ -41,6 +41,9 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
 | coordinate delegated work | `sdtagent task message send|list <task-id>` | untracked agent handoffs |
 | apply accepted delegated changes | `sdtagent task apply preview|execute <task-id>` | manual worktree patch transfer |
 | parallel commands | `sdtx parallel --cmd '<json argv>'` | shell job control |
+| TLS certificate inspection and expiry | `sdtx cert inspect|expiry --host <host> | --file <pem>` | manual TLS certificate inspection |
+| DNS lookup | `sdtx dns --host <host> [--type A|AAAA|MX|TXT|CNAME|NS|PTR]` | separate DNS lookup tools |
+| TCP port availability | `sdtx port --host <host> --port <port> [--timeout 5s]` | manual TCP connection checks |
 | colour contrast | `sdtx color contrast <fg> <bg>` | a calculator |
 | image size and pixel diff | `sdtx image inspect|diff` | `magick`/`sharp` |
 | manage recipient profiles | `sdt material profile create|check <id> <revision>` | manual YAML |

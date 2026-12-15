@@ -1,4 +1,4 @@
-package cmd
+package toolbox
 
 import (
 	"encoding/json"
@@ -97,12 +97,13 @@ follows the system resolver.
 PTR performs a reverse DNS lookup (pass an IP address as --host).
 
 Examples:
-  sdt dns --host example.com
-  sdt dns --host example.com --type MX
-  sdt dns --host example.com --type TXT --format json
-  sdt dns --host 8.8.8.8 --type PTR`,
+  sdtx dns --host example.com
+  sdtx dns --host example.com --type MX
+  sdtx dns --host example.com --type TXT --format json
+  sdtx dns --host 8.8.8.8 --type PTR`,
 	Run: func(cmd *cobra.Command, args []string) {
-		host := getStringFlag(cmd, "host", true)
+		requireFlag(cmd, "host")
+		host := getStringFlag(cmd, "host", false)
 		recordType := getStringFlag(cmd, "type", false)
 		if recordType == "" {
 			recordType = "A"

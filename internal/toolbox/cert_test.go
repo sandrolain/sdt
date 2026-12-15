@@ -1,4 +1,4 @@
-package cmd
+package toolbox
 
 import (
 	"crypto/ecdsa"
@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"math/big"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,22 +20,7 @@ import (
 // generateSelfSignedCert creates a temporary self-signed PEM certificate for testing.
 func generateSelfSignedCert(t *testing.T) (certPEM []byte, certFile string) {
 	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(1),
-		Subject:      pkix.Name{CommonName: "test.example.com"},
-		DNSNames:     []string{"test.example.com"},
-		NotBefore:    time.Now().Add(-1 * time.Hour),
-		NotAfter:     time.Now().Add(24 * time.Hour),
-	}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	certPEM = pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	certPEM = generateSelfSignedCertPEM(t, "test.example.com", time.Now().Add(24*time.Hour))
 
 	dir := t.TempDir()
 	certFile = filepath.Join(dir, "test.pem")
@@ -42,6 +28,33 @@ func generateSelfSignedCert(t *testing.T) (certPEM []byte, certFile string) {
 		t.Fatal(werr)
 	}
 	return certPEM, certFile
+}
+
+func generateSelfSignedCertPEM(t *testing.T, commonName string, notAfter time.Time) []byte {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: commonName},
+		DNSNames:     []string{commonName},
+		NotBefore:    time.Now().Add(-1 * time.Hour),
+		NotAfter:     notAfter,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+}
+
+func testTLSHost(t *testing.T) string {
+	t.Helper()
+	server := httptest.NewTLSServer(nil)
+	t.Cleanup(server.Close)
+	return strings.TrimPrefix(server.URL, "https://")
 }
 
 func TestCertParsePEMBytes(t *testing.T) {
@@ -128,6 +141,61 @@ func TestCertExpiryCmd_file_json(t *testing.T) {
 	}
 	if _, ok := result["not_after"]; !ok {
 		t.Error("expected not_after field")
+	}
+}
+
+func TestCertExpiryCmd_usesFirstCertificate(t *testing.T) {
+	first := generateSelfSignedCertPEM(t, "first.example.com", time.Now().Add(24*time.Hour))
+	second := generateSelfSignedCertPEM(t, "second.example.com", time.Now().Add(48*time.Hour))
+	input := append(first, second...)
+	out := execute(t, certExpiryCmd, input, "--format", "json")
+	var result struct {
+		NotAfter string `json:"not_after"`
+	}
+	if err := json.Unmarshal(out, &result); err != nil {
+		t.Fatalf("invalid JSON: %v\nout: %s", err, out)
+	}
+	certs, err := parsePEMCertBytes(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := certs[0].NotAfter.UTC().Format(time.RFC3339)
+	if result.NotAfter != want {
+		t.Errorf("expiry selected %s, want first certificate expiry %s", result.NotAfter, want)
+	}
+}
+
+func TestFetchTLSCertsVerificationAndInsecureOptOut(t *testing.T) {
+	host := testTLSHost(t)
+	if _, err := fetchTLSCerts(host, false); err == nil {
+		t.Fatal("default TLS verification accepted the self-signed test certificate")
+	}
+	certs, err := fetchTLSCerts(host, true)
+	if err != nil {
+		t.Fatalf("--insecure TLS fetch failed: %v", err)
+	}
+	if len(certs) == 0 {
+		t.Fatal("TLS fetch returned no peer certificates")
+	}
+}
+
+func TestCertInspectHostPrecedesFileAndStdin(t *testing.T) {
+	_, certFile := generateSelfSignedCert(t)
+	fileCerts, err := parsePEMCertFile(certFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := execute(t, certInspectCmd, []byte("not a PEM certificate"),
+		"--host", testTLSHost(t), "--insecure", "--file", certFile, "--format", "json")
+	var infos []CertInfo
+	if err := json.Unmarshal(out, &infos); err != nil {
+		t.Fatalf("invalid JSON: %v\nout: %s", err, out)
+	}
+	if len(infos) == 0 {
+		t.Fatal("host source returned no certificate details")
+	}
+	if infos[0].Subject == fileCerts[0].Subject.String() {
+		t.Errorf("certificate file took precedence over the live host: %s", infos[0].Subject)
 	}
 }
 

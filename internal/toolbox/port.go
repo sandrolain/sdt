@@ -1,4 +1,4 @@
-package cmd
+package toolbox
 
 import (
 	"encoding/json"
@@ -55,12 +55,14 @@ var portCmd = &cobra.Command{
 Reports whether the port is open, and the connection latency.
 
 Examples:
-  sdt port --host localhost --port 80
-  sdt port --host db.internal --port 5432 --timeout 2s
-  sdt port --host example.com --port 443 --format json`,
+  sdtx port --host localhost --port 80
+  sdtx port --host db.internal --port 5432 --timeout 2s
+  sdtx port --host example.com --port 443 --format json`,
 	Run: func(cmd *cobra.Command, args []string) {
-		host := getStringFlag(cmd, "host", true)
-		port := getIntFlag(cmd, "port", true)
+		requireFlag(cmd, "host")
+		requireFlag(cmd, "port")
+		host := getStringFlag(cmd, "host", false)
+		port := getIntFlag(cmd, "port", false)
 		timeoutStr := getStringFlag(cmd, "timeout", false)
 		format := getFormat(cmd)
 

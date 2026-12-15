@@ -26,6 +26,9 @@ must use the new executable; the old `sdt` paths are no longer registered.
 | `sdt parallel` | `sdtx parallel` |
 | `sdt http` / `request` / `req` | same path and aliases under `sdtx` |
 | `sdt ipinfo` / `ip` | same path and alias under `sdtx` |
+| `sdt cert inspect`, `sdt cert expiry` | same paths under `sdtx` |
+| `sdt dns` | `sdtx dns` |
+| `sdt port` | `sdtx port` |
 
 Subcommand aliases and command flags are unchanged. Project and knowledge commands,
 including `sdt census`, `sdt repo` and `sdt context`, remain under `sdt`.

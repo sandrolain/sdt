@@ -41,7 +41,7 @@ func TestManifestJSON(t *testing.T) {
 			t.Errorf("manifest category for %q = %q, want %q", command.Name(), got[command.Name()], category.title)
 		}
 	}
-	for _, removed := range []string{"nslookup", "prompt", "q"} {
+	for _, removed := range []string{"nslookup", "prompt", "q", "cert", "dns", "port"} {
 		if _, ok := got[removed]; ok {
 			t.Errorf("removed command %q remains in the manifest", removed)
 		}
@@ -52,7 +52,7 @@ func TestManifestJSON(t *testing.T) {
 	if _, ok := got["look"]; ok {
 		t.Error("removed look alias remains in the manifest")
 	}
-	for _, retained := range []string{"dns", "template", "tokens", "truncate", "json", "conv"} {
+	for _, retained := range []string{"template", "tokens", "truncate", "json", "conv"} {
 		if _, ok := got[retained]; !ok {
 			t.Errorf("retained command %q is missing from the manifest", retained)
 		}
