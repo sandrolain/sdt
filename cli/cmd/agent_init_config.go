@@ -40,16 +40,33 @@ func (w *agentInitWizard) value(label, def string) string {
 }
 
 func (w *agentInitWizard) boolean(label string, def bool) bool {
+	value, _ := w.booleanSelection(label, def)
+	return value
+}
+
+func (w *agentInitWizard) booleanSelection(label string, def bool) (bool, bool) {
 	value := "n"
 	if def {
 		value = "y"
 	}
-	switch strings.ToLower(w.value(label+" (y/n)", value)) {
+	if !w.interactive {
+		return def, false
+	}
+	w.cmd.PrintErrf("%s (y/n) [%s]: ", label, value)
+	line, err := w.reader.ReadString('\n')
+	if err != nil && err != io.EOF {
+		return def, false
+	}
+	line = strings.TrimSpace(line)
+	if line == "" {
+		return def, false
+	}
+	switch strings.ToLower(line) {
 	case "y", "yes", "true", "1":
-		return true
+		return true, true
 	case "n", "no", "false", "0":
-		return false
+		return false, true
 	default:
-		return def
+		return def, false
 	}
 }

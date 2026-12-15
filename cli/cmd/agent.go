@@ -258,8 +258,12 @@ Examples:
 		//    location) — asked/picked even outside a git repository, never
 		//    resolved from a parent.
 		var gitIgnoreResults []FileResult
-		if res := ensureGitIgnore(resolveGitIgnoreModeWithWizard(cmd, wizard)); res != nil {
-			gitIgnoreResults = append(gitIgnoreResults, *res)
+		mode, selected := resolveGitIgnoreSelection(cmd, wizard)
+		_, ignoreStatErr := os.Stat(".gitignore")
+		if selected || os.IsNotExist(ignoreStatErr) {
+			if res := ensureGitIgnore(mode); res != nil {
+				gitIgnoreResults = append(gitIgnoreResults, *res)
+			}
 		}
 
 		// 4. Generated surfaces: the instruction files, the agent skills and

@@ -17,21 +17,27 @@ func resolveGitIgnoreMode(cmd *cobra.Command, yes bool) string {
 }
 
 func resolveGitIgnoreModeWithWizard(cmd *cobra.Command, wizard *agentInitWizard) string {
+	mode, _ := resolveGitIgnoreSelection(cmd, wizard)
+	return mode
+}
+
+func resolveGitIgnoreSelection(cmd *cobra.Command, wizard *agentInitWizard) (string, bool) {
 	raw := strings.ToLower(strings.TrimSpace(getStringFlag(cmd, "gitignore", false)))
 	if raw != "" {
 		switch raw {
 		case gitIgnoreModeWork, gitIgnoreModeContext:
-			return raw
+			return raw, true
 		}
 		exitWithError(cmd, fmt.Errorf("invalid --gitignore %q (want work or context)", raw))
 	}
 	if !wizard.interactive {
-		return gitIgnoreModeWork
+		return gitIgnoreModeWork, false
 	}
-	if wizard.boolean("Ignore the entire context/ directory?", false) {
-		return gitIgnoreModeContext
+	value, selected := wizard.booleanSelection("Ignore the entire context/ directory?", false)
+	if value {
+		return gitIgnoreModeContext, selected
 	}
-	return gitIgnoreModeWork
+	return gitIgnoreModeWork, selected
 }
 
 const gitIgnoreTmpEntry = "/context/.tmp/"
