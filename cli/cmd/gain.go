@@ -147,9 +147,9 @@ func gainText(p gainPayload) string {
 		fmt.Fprintf(&b, "duration ms min %d, mean %.1f, max %d\n", *p.MinMS, *p.MeanMS, *p.MaxMS)
 	}
 	if p.PeakRSSBytes == nil {
-		b.WriteString("peak sdt RSS: unavailable\n")
+		b.WriteString("peak process RSS: unavailable\n")
 	} else {
-		fmt.Fprintf(&b, "peak sdt RSS: %s\n", humanSize(*p.PeakRSSBytes))
+		fmt.Fprintf(&b, "peak process RSS: %s\n", humanSize(*p.PeakRSSBytes))
 	}
 	writeGainResourceSummary(&b, p)
 	fmt.Fprintf(&b, "hits %s\n\n", hitSummary(p.HitsFound, p.HitsReported))
@@ -187,7 +187,7 @@ func writeGainResourceSummary(b *strings.Builder, p gainPayload) {
 func gainCommandWidth(rows []usage.CommandStat) int {
 	width := len("COMMAND")
 	for _, row := range rows {
-		width = max(width, len(row.Command))
+		width = max(width, len(gainCommandLabel(row)))
 	}
 	return width
 }
@@ -220,7 +220,14 @@ func formatGainRow(row usage.CommandStat, width int) string {
 	if row.CPUPeakPercent != nil {
 		cpuPeak = fmt.Sprintf("%.1f%%", *row.CPUPeakPercent)
 	}
-	return fmt.Sprintf("%-*s  %5d  %4d  %8s  %s  %d/%.1f/%d  %8s  %11s  %8s  %s\n", width, row.Command, row.Calls, row.Failures, humanSize(row.Out), hits, row.MinMS, row.MeanMS, row.MaxMS, alloc, cpuTime, cpuPeak, rss)
+	return fmt.Sprintf("%-*s  %5d  %4d  %8s  %s  %d/%.1f/%d  %8s  %11s  %8s  %s\n", width, gainCommandLabel(row), row.Calls, row.Failures, humanSize(row.Out), hits, row.MinMS, row.MeanMS, row.MaxMS, alloc, cpuTime, cpuPeak, rss)
+}
+
+func gainCommandLabel(row usage.CommandStat) string {
+	if row.Executable == "" {
+		return row.Command
+	}
+	return row.Executable + " " + row.Command
 }
 
 // hitSummary phrases the hit rate over the calls that reported a count.

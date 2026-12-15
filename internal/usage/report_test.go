@@ -47,6 +47,31 @@ func TestSummarizeTieOrderIsStable(t *testing.T) {
 	}
 }
 
+func TestSummarizeDistinguishesExecutableIdentityAndReadsLegacyEntries(t *testing.T) {
+	report := Summarize([]Entry{
+		{Cmd: "read"},
+		{Cmd: "read", Executable: "sdt"},
+		{Cmd: "read", Executable: "sdtx"},
+		{Cmd: "gain", Executable: "sdtx"},
+		{Cmd: "gain", Executable: "sdt"},
+	}, false)
+	if report.Calls != 4 || report.ExcludedSelf != 1 {
+		t.Fatalf("calls=%d excluded self=%d", report.Calls, report.ExcludedSelf)
+	}
+	if len(report.Commands) != 4 {
+		t.Fatalf("commands = %+v", report.Commands)
+	}
+	seen := map[string]int{}
+	for _, row := range report.Commands {
+		seen[row.Executable+":"+row.Command] = row.Calls
+	}
+	for _, identity := range []string{":read", "sdt:read", "sdtx:read", "sdtx:gain"} {
+		if seen[identity] != 1 {
+			t.Errorf("identity %q has %d calls; rows=%+v", identity, seen[identity], report.Commands)
+		}
+	}
+}
+
 func TestSummarizeCountsOnlyReportedHits(t *testing.T) {
 	entries := []Entry{
 		{TS: "2026-10-30T06:00:00Z", Cmd: "context search", Hits: hits(0)},

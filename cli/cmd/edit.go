@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/goccy/go-yaml"
+	"github.com/sandrolain/sdt/internal/filesystem"
 	"github.com/spf13/cobra"
 )
 
@@ -539,19 +540,12 @@ func editApplyLiteral(cmd *cobra.Command, content string, crlf, all bool) (editO
 	oldText := editNewlines(olds[0], crlf)
 	newText = editNewlines(newText, crlf)
 
-	count := strings.Count(content, oldText)
-	if count == 0 {
-		return editOutcome{}, fmt.Errorf("the literal does not occur")
-	}
-	if count > 1 && !all {
-		return editOutcome{}, fmt.Errorf("the literal occurs %d times: make it unique, or pass --all to replace every occurrence", count)
-	}
-	replaces := 1
-	if all {
-		replaces = count
+	updated, count, replaces, err := filesystem.ReplaceLiteral(content, oldText, newText, all)
+	if err != nil {
+		return editOutcome{}, err
 	}
 	return editOutcome{
-		updated:     strings.Replace(content, oldText, newText, replaces),
+		updated:     updated,
 		occurrences: count,
 		replaces:    replaces,
 	}, nil
@@ -840,31 +834,7 @@ func editNewlines(text string, crlf bool) string {
 // a failed write leaves the original untouched, and the rename keeps the mode
 // the caller passed.
 func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".sdt-edit-*")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	defer func() {
-		// No-op once the rename succeeded; nothing to report either way.
-		_ = os.Remove(name) //nolint:errcheck
-	}()
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close() //nolint:errcheck // the write error is the one that matters
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close() //nolint:errcheck // the sync error is the one that matters
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(name, mode); err != nil {
-		return err
-	}
-	return os.Rename(name, path)
+	return filesystem.WriteAtomic(path, data, mode)
 }
 
 // outputEdit renders the outcome like every other mutator: text prints the diff

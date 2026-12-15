@@ -17,12 +17,18 @@ import (
 	"time"
 
 	"github.com/sandrolain/sdt/cli/utils/crawler"
+	"github.com/sandrolain/sdt/internal/usage"
 	"github.com/sandrolain/sdt/internal/webcapture"
 	"github.com/sandrolain/sdt/internal/websearch"
 	"github.com/spf13/cobra"
 )
 
 type testProvider struct{}
+
+func TestMain(m *testing.M) {
+	_ = os.Setenv("SDT_USAGE", "off")
+	os.Exit(m.Run())
+}
 
 func (testProvider) Name() string { return websearch.ProviderSearxng }
 func (testProvider) Search(context.Context, string, int) ([]websearch.SearchResult, error) {
@@ -62,6 +68,69 @@ func TestSearchRedactsProviderErrorsFromStructuredAttempts(t *testing.T) {
 	}
 	if len(got.Attempts) < 1 || got.Attempts[0].Error != "provider request failed" {
 		t.Fatalf("attempts = %#v", got.Attempts)
+	}
+}
+
+func TestOperationalCommandsRequireProjectConfiguration(t *testing.T) {
+	original, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(original) })
+
+	outside := t.TempDir()
+	if err := os.Chdir(outside); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	code := Run(context.Background(), []string{"search", "query"}, nil, &stdout, &stderr)
+	if code != 1 || !strings.Contains(stderr.String(), "no SDT project found") {
+		t.Fatalf("search outside a project: code=%d stderr=%q", code, stderr.String())
+	}
+
+	if err := os.WriteFile(filepath.Join(outside, ".sdt.yaml"), []byte("project: [invalid\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stdout.Reset()
+	stderr.Reset()
+	code = Run(context.Background(), []string{"search", "query"}, nil, &stdout, &stderr)
+	if code != 1 || !strings.Contains(stderr.String(), "invalid SDT project configuration") {
+		t.Fatalf("search with malformed project configuration: code=%d stderr=%q", code, stderr.String())
+	}
+}
+
+func TestSearchWritesProjectUsageRecord(t *testing.T) {
+	t.Setenv("SDT_USAGE", "")
+	original, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	config := "project: web-test\ngroup: web-test\nusage:\n  enabled: true\n  arguments: true\n  memory: false\n"
+	if err := os.WriteFile(filepath.Join(root, ".sdt.yaml"), []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(root); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(original) })
+
+	previous := makeProviderSet
+	makeProviderSet = func([]websearch.ProviderConfig, func(string) string) (*websearch.ProviderSet, []websearch.Attempt, error) {
+		return websearch.NewProviderSetFrom(testProvider{}), nil, nil
+	}
+	t.Cleanup(func() { makeProviderSet = previous })
+	var stdout, stderr bytes.Buffer
+	code := Run(context.Background(), []string{"search", "query", "--provider", "searxng", "--endpoint", "https://search.example", "--quiet"}, nil, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("search exit=%d stderr=%q", code, stderr.String())
+	}
+	entries, err := usage.Read(root, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Executable != "sdtweb" || entries[0].Cmd != "search" || entries[0].Out == 0 || !entries[0].ArgvTruncated && len(entries[0].Argv) == 0 || entries[0].RSSBytes != nil {
+		t.Fatalf("usage entries = %+v", entries)
 	}
 }
 

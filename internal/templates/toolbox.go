@@ -52,6 +52,7 @@ const (
 	toolboxSubTask          = "task"
 	toolboxSubInspect       = "inspect"
 	toolboxSubSearch        = "search"
+	toolboxFlagLines        = "lines"
 	toolboxFlagHost         = "host"
 	toolboxReplaceHostTools = "host scripts"
 	toolboxReplaceGuesswork = "guesswork"
@@ -111,8 +112,24 @@ func ToolboxRows() []ToolboxRow {
 			Operation: "read",
 			Display:   "`sdt read -p <ref> [--lines a:b] [--numbered] [--count]`",
 			Command:   toolboxCmdRead,
-			Flags:     []string{"lines", "numbered", "count"},
+			Flags:     []string{toolboxFlagLines, "numbered", "count"},
 			Replaces:  "host reader",
+		},
+		{
+			Operation:  "filesystem",
+			Display:    "`sdtx read|write|edit|find|grep|ls`",
+			Executable: toolboxExecutableUtils,
+			Command:    toolboxCmdRead,
+			Related:    []string{"write", "edit", "find", "grep", "ls"},
+			Replaces:   "host file tools",
+		},
+		{
+			Operation:  "census",
+			Display:    "`sdtx census --file <transcript.jsonl>`",
+			Executable: toolboxExecutableUtils,
+			Command:    "census",
+			Flags:      []string{"file"},
+			Replaces:   "manual transcript counting",
 		},
 		{
 			Operation:  "checksum",

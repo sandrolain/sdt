@@ -10,14 +10,25 @@ import (
 
 	"github.com/sandrolain/sdt/internal/logging"
 	"github.com/sandrolain/sdt/internal/progress"
+	"github.com/sandrolain/sdt/internal/projectconfig"
+	"github.com/sandrolain/sdt/internal/usage"
 	"github.com/spf13/cobra"
 )
 
 var rootCmd = &cobra.Command{
 	Use:   "sdtx",
 	Short: "Standalone developer utilities",
-	Long:  "Standalone developer utilities that do not load SDT project configuration or corpus data.",
+	Long:  "Standalone developer utilities for use inside an SDT project; they do not load corpus data.",
 	PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+		command := strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()+" ")
+		usageProjectRoot = ""
+		if !projectconfig.IsExempt(command, "schema", "version") {
+			root, err := projectconfig.ResolveRoot("")
+			if err != nil {
+				return err
+			}
+			usageProjectRoot = root
+		}
 		format := getStringFlag(cmd, "log-format", false)
 		if format != "text" && format != "json" {
 			return fmt.Errorf("invalid --log-format %q: use text or json", format)
@@ -36,6 +47,15 @@ var rootCmd = &cobra.Command{
 			return err
 		}
 		progressReporter = progress.New(cmd.ErrOrStderr(), progress.Resolve(mode, cmd.ErrOrStderr(), quiet))
+		if usageProjectRoot == "" {
+			if root, err := projectconfig.FindRoot(""); err == nil {
+				usageProjectRoot = root
+			}
+		}
+		if options, enabled := usage.OptionsForProject(usageProjectRoot, "sdtx", usage.ArgsForCommand(command, os.Args[1:])); enabled {
+			usage.Begin(command, options)
+			cmd.SetOut(&countingWriter{root: cmd.Root()})
+		}
 		return nil
 	},
 }
@@ -44,6 +64,7 @@ var rootCmd = &cobra.Command{
 func NewRootCmd() *cobra.Command { return rootCmd }
 
 var progressReporter *progress.Reporter
+var usageProjectRoot string
 
 func init() {
 	flags := rootCmd.PersistentFlags()
@@ -71,9 +92,23 @@ func Execute() {
 }
 
 func finish(ok bool, code int, reason string) {
+	if err := usage.Finish(usageProjectRoot, code); err != nil {
+		slog.Debug("usage record not written", "error", err)
+	}
+	usageProjectRoot = ""
 	if progressReporter != nil {
 		progressReporter.Finish(ok, code, reason)
 	}
+}
+
+type countingWriter struct {
+	root *cobra.Command
+}
+
+func (w *countingWriter) Write(data []byte) (int, error) {
+	n, err := w.root.OutOrStdout().Write(data)
+	usage.CountOut(int64(n))
+	return n, err
 }
 
 var exitProcess = os.Exit

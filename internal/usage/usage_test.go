@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/sandrolain/sdt/internal/projectconfig"
 )
 
 func TestAppendRead(t *testing.T) {
@@ -201,6 +203,38 @@ func TestBeginHitsFinish(t *testing.T) {
 	}
 	if e.Source != "" {
 		t.Fatalf("a CLI call carries no source: %+v", e)
+	}
+}
+
+func TestProjectOptionsAndExecutableRecord(t *testing.T) {
+	root := t.TempDir()
+	config := "project: sample\ngroup: sample\nusage:\n  enabled: true\n  arguments: true\n  memory: false\n  cpu: true\n"
+	if err := os.WriteFile(filepath.Join(root, projectconfig.Filename), []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	options, enabled := OptionsForProject(root, "sdtx", []string{"--input", "x"})
+	if !enabled || !options.CaptureArgs || options.Memory || !options.CPU || options.Executable != "sdtx" {
+		t.Fatalf("options = %+v enabled=%v", options, enabled)
+	}
+	if got := ArgsForCommand("read", []string{"read", "--file", "a"}); len(got) != 2 || got[0] != "--file" {
+		t.Fatalf("ArgsForCommand = %#v", got)
+	}
+	t.Setenv(EnvOff, "off")
+	if _, enabled := OptionsForProject(root, "sdtx", nil); enabled {
+		t.Fatal("OptionsForProject ignored SDT_USAGE=off")
+	}
+	t.Setenv(EnvOff, "")
+
+	Begin("read", options)
+	if err := Finish(root, 0); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := Read(root, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Executable != "sdtx" || len(entries[0].Argv) != 2 || entries[0].RSSBytes != nil {
+		t.Fatalf("entry = %+v", entries)
 	}
 }
 

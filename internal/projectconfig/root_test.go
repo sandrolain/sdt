@@ -100,6 +100,45 @@ func TestLoadRejectsMalformedConfiguration(t *testing.T) {
 	}
 }
 
+func TestLoadAndExemptPaths(t *testing.T) {
+	root := t.TempDir()
+	writeConfig(t, root, "project: sample\ngroup: sample\n")
+	var config map[string]any
+	if err := Load(root, &config); err != nil {
+		t.Fatal(err)
+	}
+	if config["project"] != "sample" {
+		t.Fatalf("Load config = %#v", config)
+	}
+	if err := Load(filepath.Join(root, "missing"), &config); err == nil {
+		t.Fatal("Load accepted a missing root")
+	}
+	if !IsExempt("schema", "init", "schema") || IsExempt("context", "init", "schema") {
+		t.Fatal("IsExempt returned an incorrect result")
+	}
+}
+
+func TestResolveRootRequiresReadableProjectConfig(t *testing.T) {
+	valid := t.TempDir()
+	writeConfig(t, valid, "project: sample\ngroup: sample\n")
+	got, err := ResolveRoot(valid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got == "" {
+		t.Fatal("ResolveRoot() returned an empty root")
+	}
+
+	invalid := t.TempDir()
+	writeConfig(t, invalid, "project: [unterminated\n")
+	if _, err := ResolveRoot(invalid); err == nil {
+		t.Fatal("ResolveRoot() accepted malformed project configuration")
+	}
+	if _, err := ResolveRoot(t.TempDir()); err == nil {
+		t.Fatal("ResolveRoot() accepted a missing project")
+	}
+}
+
 func writeConfig(t *testing.T, root, content string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(root, Filename), []byte(content), 0o600); err != nil {

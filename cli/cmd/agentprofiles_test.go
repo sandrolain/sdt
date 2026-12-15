@@ -225,7 +225,7 @@ func TestProfileMatrixWritesExactlyItsSet(t *testing.T) {
 func TestUnknownProfileIsRefused(t *testing.T) {
 	dir := runInTempDir(t)
 	shouldExitWithCode(t, 1, func() string {
-		return string(execute(t, agentInitCmd, nil, "--project", "p", "--yes", "--with", "uii"))
+		return string(executeWithoutProject(t, agentInitCmd, nil, "--project", "p", "--yes", "--with", "uii"))
 	})
 	if _, err := os.Stat(filepath.Join(dir, sdtConfigFile)); err == nil {
 		t.Error("a refused profile still wrote project configuration")

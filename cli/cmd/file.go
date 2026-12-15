@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/goccy/go-yaml"
+	"github.com/sandrolain/sdt/internal/filesystem"
 	"github.com/sandrolain/sdt/internal/usage"
 	"github.com/spf13/cobra"
 )
@@ -82,7 +83,7 @@ EXAMPLE — ` + "`sdt read -p cli/cmd/file.go --lines 31:49`" + `
 		}
 
 		// #nosec G304 -- implementation of generic utility to read file from CLI flag
-		content, err := os.ReadFile(file)
+		content, err := filesystem.Read(file)
 		exitWithError(cmd, err)
 		lines := getStringFlag(cmd, "lines", false)
 		section := getStringFlag(cmd, "section", false)
@@ -222,7 +223,7 @@ EXAMPLE — ` + "`sdt context new --type notes … | sdt write -p out.md`" + `,
 			var byt []byte
 			switch {
 			case cmd.Flags().Lookup("source").Changed:
-				data, err := os.ReadFile(getStringFlag(cmd, "source", true)) //#nosec G304 -- source is explicitly named by the caller
+				data, err := filesystem.Read(getStringFlag(cmd, "source", true)) //#nosec G304 -- source is explicitly named by the caller
 				exitWithError(cmd, err)
 				byt = data
 			case cmd.Flags().Lookup("inb64").Changed:
@@ -280,7 +281,7 @@ EXAMPLE — ` + "`sdt context new --type notes … | sdt write -p out.md`" + `,
 			}
 
 			byt := contents[i]
-			exitWithError(cmd, os.WriteFile(path, byt, 0600))
+			exitWithError(cmd, filesystem.Write(path, byt, overwrite, false, nil))
 
 			res[i] = path
 		}
@@ -291,7 +292,7 @@ EXAMPLE — ` + "`sdt context new --type notes … | sdt write -p out.md`" + `,
 
 func getFileWriteInput(cmd *cobra.Command, args []string) []byte {
 	if source := getStringFlag(cmd, "source", false); source != "" {
-		data, err := os.ReadFile(source) //#nosec G304 -- source is explicitly named by the caller
+		data, err := filesystem.Read(source) //#nosec G304 -- source is explicitly named by the caller
 		exitWithError(cmd, err)
 		return data
 	}
@@ -323,23 +324,12 @@ func runWriteAppend(cmd *cobra.Command, files string, byt []byte) {
 		}
 		abs, err := filepath.Abs(path)
 		exitWithError(cmd, err)
-		info, statErr := os.Stat(abs)
-		if statErr == nil && info.IsDir() {
+		if info, statErr := os.Stat(abs); statErr == nil && info.IsDir() {
 			exitWithError(cmd, fmt.Errorf("%s is a directory: append names a file", path))
 		}
-		exitWithError(cmd, editRefuseCorpus(abs, path))
-		if statErr != nil && os.IsNotExist(statErr) {
-			// Create: the cat >> shape makes the file when it is absent.
-			// #nosec G306,G703 -- created files are readable on purpose; the explicit destination passes editRefuseCorpus before writing
-			exitWithError(cmd, os.WriteFile(abs, byt, 0o644))
-		} else {
-			// #nosec G304 -- the path is the command's subject, validated above
-			f, err := os.OpenFile(abs, os.O_APPEND|os.O_WRONLY, 0o600)
-			exitWithError(cmd, err)
-			_, err = f.Write(byt)
-			exitWithError(cmd, err)
-			exitWithError(cmd, f.Close())
-		}
+		exitWithError(cmd, filesystem.Write(abs, byt, false, true, func(string) error {
+			return editRefuseCorpus(abs, path)
+		}))
 		res = append(res, abs)
 	}
 	if len(res) == 0 {

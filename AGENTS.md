@@ -20,12 +20,14 @@ Choose the verb; if unavailable, name the host tool.
 | worklog | `sdt context worklog report` | report |
 | books | `sdt chunk search <artifact> <q>` | index |
 | read | `sdt read -p <ref> [--lines a:b] [--numbered] [--count]` | host reader |
+| filesystem | `sdtx read|write|edit|find|grep|ls` | host file tools |
+| census | `sdtx census --file <transcript.jsonl>` | manual transcript counting |
 | checksum | `sdtx sha256 <file> --hex` | `shasum` |
 | listing | `sdt ls --stat` | `ls -la` |
 | ingestion | `sdt context ingest list` | directory listing |
 | contracts | `sdtagent contracts list` | guesswork |
 | glob paths | `sdt find <glob>` | `find` |
-| search | `sdt grep <p> [--path <f>]` | recursive grep |
+| file search | `sdt grep <p> [--path <f>]` | recursive grep |
 | JSON | `sdtx http` into `sdtx q get - <path>` | HTTP/JSON tools |
 | diff | `sdtx diff <a> <b>` | `diff` |
 | append/row/fence | `sdt context edit --append/--row/--fence` | scripts |
@@ -57,10 +59,10 @@ Choose the verb; if unavailable, name the host tool.
 ### HARD RULES (apply always)
 
 1. **Intent gate — declare the chain, then proceed.** Classify work via
-   `plan.md`. Standard or exploratory work starts with analysis; lightweight
-   work gets one compact plan. Integrate into the current objective and answer
-   trivial questions inline. Stop for commits, deletion, spending, consequential
-   decisions, accepting an analysis option, or rule 4.
+   `plan.md`. Standard work starts with analysis; lightweight work gets a compact
+   plan. Integrate into the current objective and answer trivial questions inline.
+   Stop for commits, deletion, spending, consequential decisions, accepting an
+   analysis option, or rule 4.
 2. **Immutable past docs** — edit past analyses/plans only when the user names
    them; "integrate/modify" does not authorize edits.
 3. **Temp files in `context/.tmp/`** — never write or run them in `/tmp` or the
@@ -72,13 +74,12 @@ Choose the verb; if unavailable, name the host tool.
    placeholder sections from project evidence. Never guess commands absent from a
    Taskfile or manifest.
 6. **Frontmatter + `summary`** — every `context/` work file needs YAML frontmatter
-   with the correct `kind` and mandatory `summary`; per-type instructions define
-   its shape. Reindex and lint depend on it.
+   with its `kind` and mandatory `summary`; per-type instructions define its shape.
+   Reindex and lint depend on it.
    *Don't:* hand-write CLI-scaffolded context files (`sdt context new`).
 7. **Style & architecture agreed a priori.** State design and bounds in the plan;
-   use existing conventions. Ask before changing expected behavior, scope, cost,
-   significant dependencies, persistent data or hard-to-reverse consequences
-   (`development.md`).
+   use existing conventions. Ask before changing behavior, scope, cost,
+   dependencies, persistent data or hard-to-reverse consequences (`development.md`).
 8. **Library-first** — search for maintained libraries and ask which fit before
    non-trivial code (`development.md`). Don't hand-roll parsing, HTTP or date logic.
 9. **CLI-only document state** — `status`, `updated` and checklist markers are
@@ -90,14 +91,12 @@ Choose the verb; if unavailable, name the host tool.
 10. **Web capture via `sdtweb crawldown`** — read and keep web pages only through
     `sdtweb crawldown`: to **stdout** when the content is needed now, to a **file**
     under `context/.tmp/web/<topic>/` for disposable bodies or `context/.refs/`
-    for approved evidence. Durable docs cite URLs, never temp/trash paths.
-    Never use a host web-fetch tool. When
-    it provably cannot fetch the page
-    (auth wall, JavaScript-only, non-HTML, robots/rate limit), use the fallback
-    Public HTTP(S) by default; pass `--allow-private-network` only for deliberately trusted local/private destinations. When
-    capture fails, record `captured: <url> — crawldown failed: <reason>`; a claim resting on
-    an uncaptured page is not *verified*. Git clones, package managers, JSON/API
-    endpoints, authenticated pages and local files are not web pages.
+   for approved evidence. Durable docs cite URLs, never temp/trash paths.
+   Never use a host web-fetch tool. If it cannot fetch the page
+   (auth wall, JavaScript-only, non-HTML, robots/rate limit), use
+   Public HTTP(S) by default; pass `--allow-private-network` only for trusted local/private destinations. On
+   failure, record `captured: <url> — crawldown failed: <reason>`; an uncaptured claim is not *verified*. Git, packages, APIs, authenticated
+    pages and local files are not web pages.
     *Don't:* fetch a web page with a host tool, or cite an uncaptured page as fact.
 11. **Local file work: the corpus is SDT's, code is the host's.** Corpus
     documents, document state, web capture and structured data go through `sdt`
@@ -113,10 +112,9 @@ Choose the verb; if unavailable, name the host tool.
 - **`AGENTS.md`** — hard rules; its write-once `project` block holds conventions.
 - **`context/instructions/<type>.md`** — per-type contract.
 
-Change rules at their owner; link elsewhere. Corpus documents must use English
-for titles, summaries, headings and body prose, regardless of request or project
-language. Translate facts; preserve source captures and direct quotes
-verbatim.
+Change rules at their owner. Corpus titles, summaries, headings and prose use
+English in every project. Translate facts; preserve source captures and direct
+quotes verbatim.
 
 ### SESSION START (always)
 

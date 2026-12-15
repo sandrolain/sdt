@@ -62,7 +62,7 @@ func TestLsJSONCarriesTheMachineAnswer(t *testing.T) {
 	writeTestFile(t, filepath.Join(dir, "a.txt"), "hello")
 
 	out := string(execute(t, lsCmd, nil, "--dir", ".", "--format", "json"))
-	for _, want := range []string{`"entries"`, `"path": "a.txt"`, `"count": 1`} {
+	for _, want := range []string{`"entries"`, `"path": ".sdt.yaml"`, `"path": "a.txt"`, `"count": 2`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("json answer missing %s:\n%s", want, out)
 		}

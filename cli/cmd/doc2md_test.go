@@ -244,17 +244,13 @@ func TestDoc2mdKeepFromNestedDirWritesUnderRoot(t *testing.T) {
 func TestDoc2mdKeepWithoutProjectRootFails(t *testing.T) {
 	runInIsolatedTempDir(t)
 	writeTestFile(t, "book.epub", "epub")
-	logs := captureCmdErr(t)
 	withDoc2mdSeams(t, func(_ context.Context, _ doc2md.Options) doc2md.Result {
 		return doc2md.Result{Status: doc2md.StatusSuccess, Converter: "anydoc", Markdown: "# B\n"}
 	}, nil)
 
-	shouldExitWithCode(t, 1, func() string {
-		execute(t, doc2mdCmd, nil, "book.epub", "--keep")
-		return ""
-	})
-	if !strings.Contains(logs.String(), "--keep writes into a project") {
-		t.Errorf("error does not name the missing project root: %s", logs.String())
+	err := executeRootForScopeTest("doc2md", "book.epub", "--keep")
+	if err == nil || !strings.Contains(err.Error(), "no SDT project found") {
+		t.Fatalf("doc2md --keep without a project error = %v", err)
 	}
 }
 

@@ -4,6 +4,7 @@ import "sort"
 
 // CommandStat is one row of the counted report.
 type CommandStat struct {
+	Executable       string   `json:"executable,omitempty" yaml:"executable,omitempty"`
 	Command          string   `json:"command"       yaml:"command"`
 	Calls            int      `json:"calls"         yaml:"calls"`
 	Failures         int      `json:"failures"      yaml:"failures"`
@@ -53,10 +54,11 @@ func Summarize(entries []Entry, includeAll bool) Report {
 		if !includeEntry(e, includeAll, &rep) {
 			continue
 		}
-		row, ok := rows[e.Cmd]
+		key := e.Executable + "\x00" + e.Cmd
+		row, ok := rows[key]
 		if !ok {
-			row = &CommandStat{Command: e.Cmd}
-			rows[e.Cmd] = row
+			row = &CommandStat{Executable: e.Executable, Command: e.Cmd}
+			rows[key] = row
 		}
 		addEntry(&rep, row, e)
 	}
@@ -76,6 +78,9 @@ func Summarize(entries []Entry, includeAll bool) Report {
 		if rep.Commands[i].Calls != rep.Commands[j].Calls {
 			return rep.Commands[i].Calls > rep.Commands[j].Calls
 		}
+		if rep.Commands[i].Executable != rep.Commands[j].Executable {
+			return rep.Commands[i].Executable < rep.Commands[j].Executable
+		}
 		return rep.Commands[i].Command < rep.Commands[j].Command
 	})
 	return rep
@@ -85,7 +90,7 @@ func includeEntry(e Entry, includeAll bool, rep *Report) bool {
 	if includeAll {
 		return true
 	}
-	self := e.Cmd == "gain"
+	self := e.Cmd == "gain" && (e.Executable == "" || e.Executable == "sdt")
 	internal := e.Source == SourceInternal
 	if self {
 		rep.ExcludedSelf++

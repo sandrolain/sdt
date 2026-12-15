@@ -19,13 +19,13 @@ func TestSchemaCmd_all(t *testing.T) {
 }
 
 func TestSchemaCmd_singleCommand(t *testing.T) {
-	out := execute(t, schemaCmd, nil, "--command", "tokens", "--format", "json")
+	out := execute(t, schemaCmd, nil, "--command", "gain", "--format", "json")
 	var result CommandSchema
 	if err := json.Unmarshal(out, &result); err != nil {
 		t.Fatalf("invalid JSON: %v\nout: %s", err, out)
 	}
-	if !strings.Contains(result.Command, "tokens") {
-		t.Errorf("expected command to contain 'tokens', got %q", result.Command)
+	if !strings.Contains(result.Command, "gain") {
+		t.Errorf("expected command to contain 'gain', got %q", result.Command)
 	}
 	if result.Flags == nil {
 		t.Error("expected flags schema")
@@ -36,25 +36,25 @@ func TestSchemaCmd_singleCommand(t *testing.T) {
 // named as arguments answers for that command, and naming it twice is refused
 // rather than silently resolved one way.
 func TestSchemaCmd_positionalCommand(t *testing.T) {
-	out := execute(t, schemaCmd, nil, "tokens", "--format", "json")
+	out := execute(t, schemaCmd, nil, "gain", "--format", "json")
 	var result CommandSchema
 	if err := json.Unmarshal(out, &result); err != nil {
 		t.Fatalf("invalid JSON: %v\nout: %s", err, out)
 	}
-	if !strings.Contains(result.Command, "tokens") {
+	if !strings.Contains(result.Command, "gain") {
 		t.Errorf("positional command resolved to %q", result.Command)
 	}
 
-	multi := execute(t, schemaCmd, nil, "jwt", "parse", "--format", "json")
+	multi := execute(t, schemaCmd, nil, "context", "map", "--format", "json")
 	if err := json.Unmarshal(multi, &result); err != nil {
 		t.Fatalf("invalid JSON for a two-word command: %v\nout: %s", err, multi)
 	}
-	if result.Command != "jwt parse" {
-		t.Errorf("two-word positional resolved to %q, want \"jwt parse\"", result.Command)
+	if result.Command != "context map" {
+		t.Errorf("two-word positional resolved to %q, want \"context map\"", result.Command)
 	}
 
 	shouldExitWithCode(t, 1, func() string {
-		execute(t, schemaCmd, nil, "tokens", "--command", "tokens")
+		execute(t, schemaCmd, nil, "gain", "--command", "gain")
 		return ""
 	})
 }

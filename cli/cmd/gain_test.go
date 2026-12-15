@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sandrolain/sdt/internal/usage"
 )
@@ -50,8 +51,8 @@ func usageLines(t *testing.T, root string) []string {
 	return lines
 }
 
-// TestUsageRecordHoldsNoArguments is the privacy contract: the record is a
-// command path and four numbers, and the input never reaches the file.
+// TestUsageRecordHoldsNoArguments is the privacy contract: the record holds
+// command and executable identity, bounded metrics, and no captured argv by default.
 func TestUsageRecordHoldsNoArguments(t *testing.T) {
 	root := newUsageProject(t)
 
@@ -79,8 +80,8 @@ func TestUsageRecordHoldsNoArguments(t *testing.T) {
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
-	want := []string{"cmd", "exit", "ms", "out", "ts"}
-	if len(keys) < len(want) || len(keys) > len(want)+4 {
+	want := []string{"cmd", "executable", "exit", "ms", "out", "ts"}
+	if len(keys) < len(want) || len(keys) > len(want)+5 {
 		t.Fatalf("unexpected record keys: %v", keys)
 	}
 	for _, key := range want {
@@ -89,7 +90,7 @@ func TestUsageRecordHoldsNoArguments(t *testing.T) {
 		}
 	}
 	for _, key := range keys {
-		if key != "cmd" && key != "exit" && key != "ms" && key != "out" && key != "ts" && key != "hits" && key != "source" && key != "rss_bytes" && key != "go_allocated_bytes" {
+		if key != "cmd" && key != "executable" && key != "exit" && key != "ms" && key != "out" && key != "ts" && key != "hits" && key != "source" && key != "rss_bytes" && key != "go_allocated_bytes" {
 			t.Fatalf("unexpected record field %q", key)
 		}
 	}
@@ -99,6 +100,10 @@ func TestUsageRecordHoldsNoArguments(t *testing.T) {
 	}
 	if cmd != "version" {
 		t.Fatalf("cmd = %q, want the command path", cmd)
+	}
+	var executable string
+	if err := json.Unmarshal(record["executable"], &executable); err != nil || executable != "sdt" {
+		t.Fatalf("executable = %q, error = %v", executable, err)
 	}
 }
 
@@ -186,10 +191,48 @@ func TestGainReportsDurationAndMemory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"duration ms min 5, mean 13.3, max 20", "peak sdt RSS", "2.0K"} {
+	for _, want := range []string{"duration ms min 5, mean 13.3, max 20", "peak process RSS", "2.0K"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("text output missing %q: %s", want, out)
 		}
+	}
+}
+
+func TestGainCombinesLegacyAndExecutableScopedRecords(t *testing.T) {
+	root := newUsageProject(t)
+	now := time.Now().UTC().Format(time.RFC3339)
+	for _, entry := range []usage.Entry{
+		{TS: now, Cmd: "read"},
+		{TS: now, Executable: "sdtx", Cmd: "read"},
+	} {
+		if err := usage.Append(root, entry); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, _, err := runRoot(t, "gain", "--since", "all", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload gainPayload
+	if err := json.Unmarshal([]byte(out), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Calls != 2 || len(payload.Commands) != 2 {
+		t.Fatalf("gain report = %+v", payload)
+	}
+	identities := map[string]int{}
+	for _, row := range payload.Commands {
+		identities[row.Executable+":"+row.Command] = row.Calls
+	}
+	if identities[":read"] != 1 || identities["sdtx:read"] != 1 {
+		t.Fatalf("command identities = %+v", payload.Commands)
+	}
+	text, _, err := runRoot(t, "gain", "--since", "all")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "sdtx read") || !strings.Contains(text, "read") {
+		t.Fatalf("text report lost executable identity: %s", text)
 	}
 }
 

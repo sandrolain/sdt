@@ -3,9 +3,13 @@ package cmd
 import (
 	"bytes"
 	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/sandrolain/sdt/internal/logging"
+	"github.com/sandrolain/sdt/internal/projectconfig"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -20,6 +24,63 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 	logging.Setup(logging.Options{Writer: buf, NoColor: true})
 	t.Cleanup(func() { slog.SetDefault(previous) })
 	return buf
+}
+
+func TestProjectScopeRequiresValidNearestProject(t *testing.T) {
+	original, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(original) })
+
+	outside := t.TempDir()
+	if err := os.Chdir(outside); err != nil {
+		t.Fatal(err)
+	}
+	if err := executeRootForScopeTest("config", "show"); err == nil || !strings.Contains(err.Error(), "no SDT project found") {
+		t.Fatalf("config show outside a project error = %v", err)
+	}
+	if err := executeRootForScopeTest("version"); err != nil {
+		t.Fatalf("version outside a project: %v", err)
+	}
+	if err := executeRootForScopeTest("--help"); err != nil {
+		t.Fatalf("help outside a project: %v", err)
+	}
+
+	project := t.TempDir()
+	configPath := filepath.Join(project, sdtConfigFile)
+	if err := os.WriteFile(configPath, []byte("project: sample\ngroup: sample\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	nested := filepath.Join(project, "nested")
+	if err := os.Mkdir(nested, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{project, nested} {
+		if err := os.Chdir(dir); err != nil {
+			t.Fatal(err)
+		}
+		if err := executeRootForScopeTest("config", "show"); err != nil {
+			t.Fatalf("config show at %s: %v", dir, err)
+		}
+	}
+	if err := os.WriteFile(configPath, []byte("project: [invalid\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := executeRootForScopeTest("config", "show"); err == nil || !strings.Contains(err.Error(), "invalid SDT project configuration") {
+		t.Fatalf("config show with malformed project configuration error = %v", err)
+	}
+}
+
+func executeRootForScopeTest(args ...string) error {
+	resetCmdFlags(rootCmd)
+	rootCmd.SetArgs(args)
+	rootCmd.SetOut(new(bytes.Buffer))
+	rootCmd.SetErr(new(bytes.Buffer))
+	err := rootCmd.Execute()
+	rootCmd.SetOut(nil)
+	rootCmd.SetErr(nil)
+	return err
 }
 
 // resetCmdFlags recursively resets all flag values to their defaults so that
@@ -46,6 +107,17 @@ func resetCmdFlags(cmd *cobra.Command) {
 }
 
 func execute(t *testing.T, c *cobra.Command, in []byte, args ...string) []byte {
+	t.Helper()
+	ensureTestProject(t)
+	return executeRaw(t, c, in, args...)
+}
+
+func executeWithoutProject(t *testing.T, c *cobra.Command, in []byte, args ...string) []byte {
+	t.Helper()
+	return executeRaw(t, c, in, args...)
+}
+
+func executeRaw(t *testing.T, c *cobra.Command, in []byte, args ...string) []byte {
 	t.Helper()
 
 	uses := getUseArray(c)
@@ -78,6 +150,7 @@ func execute(t *testing.T, c *cobra.Command, in []byte, args ...string) []byte {
 
 func executeStandalone(t *testing.T, root *cobra.Command, in []byte, args ...string) ([]byte, error) {
 	t.Helper()
+	ensureTestProject(t)
 	resetCmdFlags(root)
 	root.SetIn(bytes.NewReader(in))
 	buf := new(bytes.Buffer)
@@ -86,6 +159,28 @@ func executeStandalone(t *testing.T, root *cobra.Command, in []byte, args ...str
 	root.SetArgs(args)
 	err := root.Execute()
 	return buf.Bytes(), err
+}
+
+func ensureTestProject(t *testing.T) {
+	t.Helper()
+	if _, err := projectconfig.FindRoot(""); err == nil {
+		return
+	} else if err != projectconfig.ErrNotFound {
+		t.Fatalf("find test project: %v", err)
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, projectconfig.Filename)
+	if err := os.WriteFile(path, []byte("project: test\ngroup: test\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			t.Errorf("remove test project config: %v", err)
+		}
+	})
 }
 
 func shouldExitWithCode(t *testing.T, code int, fn func() string) {

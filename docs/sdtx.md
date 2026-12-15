@@ -1,6 +1,8 @@
 # The standalone utility CLI
 
-`sdtx` provides utilities that run without project configuration or corpus data.
+`sdtx` provides general-purpose utilities inside an SDT project. Every
+operational command resolves the nearest `.sdt.yaml`; bootstrap and informational
+commands remain available outside a project. `sdtx` does not load corpus data.
 The release archive includes it alongside `sdt`, `sdtweb`, `sdtagent` and
 `sdtviewer`. To install only this executable from a tagged release:
 
@@ -10,8 +12,10 @@ go install github.com/sandrolain/sdt/cmd/sdtx@latest
 
 ## Command migration
 
-These commands moved from `sdt` to `sdtx` in the same release. Existing scripts
-must use the new executable; the old `sdt` paths are no longer registered.
+The table lists command transfers and parallel filesystem variants. For a
+transferred command, existing scripts must use the new executable and the old
+`sdt` path is no longer registered. Filesystem rows are available in both
+executables, with the SDT form retaining project and corpus behavior.
 
 | Previous path | Replacement |
 |---|---|
@@ -49,11 +53,16 @@ must use the new executable; the old `sdt` paths are no longer registered.
 | `sdt tokens`, `sdt truncate` | same paths under `sdtx` |
 | `sdt env parse|get|set|merge` | same paths under `sdtx` |
 | `sdt diff <a> <b>` | `sdtx diff <a> <b>`; `sdt repo diff` remains in `sdt` |
+| `sdt read`, `write`, `edit`, `find`, `grep`, `ls` | same filesystem operations under `sdtx`; SDT keeps its project-aware variants |
 
-Subcommand aliases and command flags are unchanged. Project and knowledge commands,
-including `sdt census`, `sdt repo` and `sdt context`, remain under `sdt`.
+Subcommand aliases and command flags are unchanged for migrated command families.
+Project and knowledge commands, including `sdt repo` and `sdt context`, remain
+under `sdt`. `sdtx census` reads normalized JSONL and supported agent transcript
+events, filters by project, and reports incomplete or unsupported records. Use
+`--workspace` with Copilot CLI extracts when the event stream lacks a command
+working directory.
 
-`sdtx` does not load `.sdt.yaml` or corpus data. `parallel`, `http` and `ipinfo`
+`parallel`, `http` and `ipinfo`
 (including their aliases) load the nearest `.env` from the working directory
 upward; existing environment values win, and `--no-env` disables that load.
 Other `sdtx` commands do not read `.env`. Its `schema` command and Cobra shell

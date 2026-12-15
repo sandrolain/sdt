@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/sandrolain/sdt/internal/projectconfig"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -33,6 +34,7 @@ func resetCmdFlags(cmd *cobra.Command) {
 
 func execute(t *testing.T, c *cobra.Command, in []byte, args ...string) []byte {
 	t.Helper()
+	ensureTestProject(t)
 	root := c.Root()
 	resetCmdFlags(root)
 	progressReporter = nil
@@ -53,6 +55,33 @@ func execute(t *testing.T, c *cobra.Command, in []byte, args ...string) []byte {
 		t.Fatal(err)
 	}
 	return out.Bytes()
+}
+
+func ensureTestProject(t *testing.T) {
+	t.Helper()
+	if _, err := projectconfig.FindRoot(""); err == nil {
+		return
+	} else if err != projectconfig.ErrNotFound {
+		t.Fatalf("find test project: %v", err)
+	}
+	path := filepath.Join(mustGetwd(t), projectconfig.Filename)
+	if err := os.WriteFile(path, []byte("project: test\ngroup: test\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			t.Errorf("remove test project config: %v", err)
+		}
+	})
+}
+
+func mustGetwd(t *testing.T) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
 
 func runInTempDir(t *testing.T) string {

@@ -1118,7 +1118,7 @@ func TestAgentInitAddsGitIgnore(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeTestFile(t, ".gitignore", "user-rule/\n")
-	out := execute(t, agentInitCmd, nil, "--project", "p", "--yes")
+	out := executeWithoutProject(t, agentInitCmd, nil, "--project", "p", "--yes", "--gitignore", gitIgnoreModeWork)
 	if !strings.Contains(string(out), ".gitignore") {
 		t.Errorf("expected .gitignore in init output: %s", out)
 	}
@@ -1143,21 +1143,21 @@ func TestAgentInitUsesStableAndStoredIdentity(t *testing.T) {
 	if err := os.Chdir(dir); err != nil {
 		t.Fatal(err)
 	}
-	execute(t, agentInitCmd, nil, "--yes")
+	executeWithoutProject(t, agentInitCmd, nil, "--yes")
 	config := loadProjectConfig(sdtConfigFile)
 	wantDefault := filepath.Base(dir)
 	if config == nil || config.Project != wantDefault || config.Group != wantDefault {
 		t.Fatalf("first-run identity = %+v, want project/group %q", config, wantDefault)
 	}
 
-	execute(t, agentInitCmd, nil, "--project", "stored-project", "--group", "stored-group", "--yes")
-	execute(t, agentInitCmd, nil, "--yes")
+	executeWithoutProject(t, agentInitCmd, nil, "--project", "stored-project", "--group", "stored-group", "--yes")
+	executeWithoutProject(t, agentInitCmd, nil, "--yes")
 	config = loadProjectConfig(sdtConfigFile)
 	if config == nil || config.Project != "stored-project" || config.Group != "stored-group" {
 		t.Fatalf("rerun identity = %+v, want stored values", config)
 	}
 
-	execute(t, agentInitCmd, nil, "--project", "replacement", "--yes")
+	executeWithoutProject(t, agentInitCmd, nil, "--project", "replacement", "--yes")
 	config = loadProjectConfig(sdtConfigFile)
 	if config == nil || config.Project != "replacement" || config.Group != "stored-group" {
 		t.Fatalf("explicit override identity = %+v, want replacement/stored-group", config)
@@ -1169,8 +1169,8 @@ func TestAgentInitGitIgnoreIdempotent(t *testing.T) {
 	if err := os.Mkdir(".git", 0o750); err != nil {
 		t.Fatal(err)
 	}
-	execute(t, agentInitCmd, nil, "--project", "p", "--yes")
-	out := execute(t, agentInitCmd, nil, "--project", "p", "--yes")
+	executeWithoutProject(t, agentInitCmd, nil, "--project", "p", "--yes")
+	out := executeWithoutProject(t, agentInitCmd, nil, "--project", "p", "--yes")
 	if !strings.Contains(string(out), "skipped") {
 		t.Errorf("expected skipped status on second run: %s", out)
 	}
@@ -2888,7 +2888,7 @@ func TestAgentInitConfigWriteError(t *testing.T) {
 	runInTempDir(t)
 	writeTestFile(t, ".sdt.yaml/blocker", "")
 	shouldExitWithCode(t, 1, func() string {
-		return string(execute(t, agentInitCmd, nil, "--project", "p", "--yes"))
+		return string(executeWithoutProject(t, agentInitCmd, nil, "--project", "p", "--yes"))
 	})
 }
 
@@ -3095,7 +3095,7 @@ func TestAgentInitForceKeepsForeignKeyBlocks(t *testing.T) {
 
 func TestConfigInit(t *testing.T) {
 	dir := runInTempDir(t)
-	out := execute(t, configInitCmd, nil, "--project", "myapp", "--group", "grp")
+	out := executeWithoutProject(t, configInitCmd, nil, "--project", "myapp", "--group", "grp")
 	if !strings.Contains(string(out), ".sdt.yaml") {
 		t.Errorf("unexpected config init output: %s", out)
 	}
@@ -3114,14 +3114,14 @@ func TestConfigInitExisting(t *testing.T) {
 	runInTempDir(t)
 	writeTestFile(t, ".sdt.yaml", "project: old\n")
 	shouldExitWithCode(t, 1, func() string {
-		return string(execute(t, configInitCmd, nil, "--project", "p"))
+		return string(executeWithoutProject(t, configInitCmd, nil, "--project", "p"))
 	})
 }
 
 func TestConfigInitMissingProject(t *testing.T) {
 	runInTempDir(t)
 	shouldExitWithCode(t, 1, func() string {
-		return string(execute(t, configInitCmd, nil))
+		return string(executeWithoutProject(t, configInitCmd, nil))
 	})
 }
 
@@ -3140,9 +3140,10 @@ func TestConfigShow(t *testing.T) {
 
 func TestConfigShowNotFound(t *testing.T) {
 	runInIsolatedTempDir(t)
-	shouldExitWithCode(t, 1, func() string {
-		return string(execute(t, configShowCmd, nil))
-	})
+	err := executeRootForScopeTest("config", "show")
+	if err == nil || !strings.Contains(err.Error(), "no SDT project found") {
+		t.Fatalf("config show without a project error = %v", err)
+	}
 }
 
 func TestLoadProjectConfigInvalid(t *testing.T) {

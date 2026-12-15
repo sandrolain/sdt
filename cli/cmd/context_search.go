@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/goccy/go-yaml"
 	"github.com/spf13/cobra"
 
 	"github.com/sandrolain/sdt/internal/contextwiki"
+	"github.com/sandrolain/sdt/internal/filesystem"
 	"github.com/sandrolain/sdt/internal/mdindex"
 	"github.com/sandrolain/sdt/internal/mdstruct"
 	"github.com/sandrolain/sdt/internal/search"
@@ -249,25 +249,6 @@ func ctxDocBody(content string) string {
 	return body
 }
 
-// parseLineRange parses a `from:to` range spec into 1-based inclusive bounds. A
-// malformed spec or a non-positive bound is an error rather than a silent
-// whole-file read.
-func parseLineRange(spec string) (int, int, error) {
-	parts := strings.SplitN(spec, ":", 2)
-	if len(parts) != 2 {
-		return 0, 0, fmt.Errorf("--lines expects <from>:<to>, got %q", spec)
-	}
-	from, err1 := strconv.Atoi(parts[0])
-	to, err2 := strconv.Atoi(parts[1])
-	if err1 != nil || err2 != nil || from < 1 || to < 1 {
-		return 0, 0, fmt.Errorf("invalid --lines range %q", spec)
-	}
-	if from > to {
-		return 0, 0, fmt.Errorf("--lines range %q is inverted: %d > %d", spec, from, to)
-	}
-	return from, to, nil
-}
-
 // sliceLines returns lines [from,to] of content, 1-based and inclusive.
 //
 // A range starting past the last line is an error, never an empty answer: an
@@ -291,44 +272,14 @@ func selectLines(content, spec string) ([]string, error) {
 // Three spec forms are accepted: empty (every line), `a:b`, and `-N:` — the last
 // N lines, which is `tail -n N` without a second verb.
 func selectLinesFrom(content, spec string) ([]string, int, error) {
-	lines := search.SplitLines(content)
-	if spec == "" {
-		return lines, 1, nil
-	}
-	if strings.HasPrefix(spec, "-") && strings.HasSuffix(spec, ":") {
-		raw := strings.TrimSuffix(strings.TrimPrefix(spec, "-"), ":")
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 {
-			return nil, 0, fmt.Errorf("invalid --lines range %q", spec)
-		}
-		if n > len(lines) {
-			n = len(lines)
-		}
-		start := len(lines) - n
-		return lines[start:], start + 1, nil
-	}
-	from, to, err := parseLineRange(spec)
-	if err != nil {
-		return nil, 0, err
-	}
-	if from > len(lines) {
-		return nil, 0, fmt.Errorf("--lines range %q starts past the last line (%d)", spec, len(lines))
-	}
-	if to > len(lines) {
-		to = len(lines)
-	}
-	return lines[from-1 : to], from, nil
+	return filesystem.SelectLines(content, spec)
 }
 
 // numberLines prefixes each line with its 1-based number and a colon — the shape
 // the host reader prints, so a citation copied from `sdt read --numbered` is the
 // string a reviewer can search for.
 func numberLines(lines []string, start int) []string {
-	out := make([]string, len(lines))
-	for i, line := range lines {
-		out[i] = fmt.Sprintf("%d: %s", start+i, line)
-	}
-	return out
+	return filesystem.NumberLines(lines, start)
 }
 
 func sliceLines(content, spec string) ([]byte, error) {

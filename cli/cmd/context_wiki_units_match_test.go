@@ -120,14 +120,9 @@ func TestWikiUnitsMatchWithoutProjectRootFails(t *testing.T) {
 	writeTestFile(t, "context/.refs/converted/match-abcdef123456.md", unitsMatchArtifact)
 	writeTestFile(t, "context/wiki/architecture/scalability.md",
 		"---\nkind: wiki\ntitle: scalability\nsummary: growth\nstatus: draft\n---\n\nbody\n")
-	logs := captureCmdErr(t)
-
-	shouldExitWithCode(t, 1, func() string {
-		execute(t, contextWikiUnitsCmd, nil, "refs/converted/match-abcdef123456.md", "--match", "wiki/architecture")
-		return ""
-	})
-	if !strings.Contains(logs.String(), "--match needs a project root") {
-		t.Errorf("error does not name the missing project root: %s", logs.String())
+	err := executeRootForScopeTest("context", "wiki", "units", "refs/converted/match-abcdef123456.md", "--match", "wiki/architecture")
+	if err == nil || !strings.Contains(err.Error(), "no SDT project found") {
+		t.Fatalf("wiki units without a project error = %v", err)
 	}
 }
 

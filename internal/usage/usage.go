@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/sandrolain/sdt/internal/projectconfig"
 )
 
 func allocatedBytes() uint64 {
@@ -53,6 +55,7 @@ const (
 // the hit rate must keep the difference.
 type Entry struct {
 	TS               string   `json:"ts"`
+	Executable       string   `json:"executable,omitempty"`
 	Cmd              string   `json:"cmd"`
 	Exit             int      `json:"exit"`
 	MS               int64    `json:"ms"`
@@ -72,10 +75,57 @@ type Entry struct {
 // Memory defaults to true when Begin is called without explicit options, for
 // compatibility with the existing RSS record.
 type BeginOptions struct {
+	Executable  string
 	CaptureArgs bool
 	Args        []string
 	Memory      bool
 	CPU         bool
+}
+
+// OptionsForProject loads the optional usage settings from a resolved project.
+// The boolean is false when logging is disabled, configuration is unreadable,
+// or no project root was supplied.
+func OptionsForProject(root, executable string, args []string) (BeginOptions, bool) {
+	if root == "" || strings.EqualFold(os.Getenv(EnvOff), "off") {
+		return BeginOptions{}, false
+	}
+	var config struct {
+		Usage struct {
+			Enabled   *bool `yaml:"enabled"`
+			Arguments bool  `yaml:"arguments"`
+			Memory    *bool `yaml:"memory"`
+			CPU       bool  `yaml:"cpu"`
+		} `yaml:"usage"`
+	}
+	if err := projectconfig.Load(root, &config); err != nil {
+		return BeginOptions{}, false
+	}
+	if config.Usage.Enabled != nil && !*config.Usage.Enabled {
+		return BeginOptions{}, false
+	}
+	memory := config.Usage.Memory == nil || *config.Usage.Memory
+	return BeginOptions{
+		Executable:  executable,
+		CaptureArgs: config.Usage.Arguments,
+		Args:        append([]string(nil), args...),
+		Memory:      memory,
+		CPU:         config.Usage.CPU,
+	}, true
+}
+
+// ArgsForCommand removes the canonical command path from argv when it is the
+// leading token sequence, leaving only arguments for opt-in capture.
+func ArgsForCommand(command string, args []string) []string {
+	parts := strings.Fields(command)
+	if len(args) < len(parts) {
+		return append([]string(nil), args...)
+	}
+	for i, part := range parts {
+		if args[i] != part {
+			return append([]string(nil), args...)
+		}
+	}
+	return append([]string(nil), args[len(parts):]...)
 }
 
 // Dir is the usage directory under a project root.
@@ -261,6 +311,7 @@ func Begin(cmd string, options ...BeginOptions) {
 	beginOptions = BeginOptions{Memory: true}
 	if len(options) > 0 {
 		beginOptions = options[0]
+		pending.Executable = beginOptions.Executable
 	}
 	if beginOptions.Memory {
 		allocStart = allocatedBytes()

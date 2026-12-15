@@ -88,6 +88,7 @@ func TestContextResolveJSONShape(t *testing.T) {
 // create, remove or modify any file, nor leave a cache entry.
 func TestContextResolveWritesNothing(t *testing.T) {
 	dir := runInTempDir(t)
+	ensureTestProject(t)
 	writeResolveCandidate(t, "20260101-000000-one", "active", "2026-01-01T00:00:00Z")
 
 	before := snapshotFiles(t, dir)

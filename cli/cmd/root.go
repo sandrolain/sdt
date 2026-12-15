@@ -12,6 +12,7 @@ import (
 	"github.com/sandrolain/sdt/cli/utils"
 	"github.com/sandrolain/sdt/internal/logging"
 	"github.com/sandrolain/sdt/internal/progress"
+	"github.com/sandrolain/sdt/internal/projectconfig"
 	"github.com/sandrolain/sdt/internal/usage"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -94,6 +95,12 @@ var rootCmd = &cobra.Command{
 	// startProgress opens the one narration channel a command may write ticks
 	// to, so a --progress value is rejected before any work runs.
 	PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+		command := invokedCommand(cmd)
+		if !projectconfig.IsExempt(command, "init", "config init", "schema", "version", "manifest", "completion") {
+			if _, err := projectconfig.ResolveRoot(""); err != nil {
+				return err
+			}
+		}
 		installLogger(cmd)
 		initProjectEnv(cmd)
 		return startProgress(cmd)
@@ -365,37 +372,16 @@ func startProgress(cmd *cobra.Command) error {
 }
 
 func usageOptions(cmd *cobra.Command) usage.BeginOptions {
-	var options usage.BeginOptions
-	if strings.EqualFold(os.Getenv(usage.EnvOff), "off") {
-		return options
+	root, err := projectconfig.FindRoot("")
+	if err != nil {
+		return usage.BeginOptions{}
 	}
-	cfg, root, err := findProjectConfigAt()
-	if err != nil || root == "" || cfg == nil || (cfg.Usage.Enabled != nil && !*cfg.Usage.Enabled) {
-		return options
-	}
-	options.CaptureArgs = cfg.Usage.Arguments
-	options.Args = invocationArgs(cmd)
-	options.Memory = cfg.Usage.Memory == nil || *cfg.Usage.Memory
-	options.CPU = cfg.Usage.CPU
+	options, _ := usage.OptionsForProject(root, "sdt", invocationArgs(cmd))
 	return options
 }
 
 func invocationArgs(cmd *cobra.Command) []string {
-	args := append([]string(nil), os.Args[1:]...)
-	command := strings.Fields(invokedCommand(cmd))
-	if len(args) >= len(command) {
-		matches := true
-		for i := range command {
-			if args[i] != command[i] {
-				matches = false
-				break
-			}
-		}
-		if matches {
-			return args[len(command):]
-		}
-	}
-	return args
+	return usage.ArgsForCommand(invokedCommand(cmd), os.Args[1:])
 }
 
 // invokedCommand is the command path without the executable: "context search",

@@ -5,9 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
+	"strings"
 
 	"github.com/sandrolain/sdt/internal/progress"
+	"github.com/sandrolain/sdt/internal/projectconfig"
+	"github.com/sandrolain/sdt/internal/usage"
 	"github.com/spf13/cobra"
 )
 
@@ -62,7 +66,13 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		ctx = context.Background()
 	}
 	var reporter *progress.Reporter
+	usageRoot := ""
 	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
+		resolvedRoot, err := projectconfig.ResolveRoot("")
+		if err != nil {
+			return err
+		}
+		usageRoot = resolvedRoot
 		modeValue, err := root.PersistentFlags().GetString("progress")
 		if err != nil {
 			return err
@@ -77,25 +87,49 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		}
 		reporter = progress.New(stderr, progress.Resolve(mode, stderr, quiet))
 		cmd.SetContext(context.WithValue(cmd.Context(), reporterContextKey{}, reporter))
+		command := strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()+" ")
+		if options, enabled := usage.OptionsForProject(resolvedRoot, "sdtweb", usage.ArgsForCommand(command, args)); enabled {
+			usage.Begin(command, options)
+			cmd.SetOut(&countingWriter{writer: cmd.OutOrStdout()})
+		}
 		return nil
 	}
 	if err := root.ExecuteContext(ctx); err != nil {
 		var partial partialError
 		if errors.As(err, &partial) {
+			finishUsage(usageRoot, 3)
 			finishProgress(reporter, stderr, false, 3, "partial")
 			if _, writeErr := fmt.Fprintln(stderr, partial.Error()); writeErr != nil {
 				return 1
 			}
 			return 3
 		}
+		finishUsage(usageRoot, 1)
 		finishProgress(reporter, stderr, false, 1, "error")
 		if _, writeErr := fmt.Fprintln(stderr, err); writeErr != nil {
 			return 1
 		}
 		return 1
 	}
+	finishUsage(usageRoot, 0)
 	finishProgress(reporter, stderr, true, 0, "done")
 	return 0
+}
+
+type countingWriter struct {
+	writer io.Writer
+}
+
+func (w *countingWriter) Write(data []byte) (int, error) {
+	n, err := w.writer.Write(data)
+	usage.CountOut(int64(n))
+	return n, err
+}
+
+func finishUsage(root string, code int) {
+	if err := usage.Finish(root, code); err != nil {
+		slog.Debug("usage record not written", "error", err)
+	}
 }
 
 type reporterContextKey struct{}

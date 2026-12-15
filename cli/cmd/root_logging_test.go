@@ -163,7 +163,7 @@ func TestLoggingKeepsStdoutResultOnly(t *testing.T) {
 		rootCmd.SetErr(nil)
 	})
 
-	got := execute(t, schemaCmd, nil, "--command", "tokens")
+	got := execute(t, schemaCmd, nil, "--command", "gain")
 	if len(got) == 0 {
 		t.Fatal("no result on stdout")
 	}

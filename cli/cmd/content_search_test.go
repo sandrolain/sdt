@@ -349,11 +349,11 @@ func TestFindCommandListsMatchingPaths(t *testing.T) {
 func TestFindCommandOmitsGlobListsEveryFile(t *testing.T) {
 	contentTree(t)
 	res := runFind(t)
-	// .gitignore, context/notes/a.md, an external-source path and the four src files.
+	// .gitignore, the project config, context/notes/a.md, an external-source path and the four src files.
 	// The dependency tree is pruned by skipDirs and the corpus clones and scratch
 	// directory by the corpus scope.
 	want := []string{
-		".gitignore", "context/notes/a.md", "refs/source-dir.md", "src/blob.bin",
+		".gitignore", ".sdt.yaml", "context/notes/a.md", "refs/source-dir.md", "src/blob.bin",
 		"src/drop.log", "src/keep.txt", "src/other.txt",
 	}
 	if len(res) != len(want) {

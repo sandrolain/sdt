@@ -29,6 +29,12 @@ func NewRootCmd() *cobra.Command {
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			command := strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()+" ")
+			if !projectconfig.IsExempt(command, "schema", "version", "contracts list") {
+				if _, err := projectconfig.ResolveRoot(""); err != nil {
+					return err
+				}
+			}
 			if err := installLogger(cmd); err != nil {
 				return err
 			}
@@ -37,8 +43,13 @@ func NewRootCmd() *cobra.Command {
 				return err
 			}
 			progressReporter = progress.New(cmd.ErrOrStderr(), progress.Resolve(mode, cmd.ErrOrStderr(), flagBool(cmd, "quiet")))
-			usage.Begin(invokedCommand(cmd))
-			counter := &countingWriter{writer: cmd.OutOrStdout()}
+			if root, err := projectconfig.FindRoot(""); err == nil {
+				if options, enabled := usage.OptionsForProject(root, "sdtagent", usage.ArgsForCommand(invokedCommand(cmd), os.Args[1:])); enabled {
+					usageProjectRoot = root
+					usage.Begin(invokedCommand(cmd), options)
+				}
+			}
+			counter := &countingWriter{root: cmd.Root()}
 			cmd.SetOut(counter)
 			return nil
 		},
@@ -76,13 +87,14 @@ func Execute() {
 }
 
 var progressReporter *progress.Reporter
+var usageProjectRoot string
 
 type countingWriter struct {
-	writer interface{ Write([]byte) (int, error) }
+	root *cobra.Command
 }
 
 func (w *countingWriter) Write(data []byte) (int, error) {
-	n, err := w.writer.Write(data)
+	n, err := w.root.OutOrStdout().Write(data)
 	usage.CountOut(int64(n))
 	return n, err
 }
@@ -101,18 +113,11 @@ func installLogger(cmd *cobra.Command) error {
 }
 
 func finish(ok bool, code int, reason string) {
-	root, err := projectRoot()
-	if err != nil {
-		root = ""
-	}
-	if err := usage.Finish(root, code); err != nil {
+	if err := usage.Finish(usageProjectRoot, code); err != nil {
 		slog.Debug("usage record not written", "error", err)
 	}
+	usageProjectRoot = ""
 	progressReporter.Finish(ok, code, reason)
-}
-
-func projectRoot() (string, error) {
-	return projectconfig.FindRoot("")
 }
 
 func invokedCommand(cmd *cobra.Command) string {

@@ -110,6 +110,11 @@ var configSetCmd = &cobra.Command{
 		}
 		viper.Set(flag, val)
 		if _, statErr := os.Stat(sdtConfigFile); statErr == nil {
+			viper.SetConfigFile(sdtConfigFile)
+			if err = viper.ReadInConfig(); err != nil {
+				exitWithError(cmd, err)
+				return
+			}
 			err = viper.WriteConfig()
 		} else {
 			err = viper.WriteConfigAs(sdtConfigFile)

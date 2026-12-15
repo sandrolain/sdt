@@ -95,3 +95,33 @@ func FindRoot(start string) (string, error) {
 	}
 	return "", ErrNotFound
 }
+
+// ResolveRoot requires an SDT project and validates that its configuration is
+// readable YAML. Commands that need project scope use this before doing work;
+// bootstrap and informational commands intentionally do not.
+func ResolveRoot(start string) (string, error) {
+	root, err := FindRoot(start)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return "", fmt.Errorf("no SDT project found: run `sdt init` or `sdt config init` first")
+		}
+		return "", err
+	}
+	var config map[string]any
+	if err := Load(root, &config); err != nil {
+		return "", fmt.Errorf("invalid SDT project configuration: %w", err)
+	}
+	return root, nil
+}
+
+// IsExempt reports whether a command path is an explicitly project-free
+// bootstrap or informational command. Cobra handles help and completion before
+// PersistentPreRun, while callers list their own bootstrap and metadata paths.
+func IsExempt(command string, paths ...string) bool {
+	for _, path := range paths {
+		if command == path {
+			return true
+		}
+	}
+	return false
+}

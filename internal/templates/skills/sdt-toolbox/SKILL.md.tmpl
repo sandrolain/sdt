@@ -23,12 +23,14 @@ already reach for.
 | worklog | `sdt context worklog report` | report |
 | books | `sdt chunk search <artifact> <q>` | index |
 | read | `sdt read -p <ref> [--lines a:b] [--numbered] [--count]` | host reader |
+| filesystem | `sdtx read|write|edit|find|grep|ls` | host file tools |
+| census | `sdtx census --file <transcript.jsonl>` | manual transcript counting |
 | checksum | `sdtx sha256 <file> --hex` | `shasum` |
 | listing | `sdt ls --stat` | `ls -la` |
 | ingestion | `sdt context ingest list` | directory listing |
 | contracts | `sdtagent contracts list` | guesswork |
 | glob paths | `sdt find <glob>` | `find` |
-| search | `sdt grep <p> [--path <f>]` | recursive grep |
+| file search | `sdt grep <p> [--path <f>]` | recursive grep |
 | JSON | `sdtx http` into `sdtx q get - <path>` | HTTP/JSON tools |
 | diff | `sdtx diff <a> <b>` | `diff` |
 | append/row/fence | `sdt context edit --append/--row/--fence` | scripts |
