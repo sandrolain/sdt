@@ -69,6 +69,27 @@ func runInTempDir(t *testing.T) string {
 	return dir
 }
 
+func contextTempDir(t *testing.T) string {
+	t.Helper()
+	if err := os.MkdirAll("context/.tmp", 0o750); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := os.MkdirTemp("context/.tmp", "toolbox-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, err = filepath.Abs(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Errorf("remove test directory: %v", err)
+		}
+	})
+	return dir
+}
+
 func writeTestFile(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {

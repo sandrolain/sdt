@@ -34,8 +34,7 @@ const (
 	pemTypePrivateKey    = "PRIVATE KEY"
 	pemTypePublicKey     = "PUBLIC KEY"
 
-	// cmdNameHTTP is the `Use:` token two commands share: `sdt http` and
-	// `sdtx time http`. Named once so the same token is not three string literals.
+	// cmdNameHTTP is shared by the standalone HTTP client and time formatter.
 	cmdNameHTTP  = "http"
 	imageCmdName = "image"
 

@@ -1,9 +1,10 @@
-package cmd
+package toolbox
 
 import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -43,13 +44,13 @@ func TestClassifyIP(t *testing.T) {
 
 func TestIPInfoRequiresExplicitTarget(t *testing.T) {
 	shouldExitWithCode(t, 1, func() string {
-		execute(t, ipInfoCmd, nil)
+		execute(t, ipInfoCmd, nil, "--no-env")
 		return ""
 	})
 }
 
 func TestIPInfoLocalJSON(t *testing.T) {
-	out := execute(t, ipInfoCmd, nil, "--local", "--ip", "192.168.1.1", "--format", "json")
+	out := execute(t, ipInfoCmd, nil, "--no-env", "--local", "--ip", "192.168.1.1", "--format", "json")
 	var result IPClassification
 	if err := json.Unmarshal(out, &result); err != nil {
 		t.Fatalf("invalid JSON: %v\n%s", err, out)
@@ -60,7 +61,7 @@ func TestIPInfoLocalJSON(t *testing.T) {
 }
 
 func TestRequestIPInfoUsesExplicitTarget(t *testing.T) {
-	server := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/203.0.113.7/json" {
 			t.Errorf("request path = %q", r.URL.Path)
 		}
@@ -84,7 +85,7 @@ func TestRequestIPInfoUsesExplicitTarget(t *testing.T) {
 }
 
 func TestRequestIPInfoResolvesExplicitHostname(t *testing.T) {
-	server := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/2001:db8::7/json" {
 			t.Errorf("request path = %q", r.URL.Path)
 		}
@@ -104,7 +105,7 @@ func TestRequestIPInfoResolvesExplicitHostname(t *testing.T) {
 }
 
 func TestRequestIPInfoReportsProviderFailure(t *testing.T) {
-	server := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "unavailable", http.StatusServiceUnavailable)
 	}))
 	defer server.Close()

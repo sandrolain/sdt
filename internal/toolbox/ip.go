@@ -1,4 +1,4 @@
-package cmd
+package toolbox
 
 import (
 	"encoding/json"
@@ -131,8 +131,8 @@ geolocation for an explicit IP address or hostname. No target is inferred from
 the machine's public egress address.
 
 Examples:
-  sdt ipinfo --local --ip 192.168.1.1
-  sdt ipinfo --ip 203.0.113.7 --format json`,
+  sdtx ipinfo --local --ip 192.168.1.1
+  sdtx ipinfo --ip 203.0.113.7 --format json`,
 	Run: func(cmd *cobra.Command, args []string) {
 		target, err := ipInfoTarget(cmd, args)
 		exitWithError(cmd, err)

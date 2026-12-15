@@ -3,8 +3,8 @@ package cmd
 import (
 	"log/slog"
 	"os"
-	"path/filepath"
 
+	"github.com/sandrolain/sdt/internal/dotenv"
 	"github.com/spf13/cobra"
 )
 
@@ -27,7 +27,7 @@ func initProjectEnv(cmd *cobra.Command) {
 		return
 	}
 
-	entries, err := readDotEnvFile(path)
+	entries, err := dotenv.Read(path)
 	if err != nil {
 		slog.Debug("project env skipped", "path", path, "err", err)
 		return
@@ -54,20 +54,5 @@ func initProjectEnv(cmd *cobra.Command) {
 // .env file, mirroring findProjectConfig for .sdt.yaml. It returns the file
 // path and true when one is found, or an empty path and false otherwise.
 func findDotEnvPath() (string, bool) {
-	dir, err := os.Getwd()
-	if err != nil {
-		return "", false
-	}
-
-	for {
-		path := filepath.Join(dir, ".env")
-		if info, err := os.Stat(path); err == nil && !info.IsDir() {
-			return path, true
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return "", false
-		}
-		dir = parent
-	}
+	return dotenv.FindNearest()
 }

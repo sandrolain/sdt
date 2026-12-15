@@ -22,7 +22,7 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
 | agent contracts | `sdtagent contracts list` | guesswork |
 | paths by glob | `sdt find <glob>` | `find` |
 | tree search, one file | `sdt grep <p> [--path <f>]` | `grep -r`/`grep -n` |
-| JSON, API | `sdt http` into `sdtx q get - <path>` | `curl`/`jq` |
+| JSON, API | `sdtx http` into `sdtx q get - <path>` | `curl`/`jq` |
 | two files | `sdt diff <a> <b>` | `diff` |
 | append, table row, fence | `sdt context edit --append/--row/--fence` | `cat >>`/`python3` |
 | literal, pattern, batch or block | `sdt edit --old/--new [--regex] [--lines a:b] [--from-marker/--to-marker]` | `python3`/`sed -i` |
@@ -36,7 +36,7 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
 | repository Git workflows | `sdt repo` | ad hoc Git |
 | coordinate delegated work | `sdtagent task message send|list <task-id>` | untracked agent handoffs |
 | apply accepted delegated changes | `sdtagent task apply preview|execute <task-id>` | manual worktree patch transfer |
-| parallel commands | `sdt parallel --cmd '<json argv>'` | shell job control |
+| parallel commands | `sdtx parallel --cmd '<json argv>'` | shell job control |
 | colour contrast | `sdtx color contrast <fg> <bg>` | a calculator |
 | image size and pixel diff | `sdtx image inspect|diff` | `magick`/`sharp` |
 | manage recipient profiles | `sdt material profile create|check <id> <revision>` | manual YAML |

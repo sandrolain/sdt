@@ -1,4 +1,4 @@
-package cmd
+package toolbox
 
 import (
 	"encoding/json"
@@ -62,7 +62,7 @@ func parallelHelperArgv(t *testing.T, mode string, extra ...string) []string {
 	t.Helper()
 	argv := []string{os.Args[0], "-test.run=^TestParallelHelperProcess$", "-sdt-parallel-helper=" + mode}
 	if testing.CoverMode() != "" {
-		argv = append(argv, "-sdt-parallel-cover-dir="+t.TempDir())
+		argv = append(argv, "-sdt-parallel-cover-dir="+contextTempDir(t))
 	}
 	return append(argv, extra...)
 }
@@ -104,7 +104,7 @@ func TestRunParallelCapturesOutputAndExitStatus(t *testing.T) {
 	results := runParallel([][]string{
 		parallelHelperArgv(t, "success"),
 		parallelHelperArgv(t, "fail"),
-		{filepath.Join(t.TempDir(), "sdt-parallel-no-such-binary")},
+		{filepath.Join(contextTempDir(t), "sdt-parallel-no-such-binary")},
 	})
 	if len(results) != 3 {
 		t.Fatalf("got %d results, want 3", len(results))
@@ -122,7 +122,7 @@ func TestRunParallelCapturesOutputAndExitStatus(t *testing.T) {
 }
 
 func TestRunParallelStartsCommandsConcurrently(t *testing.T) {
-	dir := t.TempDir()
+	dir := contextTempDir(t)
 	results := runParallel([][]string{
 		parallelHelperArgv(t, "barrier", "-sdt-parallel-dir="+dir),
 		parallelHelperArgv(t, "barrier", "-sdt-parallel-dir="+dir),
@@ -137,25 +137,24 @@ func TestRunParallelStartsCommandsConcurrently(t *testing.T) {
 func TestParallelCommandStructuredFormatsAndPartialExit(t *testing.T) {
 	for _, format := range []string{"json", "yaml"} {
 		t.Run(format, func(t *testing.T) {
-			previousExit := exit
+			previousExit := exitProcess
+			previousExpectedExit := expectedExit
 			exited := 0
-			exit = func(code int) { exited = code }
-			t.Cleanup(func() { exit = previousExit })
+			expectedExit = &exited
+			exitProcess = func(code int) { exited = code }
+			t.Cleanup(func() { exitProcess = previousExit; expectedExit = previousExpectedExit })
 
 			good, bad := parallelHelperArgv(t, "success"), parallelHelperArgv(t, "fail")
-			out, _, err := runRoot(t, "parallel", "--format", format, "--cmd", mustJSON(t, good), "--cmd", mustJSON(t, bad), "--quiet")
-			if err != nil {
-				t.Fatalf("run parallel: %v", err)
-			}
+			out := execute(t, parallelCmd, nil, "--no-env", "--format", format, "--cmd", mustJSON(t, good), "--cmd", mustJSON(t, bad), "--quiet")
 			if exited != 3 {
 				t.Fatalf("exit = %d, want partial-failure code 3", exited)
 			}
 			var results []parallelResult
 			var decodeErr error
 			if format == "json" {
-				decodeErr = json.Unmarshal([]byte(out), &results)
+				decodeErr = json.Unmarshal(out, &results)
 			} else {
-				decodeErr = yaml.Unmarshal([]byte(out), &results)
+				decodeErr = yaml.Unmarshal(out, &results)
 			}
 			if decodeErr != nil {
 				t.Fatalf("decode %s output: %v\n%s", format, decodeErr, out)

@@ -29,6 +29,7 @@ var rootCmd = &cobra.Command{
 		}
 		noColor := getBoolFlag(cmd, "no-color", false)
 		logging.Setup(logging.Options{Writer: cmd.ErrOrStderr(), Level: level, NoColor: noColor, JSON: format == "json"})
+		initScopedEnv(cmd)
 		modeValue := getStringFlag(cmd, "progress", false)
 		mode, err := progress.ParseMode(modeValue)
 		if err != nil {
@@ -98,6 +99,10 @@ func exitWithError(_ *cobra.Command, err error) {
 	}
 }
 
+func exitWithJunk(_ *cobra.Command, _ string) {
+	exit(3)
+}
+
 func getInputBytes(cmd *cobra.Command, args []string) []byte {
 	flags := cmd.Flags()
 	if flag := flags.Lookup("file"); flag != nil && flag.Changed {
@@ -158,6 +163,14 @@ func getIntFlag(cmd *cobra.Command, name string, required bool) int {
 
 func getInt64Flag(cmd *cobra.Command, name string, required bool) int64 {
 	value, err := cmd.Flags().GetInt64(name)
+	if err != nil && required {
+		exitWithError(cmd, err)
+	}
+	return value
+}
+
+func getStringArrayFlag(cmd *cobra.Command, name string, required bool) []string {
+	value, err := cmd.Flags().GetStringArray(name)
 	if err != nil && required {
 		exitWithError(cmd, err)
 	}

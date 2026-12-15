@@ -152,7 +152,8 @@ func ToolboxRows() []ToolboxRow {
 		},
 		{
 			Operation:      "JSON, API",
-			Display:        "`sdt http` into `sdtx q get - <path>`",
+			Display:        "`sdtx http` into `sdtx q get - <path>`",
+			Executable:     toolboxExecutableUtils,
 			Command:        "http",
 			Into:           []string{"q", "get"},
 			IntoExecutable: toolboxExecutableUtils,
@@ -264,11 +265,12 @@ func ToolboxRows() []ToolboxRow {
 			Replaces:   "manual worktree patch transfer",
 		},
 		{
-			Operation: "parallel commands",
-			Display:   "`sdt parallel --cmd '<json argv>'`",
-			Command:   "parallel",
-			Flags:     []string{"cmd"},
-			Replaces:  "shell job control",
+			Operation:  "parallel commands",
+			Display:    "`sdtx parallel --cmd '<json argv>'`",
+			Executable: toolboxExecutableUtils,
+			Command:    "parallel",
+			Flags:      []string{"cmd"},
+			Replaces:   "shell job control",
 		},
 		{
 			Operation:  "colour contrast",

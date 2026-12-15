@@ -23,9 +23,15 @@ must use the new executable; the old `sdt` paths are no longer registered.
 | `sdt uid v4`, `v7`, `nano`, `ks` | same path under `sdtx` |
 | `sdt string uppercase`, `lowercase`, `titlecase`, `escape`, `unescape`, `replacespace`, `count` | same path under `sdtx` |
 | `sdt image inspect`, `sdt image diff` | same path under `sdtx` |
+| `sdt parallel` | `sdtx parallel` |
+| `sdt http` / `request` / `req` | same path and aliases under `sdtx` |
+| `sdt ipinfo` / `ip` | same path and alias under `sdtx` |
 
 Subcommand aliases and command flags are unchanged. Project and knowledge commands,
 including `sdt census`, `sdt repo` and `sdt context`, remain under `sdt`.
 
-`sdtx` does not load `.sdt.yaml`, a project-root `.env`, or corpus data. Its
-`schema` command and Cobra shell completion describe the standalone command tree.
+`sdtx` does not load `.sdt.yaml` or corpus data. `parallel`, `http` and `ipinfo`
+(including their aliases) load the nearest `.env` from the working directory
+upward; existing environment values win, and `--no-env` disables that load.
+Other `sdtx` commands do not read `.env`. Its `schema` command and Cobra shell
+completion describe the standalone command tree.

@@ -1,23 +1,20 @@
 package cmd
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
 
+	"github.com/sandrolain/sdt/internal/dotenv"
 	"github.com/spf13/cobra"
 )
 
 // ── .env parser ───────────────────────────────────────────────────────────────
 
 // DotEnvEntry represents a single key-value pair in a .env file, preserving order.
-type DotEnvEntry struct {
-	Key   string
-	Value string
-}
+type DotEnvEntry = dotenv.Entry
 
 // parseDotEnv parses a .env file content into an ordered list of key-value pairs.
 // Supports:
@@ -27,60 +24,7 @@ type DotEnvEntry struct {
 //   - quoted values ("value" or 'value')
 //   - blank lines (ignored)
 func parseDotEnv(content string) ([]DotEnvEntry, error) {
-	var entries []DotEnvEntry
-	scanner := bufio.NewScanner(strings.NewReader(content))
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		line = strings.TrimPrefix(line, "export ")
-		line = strings.TrimSpace(line)
-
-		idx := strings.IndexByte(line, '=')
-		if idx < 0 {
-			continue
-		}
-		key := strings.TrimSpace(line[:idx])
-		val := line[idx+1:]
-
-		// Strip optional inline comment (not inside quotes)
-		val = stripInlineComment(val)
-		val = unquoteDotEnvValue(val)
-
-		if key == "" {
-			continue
-		}
-		entries = append(entries, DotEnvEntry{Key: key, Value: val})
-	}
-	return entries, scanner.Err()
-}
-
-// stripInlineComment removes an unquoted # comment from a value.
-func stripInlineComment(s string) string {
-	inSingle, inDouble := false, false
-	for i, c := range s {
-		switch {
-		case c == '\'' && !inDouble:
-			inSingle = !inSingle
-		case c == '"' && !inSingle:
-			inDouble = !inDouble
-		case c == '#' && !inSingle && !inDouble:
-			return strings.TrimRight(s[:i], " \t")
-		}
-	}
-	return s
-}
-
-func unquoteDotEnvValue(s string) string {
-	s = strings.TrimSpace(s)
-	if len(s) >= 2 {
-		if (s[0] == '"' && s[len(s)-1] == '"') ||
-			(s[0] == '\'' && s[len(s)-1] == '\'') {
-			s = s[1 : len(s)-1]
-		}
-	}
-	return s
+	return dotenv.Parse(content)
 }
 
 // dotEnvToMap converts entries to an ordered JSON object (preserving insertion order via slice).
@@ -124,11 +68,7 @@ func marshalDotEnvJSON(entries []DotEnvEntry) ([]byte, error) {
 
 // readDotEnvFile reads and parses a .env file.
 func readDotEnvFile(path string) ([]DotEnvEntry, error) {
-	data, err := os.ReadFile(path) //#nosec G304 -- user-controlled file path
-	if err != nil {
-		return nil, err
-	}
-	return parseDotEnv(string(data))
+	return dotenv.Read(path)
 }
 
 // writeDotEnvFile writes entries back to a file.

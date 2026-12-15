@@ -1,4 +1,4 @@
-package cmd
+package toolbox
 
 import (
 	"bytes"
@@ -120,7 +120,7 @@ stdout and stderr. --format json|yaml gives the same fields as structured data.
 Exit status is 0 when every command succeeds, 3 when some fail (partial result),
 and 1 when all fail.
 
-EXAMPLE — sdt parallel --cmd '["git","status","--short"]' --cmd '["git","log","-1","--oneline"]'`,
+EXAMPLE — sdtx parallel --cmd '["git","status","--short"]' --cmd '["git","log","-1","--oneline"]'`,
 	Run: func(cmd *cobra.Command, args []string) {
 		raw := getStringArrayFlag(cmd, "cmd", false)
 		argvs, err := parseParallelArgs(raw)

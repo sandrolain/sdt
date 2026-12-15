@@ -21,6 +21,30 @@ func findTopCommandIn(root *cobra.Command, name string) *cobra.Command {
 	return nil
 }
 
+func TestTransferredUtilitiesHaveOneExecutableOwner(t *testing.T) {
+	sdtxRoot := toolbox.NewRootCmd()
+	for _, command := range []struct {
+		name    string
+		aliases []string
+	}{
+		{name: "parallel"},
+		{name: "http", aliases: []string{"request", "req"}},
+		{name: "ipinfo", aliases: []string{"ip"}},
+	} {
+		if findTopCommandIn(rootCmd, command.name) != nil {
+			t.Errorf("sdt still registers %q", command.name)
+		}
+		moved := findTopCommandIn(sdtxRoot, command.name)
+		if moved == nil {
+			t.Errorf("sdtx does not register %q", command.name)
+			continue
+		}
+		if !slices.Equal(moved.Aliases, command.aliases) {
+			t.Errorf("sdtx %s aliases = %v, want %v", command.name, moved.Aliases, command.aliases)
+		}
+	}
+}
+
 // findManifestCommand walks a CommandManifest tree by name path.
 func findManifestCommand(m CommandManifest, path ...string) *CommandManifest {
 	cur := &m
