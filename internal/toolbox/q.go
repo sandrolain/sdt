@@ -28,7 +28,7 @@ array indexes (a.0), wildcards (*, ?), queries (#(...)), projections (a.#.b)
 and modifiers (@reverse, @pretty, @keys, @flatten).
 
 JSON only: a .yaml/.yml argument is rejected with a named error. Convert YAML
-first with "sdt conv --in yaml --out json", then pipe the JSON to sdtx.
+first with "sdtx conv --in yaml --out json", then pipe the JSON to sdtx.
 
 Exit codes: 0 success · 1 path/file not found · 2 malformed JSON or an
 unsupported input format. Diagnostics go to stderr, never to stdout.`,
@@ -106,7 +106,7 @@ func qReadSource(cmd *cobra.Command, args []string, allowGlobalDoc bool) (data [
 	origin = args[0]
 	lower := strings.ToLower(origin)
 	if strings.HasSuffix(lower, ".yaml") || strings.HasSuffix(lower, ".yml") {
-		return nil, nil, "", qExitMalformed, fmt.Errorf("unsupported YAML input %q: convert it first with \"sdt conv --in yaml --out json\" and pipe the JSON to sdtx", origin)
+		return nil, nil, "", qExitMalformed, fmt.Errorf("unsupported YAML input %q: convert it first with \"sdtx conv --in yaml --out json\" and pipe the JSON to sdtx", origin)
 	}
 	if origin == "-" {
 		data := getInputBytes(cmd, nil)

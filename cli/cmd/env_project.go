@@ -14,7 +14,7 @@ import (
 // only the variables that are not already present: a value exported by the
 // shell always wins, so an invocation keeps full control of its environment.
 //
-// The parse reuses parseDotEnv, the same parser behind `sdt env`. A missing
+// The parser is shared with the standalone `sdtx env` command. A missing
 // .env is a no-op; a malformed line is skipped by the parser (it never aborts
 // the command). The global --no-env flag disables the whole step.
 func initProjectEnv(cmd *cobra.Command) {

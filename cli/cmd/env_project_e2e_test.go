@@ -23,8 +23,11 @@ func TestProjectEnvEndToEnd(t *testing.T) {
 
 	// Through the real entry point, without --no-env.
 	os.Unsetenv("SDT_E2E_ENV")
-	if _, err := ExecuteByArgs([]string{"env", "get", "SDT_E2E_ENV", "--file", filepath.Join(root, ".env")}, nil); err != nil {
-		t.Fatalf("env get failed: %v", err)
+	if _, err := ExecuteByArgs([]string{"version"}, nil); err != nil {
+		t.Fatalf("version failed: %v", err)
+	}
+	if got := os.Getenv("SDT_E2E_ENV"); got != "from-dotenv" {
+		t.Fatalf("SDT_E2E_ENV = %q, want from-dotenv", got)
 	}
 
 	// The walked-up file is discoverable from a nested directory.
@@ -34,8 +37,8 @@ func TestProjectEnvEndToEnd(t *testing.T) {
 
 	// Shell wins over the file.
 	t.Setenv("SDT_E2E_ENV", "from-shell")
-	if _, err := ExecuteByArgs([]string{"env", "get", "SDT_E2E_ENV", "--file", filepath.Join(root, ".env")}, nil); err != nil {
-		t.Fatalf("env get with shell value failed: %v", err)
+	if _, err := ExecuteByArgs([]string{"version"}, nil); err != nil {
+		t.Fatalf("version with shell value failed: %v", err)
 	}
 	if got := os.Getenv("SDT_E2E_ENV"); got != "from-shell" {
 		t.Errorf("SDT_E2E_ENV = %q, want from-shell", got)

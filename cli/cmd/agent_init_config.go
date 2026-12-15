@@ -39,11 +39,6 @@ func (w *agentInitWizard) value(label, def string) string {
 	return line
 }
 
-func (w *agentInitWizard) boolean(label string, def bool) bool {
-	value, _ := w.booleanSelection(label, def)
-	return value
-}
-
 func (w *agentInitWizard) booleanSelection(label string, def bool) (bool, bool) {
 	value := "n"
 	if def {

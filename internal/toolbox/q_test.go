@@ -135,7 +135,7 @@ func TestQYAMLRejected(t *testing.T) {
 		execute(t, qGetCmd, nil, "data.yaml", "a")
 		return ""
 	})
-	if !strings.Contains(errs.String(), "sdt conv --in yaml --out json") {
+	if !strings.Contains(errs.String(), "sdtx conv --in yaml --out json") {
 		t.Errorf("stderr = %s", errs)
 	}
 }

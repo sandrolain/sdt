@@ -55,11 +55,11 @@ func usageLines(t *testing.T, root string) []string {
 func TestUsageRecordHoldsNoArguments(t *testing.T) {
 	root := newUsageProject(t)
 
-	out, _, err := runRoot(t, "b64", "--input", "supersecret", "--progress", "none")
+	out, _, err := runRoot(t, "version", "--input", "supersecret", "--progress", "none")
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	if out != "c3VwZXJzZWNyZXQ=" {
+	if !strings.Contains(out, `"version"`) {
 		t.Fatalf("stdout = %q", out)
 	}
 
@@ -97,7 +97,7 @@ func TestUsageRecordHoldsNoArguments(t *testing.T) {
 	if err := json.Unmarshal(record["cmd"], &cmd); err != nil {
 		t.Fatal(err)
 	}
-	if cmd != "b64" {
+	if cmd != "version" {
 		t.Fatalf("cmd = %q, want the command path", cmd)
 	}
 }
@@ -109,9 +109,9 @@ func TestUsageArgumentsAndMetricsAreConfigurableAndGainHidesArgv(t *testing.T) {
 		t.Fatal(err)
 	}
 	originalArgs := os.Args
-	os.Args = []string{"sdt", "b64", "--input", "private query", "--progress", "none"}
+	os.Args = []string{"sdt", "version", "--input", "private query", "--progress", "none"}
 	t.Cleanup(func() { os.Args = originalArgs })
-	if _, _, err := runRoot(t, "b64", "--input", "private query", "--progress", "none"); err != nil {
+	if _, _, err := runRoot(t, "version", "--input", "private query", "--progress", "none"); err != nil {
 		t.Fatal(err)
 	}
 	lines := usageLines(t, root)
@@ -197,7 +197,7 @@ func TestUsageOffByEnvAndConfig(t *testing.T) {
 	t.Run("SDT_USAGE=off", func(t *testing.T) {
 		root := newUsageProject(t)
 		t.Setenv(usage.EnvOff, "off")
-		if _, _, err := runRoot(t, "b64", "--input", "hi", "--progress", "none"); err != nil {
+		if _, _, err := runRoot(t, "version", "--input", "hi", "--progress", "none"); err != nil {
 			t.Fatalf("run: %v", err)
 		}
 		if lines := usageLines(t, root); len(lines) != 0 {
@@ -212,7 +212,7 @@ func TestUsageOffByEnvAndConfig(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Chdir(root)
-		if _, _, err := runRoot(t, "b64", "--input", "hi", "--progress", "none"); err != nil {
+		if _, _, err := runRoot(t, "version", "--input", "hi", "--progress", "none"); err != nil {
 			t.Fatalf("run: %v", err)
 		}
 		if lines := usageLines(t, root); len(lines) != 0 {
@@ -230,11 +230,11 @@ func TestUsageFailureLeavesTheCommandIntact(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, ".sdt"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	out, _, err := runRoot(t, "b64", "--input", "hello", "--progress", "none")
+	out, _, err := runRoot(t, "version", "--input", "hello", "--progress", "none")
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	if out != "aGVsbG8=" {
+	if !strings.Contains(out, `"version"`) {
 		t.Fatalf("stdout = %q, want the result unchanged", out)
 	}
 }

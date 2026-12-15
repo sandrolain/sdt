@@ -317,14 +317,6 @@ func getInputStringOrFlag(cmd *cobra.Command, args []string, flag string, requir
 // 	return res
 // }
 
-func getInputBytesRequired(cmd *cobra.Command, args []string) []byte {
-	res := getInputBytes(cmd, args)
-	if len(res) == 0 {
-		exitWithError(cmd, fmt.Errorf("primary command input should not be empty"))
-	}
-	return res
-}
-
 // exit is the process exit path. It is a variable so tests can observe the code
 // without ending the test binary; production leaves it at exitProcess.
 var exit func(code int) = exitProcess
@@ -581,14 +573,6 @@ func getIntFlag(cmd *cobra.Command, name string, required bool) int {
 		return flags.GetInt(name)
 	}, func() int {
 		return viper.GetInt(name)
-	})
-}
-
-func getUintFlag(cmd *cobra.Command, name string, required bool) uint {
-	return getFlag(cmd, name, required, func(flags *pflag.FlagSet) (uint, error) {
-		return flags.GetUint(name)
-	}, func() uint {
-		return viper.GetUint(name)
 	})
 }
 

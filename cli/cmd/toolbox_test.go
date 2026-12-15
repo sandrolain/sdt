@@ -33,6 +33,33 @@ func TestTransferredUtilitiesHaveOneExecutableOwner(t *testing.T) {
 		{name: "cert"},
 		{name: "dns"},
 		{name: "port"},
+		{name: "b32"},
+		{name: "b64"},
+		{name: "b64url"},
+		{name: "bytes"},
+		{name: "hex"},
+		{name: "html"},
+		{name: "conv"},
+		{name: "extract"},
+		{name: "json"},
+		{name: "regexp", aliases: []string{"re"}},
+		{name: "gzip", aliases: []string{"gz"}},
+		{name: "gunzip", aliases: []string{"guz"}},
+		{name: "bcrypt"},
+		{name: "hmac"},
+		{name: "jwt"},
+		{name: "keypair", aliases: []string{"kp"}},
+		{name: "password", aliases: []string{"pwd"}},
+		{name: "sign"},
+		{name: "verify"},
+		{name: "totp"},
+		{name: "qrcode", aliases: []string{"qr"}},
+		{name: "vman", aliases: []string{"v"}},
+		{name: "template"},
+		{name: "tokens"},
+		{name: "truncate"},
+		{name: "env"},
+		{name: "diff"},
 	} {
 		if findTopCommandIn(rootCmd, command.name) != nil {
 			t.Errorf("sdt still registers %q", command.name)
@@ -205,6 +232,7 @@ func TestToolboxRowsExistInManifest(t *testing.T) {
 		if !strings.Contains(row.Display, toolboxExecutable(row)+" "+row.Command) {
 			t.Errorf("toolbox row %q: display %q does not invoke %s %q", row.Operation, row.Display, toolboxExecutable(row), row.Command)
 		}
+		checkToolboxRelatedCommands(t, row, root, manifest)
 
 		for _, name := range row.Flags {
 			if !commandHasFlag(cmd, name) {
@@ -262,6 +290,18 @@ func TestToolboxRowsExistInManifest(t *testing.T) {
 			if !commandHasFlag(cmd, match[1]) {
 				t.Errorf("toolbox row %q: display advertises --%s, which %q does not declare", row.Operation, match[1], row.Command)
 			}
+		}
+	}
+}
+
+func checkToolboxRelatedCommands(t *testing.T, row templates.ToolboxRow, root *cobra.Command, manifest CommandManifest) {
+	t.Helper()
+	for _, related := range row.Related {
+		if findManifestCommand(manifest, related) == nil || findTopCommandIn(root, related) == nil {
+			t.Errorf("toolbox row %q: related command %q is not in %s", row.Operation, related, toolboxExecutable(row))
+		}
+		if !strings.Contains(row.Display, related) {
+			t.Errorf("toolbox row %q: related command %q is absent from display", row.Operation, related)
 		}
 	}
 }

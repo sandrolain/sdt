@@ -44,12 +44,12 @@ func doneLines(stderr string) []string {
 }
 
 func TestProgressDoneLineHuman(t *testing.T) {
-	out, stderr, err := runRoot(t, "b64", "--input", "hello", "--progress", "human")
+	out, stderr, err := runRoot(t, "version", "--progress", "human")
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	if out != "aGVsbG8=" {
-		t.Fatalf("stdout = %q, want the b64 result alone", out)
+	if !strings.Contains(out, `"version"`) {
+		t.Fatalf("stdout = %q, want the version result alone", out)
 	}
 	lines := doneLines(stderr)
 	if len(lines) != 1 {
@@ -64,7 +64,7 @@ func TestProgressDoneLineHuman(t *testing.T) {
 }
 
 func TestProgressDoneLineJSON(t *testing.T) {
-	_, stderr, err := runRoot(t, "b64", "--input", "hello", "--progress", "json")
+	_, stderr, err := runRoot(t, "version", "--progress", "json")
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
@@ -78,9 +78,9 @@ func TestProgressDoneLineJSON(t *testing.T) {
 
 func TestProgressModesSilent(t *testing.T) {
 	for _, args := range [][]string{
-		{"b64", "--input", "hello", "--progress", "none"},
-		{"b64", "--input", "hello"}, // auto on a piped stderr
-		{"b64", "--input", "hello", "--quiet"},
+		{"version", "--progress", "none"},
+		{"version"}, // auto on a piped stderr
+		{"version", "--quiet"},
 	} {
 		_, stderr, err := runRoot(t, args...)
 		if err != nil {
@@ -93,7 +93,7 @@ func TestProgressModesSilent(t *testing.T) {
 }
 
 func TestProgressRejectsUnknownMode(t *testing.T) {
-	_, _, err := runRoot(t, "b64", "--input", "hello", "--progress", "verbose")
+	_, _, err := runRoot(t, "version", "--progress", "verbose")
 	if err == nil || !strings.Contains(err.Error(), "invalid --progress") {
 		t.Fatalf("expected an invalid --progress error, got %v", err)
 	}
@@ -105,7 +105,7 @@ func TestProgressDoneLineOnError(t *testing.T) {
 	exit = func(code int) { exited = code }
 	t.Cleanup(func() { exit = prevExit })
 
-	_, stderr, _ := runRoot(t, "b64", "dec", "--input", "not base64!!", "--progress", "human")
+	_, stderr, _ := runRoot(t, "read", "-p", "context/nonexistent.md", "--progress", "human")
 	if exited != 1 {
 		t.Fatalf("exit code = %d, want 1", exited)
 	}
@@ -123,7 +123,7 @@ func TestProgressDoneLineOnError(t *testing.T) {
 // a text result and for a --format json one.
 func TestProgressKeepsStdoutIdentical(t *testing.T) {
 	cases := [][]string{
-		{"b64", "--input", "hello"},
+		{"version"},
 		{"context", "vocab", "--format", "json"},
 	}
 	for _, base := range cases {

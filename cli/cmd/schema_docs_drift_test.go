@@ -168,7 +168,7 @@ func diffStrings(a, b []string) []string {
 // satisfy, asserted as a property rather than as a list of today's commands: a
 // list freezes the size of the CLI and passes on the next omission.
 //
-// A command with a `Run` can be invoked on its own — `sdt b64 <text>` and
+// A command with a `Run` can be invoked on its own — `sdtx b64 <text>` and
 // `sdt doc2md <file>... [flags]` are the primary forms of their commands — so the
 // surface the local-reads rule sends an agent to must describe it. The walk this
 // guards once required an empty sub-command list, which dropped every runnable

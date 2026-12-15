@@ -52,7 +52,7 @@ func TestManifestJSON(t *testing.T) {
 	if _, ok := got["look"]; ok {
 		t.Error("removed look alias remains in the manifest")
 	}
-	for _, retained := range []string{"template", "tokens", "truncate", "json", "conv"} {
+	for _, retained := range []string{"doc2md", "edit", "figure", "find"} {
 		if _, ok := got[retained]; !ok {
 			t.Errorf("retained command %q is missing from the manifest", retained)
 		}

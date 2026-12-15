@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/sandrolain/sdt/internal/semantic"
+	"github.com/sandrolain/sdt/internal/tokenestimate"
 )
 
 const chunkArtifact = `---
@@ -82,7 +83,7 @@ func TestChunkSnippetBudget(t *testing.T) {
 	if !strings.HasSuffix(got, "…") {
 		t.Errorf("long text was not truncated: %q", got)
 	}
-	if n := CountTokens(got, familyCL100K); n > 22 {
+	if n := tokenestimate.Count(got, tokenestimate.FamilyCL100K); n > 22 {
 		t.Errorf("snippet = %d tokens, budget 20", n)
 	}
 	if chunkSnippet("short text", 0) != "short text" {

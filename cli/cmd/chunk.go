@@ -21,6 +21,7 @@ import (
 	"github.com/sandrolain/sdt/internal/mdindex"
 	"github.com/sandrolain/sdt/internal/mdstruct"
 	"github.com/sandrolain/sdt/internal/semantic"
+	"github.com/sandrolain/sdt/internal/tokenestimate"
 )
 
 // ── transient chunk search (sdt chunk search) ────────────────────────────────
@@ -485,14 +486,14 @@ func chunkSnippet(text string, budget int) string {
 	if budget <= 0 || text == "" {
 		return text
 	}
-	if CountTokens(text, familyCL100K) <= budget {
+	if tokenestimate.Count(text, tokenestimate.FamilyCL100K) <= budget {
 		return text
 	}
 	words := strings.Fields(text)
 	lo, hi, best := 0, len(words), 0
 	for lo <= hi {
 		mid := (lo + hi) / 2
-		if CountTokens(strings.Join(words[:mid], " "), familyCL100K) <= budget {
+		if tokenestimate.Count(strings.Join(words[:mid], " "), tokenestimate.FamilyCL100K) <= budget {
 			best = mid
 			lo = mid + 1
 			continue

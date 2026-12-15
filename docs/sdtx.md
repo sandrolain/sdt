@@ -29,6 +29,26 @@ must use the new executable; the old `sdt` paths are no longer registered.
 | `sdt cert inspect`, `sdt cert expiry` | same paths under `sdtx` |
 | `sdt dns` | `sdtx dns` |
 | `sdt port` | `sdtx port` |
+| `sdt b32`, `sdt b32 dec` | same path under `sdtx` |
+| `sdt b64`, `sdt b64 dec`, `sdt b64url`, `sdt b64url dec` | same path under `sdtx` |
+| `sdt bytes`, `sdt bytes dec`, `sdt hex`, `sdt hex dec` | same path under `sdtx` |
+| `sdt html encode` (`enc`), `sdt html decode` (`dec`) | same paths and aliases under `sdtx` |
+| `sdt conv` | `sdtx conv` |
+| `sdt extract` | `sdtx extract` |
+| `sdt json pretty`, `sdt json minify`, `sdt json valid` | same paths under `sdtx` |
+| `sdt regexp` (`re`), `sdt regexp replace` | same paths and alias under `sdtx` |
+| `sdt gzip` (`gz`), `sdt gunzip` (`guz`) | same paths and aliases under `sdtx` |
+| `sdt bcrypt`, `sdt bcrypt verify` (`check`, `compare`) | same paths and aliases under `sdtx` |
+| `sdt hmac`, `sdt jwt parse|claims|valid` | same paths under `sdtx` |
+| `sdt keypair` (`kp`), `sdt password` (`pwd`) | same paths and aliases under `sdtx` |
+| `sdt sign`, `sdt verify` | same paths under `sdtx` |
+| `sdt totp code|verify|uri|image` | same paths under `sdtx` |
+| `sdt qrcode` (`qr`), `sdt qrcode read` | same paths and alias under `sdtx` |
+| `sdt vman` (`v`) and its version component aliases | same paths and aliases under `sdtx` |
+| `sdt template`, `sdt template validate` | same paths under `sdtx` |
+| `sdt tokens`, `sdt truncate` | same paths under `sdtx` |
+| `sdt env parse|get|set|merge` | same paths under `sdtx` |
+| `sdt diff <a> <b>` | `sdtx diff <a> <b>`; `sdt repo diff` remains in `sdt` |
 
 Subcommand aliases and command flags are unchanged. Project and knowledge commands,
 including `sdt census`, `sdt repo` and `sdt context`, remain under `sdt`.

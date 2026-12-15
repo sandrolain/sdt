@@ -17,42 +17,45 @@ already reach for.
 
 | Need | Verb | Instead of |
 |---|---|---|
-| corpus, by meaning | `sdt context search <q>` | `grep` |
-| term meaning | `sdt context wiki glossary` | memory |
+| corpus | `sdt context search <q>` | `grep` |
+| glossary | `sdt context wiki glossary` | memory |
 | inventory | `sdt context map` | guesswork |
-| worklog | `sdt context worklog report` | manual report |
-| book search | `sdt chunk search <artifact> <q>` | index |
-| line read | `sdt read -p <ref> [--lines a:b] [--numbered] [--count]` | `cat`/`sed -n`/host reader |
+| worklog | `sdt context worklog report` | report |
+| books | `sdt chunk search <artifact> <q>` | index |
+| read | `sdt read -p <ref> [--lines a:b] [--numbered] [--count]` | host reader |
 | checksum | `sdtx sha256 <file> --hex` | `shasum` |
 | listing | `sdt ls --stat` | `ls -la` |
-| ingestion queue | `sdt context ingest list` | `ls` of context/ingestion |
-| agent contracts | `sdtagent contracts list` | guesswork |
-| paths by glob | `sdt find <glob>` | `find` |
-| tree search, one file | `sdt grep <p> [--path <f>]` | `grep -r`/`grep -n` |
-| JSON, API | `sdtx http` into `sdtx q get - <path>` | `curl`/`jq` |
-| two files | `sdt diff <a> <b>` | `diff` |
-| append, table row, fence | `sdt context edit --append/--row/--fence` | `cat >>`/`python3` |
-| literal, pattern, batch or block | `sdt edit --old/--new [--regex] [--lines a:b] [--from-marker/--to-marker]` | `python3`/`sed -i` |
-| document state | `sdt context check/status/close` | none |
-| context storage migration | `sdt context migrate-dirs [--apply]` | manual directory moves |
-| freeze a plan revision for agent import | `sdt context plan export <plan>` | manual task-set transcription |
-| what SDT actually did | `sdt gain` | guesswork |
-| track delegated work | `sdtagent task start --role <role> --brief <goal> --plan <ref> --phase <phase>` | manual agent handoffs and status polling |
-| resume delegated work | `sdtagent task list` | manual task-state reconstruction |
-| delegated worktree review | `sdtagent task inspect <id>` | Git status/diff |
-| repository Git workflows | `sdt repo` | ad hoc Git |
-| coordinate delegated work | `sdtagent task message send|list <task-id>` | untracked agent handoffs |
-| apply accepted delegated changes | `sdtagent task apply preview|execute <task-id>` | manual worktree patch transfer |
-| parallel commands | `sdtx parallel --cmd '<json argv>'` | shell job control |
-| TLS certificate inspection and expiry | `sdtx cert inspect|expiry --host <host> | --file <pem>` | manual TLS certificate inspection |
-| DNS lookup | `sdtx dns --host <host> [--type A|AAAA|MX|TXT|CNAME|NS|PTR]` | separate DNS lookup tools |
-| TCP port availability | `sdtx port --host <host> --port <port> [--timeout 5s]` | manual TCP connection checks |
-| colour contrast | `sdtx color contrast <fg> <bg>` | a calculator |
-| image size and pixel diff | `sdtx image inspect|diff` | `magick`/`sharp` |
-| manage recipient profiles | `sdt material profile create|check <id> <revision>` | manual YAML |
-| export a syllabus ZIP | `sdt material package export <syllabus-id>` | manual ZIP |
-| material/asset privacy | `sdt material privacy set|asset` | manual edits |
-| manage source-linked briefs | `sdt material brief create|check|bind <material-id> <revision>` | manual YAML |
+| ingestion | `sdt context ingest list` | directory listing |
+| contracts | `sdtagent contracts list` | guesswork |
+| glob paths | `sdt find <glob>` | `find` |
+| search | `sdt grep <p> [--path <f>]` | recursive grep |
+| JSON | `sdtx http` into `sdtx q get - <path>` | HTTP/JSON tools |
+| diff | `sdtx diff <a> <b>` | `diff` |
+| append/row/fence | `sdt context edit --append/--row/--fence` | scripts |
+| guarded edits | `sdt edit --old/--new [--regex] [--lines a:b] [--from-marker/--to-marker]` | scripts |
+| state | `sdt context check/status/close` | none |
+| migration | `sdt context migrate-dirs [--apply]` | directory moves |
+| plan freeze | `sdt context plan export <plan>` | task transcription |
+| SDT usage | `sdt gain` | guesswork |
+| task tracking | `sdtagent task start --role <role> --brief <goal> --plan <ref> --phase <phase>` | handoff tracking |
+| resume | `sdtagent task list` | task-state records |
+| review | `sdtagent task inspect <id>` | Git status |
+| Git workflows | `sdt repo` | ad hoc Git |
+| messages | `sdtagent task message send|list <task-id>` | manual messaging |
+| apply tasks | `sdtagent task apply preview|execute <task-id>` | patch transfer |
+| parallel | `sdtx parallel --cmd '<json argv>'` | shell job control |
+| TLS | `sdtx cert inspect|expiry --host <host> | --file <pem>` | manual inspection |
+| DNS | `sdtx dns --host <host> [--type A|AAAA|MX|TXT|CNAME|NS|PTR]` | lookup tools |
+| ports | `sdtx port --host <host> --port <port> [--timeout 5s]` | connection checks |
+| utilities | `sdtx b32|b64|b64url|bytes|hex|conv|extract|json|html|regexp|gzip|gunzip` | host scripts |
+| credentials | `sdtx bcrypt|hmac|jwt|keypair|password|sign|verify|totp` | host scripts |
+| utility commands | `sdtx qrcode|vman|template|tokens|truncate|env` | host scripts |
+| contrast | `sdtx color contrast <fg> <bg>` | a calculator |
+| images | `sdtx image inspect|diff` | image tools |
+| profiles | `sdt material profile create|check <id> <revision>` | YAML edits |
+| syllabus | `sdt material package export <syllabus-id>` | ZIP tools |
+| privacy | `sdt material privacy set|asset` | edits |
+| briefs | `sdt material brief create|check|bind <material-id> <revision>` | YAML edits |
 
 A flag is real only if `sdt schema --command <name>` prints it; `--help` is the
 last resort, not the map (`context/instructions/cli.md` carries the compact

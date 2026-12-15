@@ -23,7 +23,7 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
 | paths by glob | `sdt find <glob>` | `find` |
 | tree search, one file | `sdt grep <p> [--path <f>]` | `grep -r`/`grep -n` |
 | JSON, API | `sdtx http` into `sdtx q get - <path>` | `curl`/`jq` |
-| two files | `sdt diff <a> <b>` | `diff` |
+| two files | `sdtx diff <a> <b>` | `diff` |
 | append, table row, fence | `sdt context edit --append/--row/--fence` | `cat >>`/`python3` |
 | literal, pattern, batch or block | `sdt edit --old/--new [--regex] [--lines a:b] [--from-marker/--to-marker]` | `python3`/`sed -i` |
 | document state | `sdt context check/status/close` | none |
@@ -37,6 +37,27 @@ Pick by the operation; if the verb cannot, use the host tool and say so.
 | coordinate delegated work | `sdtagent task message send|list <task-id>` | untracked agent handoffs |
 | apply accepted delegated changes | `sdtagent task apply preview|execute <task-id>` | manual worktree patch transfer |
 | parallel commands | `sdtx parallel --cmd '<json argv>'` | shell job control |
+| TLS certificate inspection and expiry | `sdtx cert inspect|expiry --host <host> | --file <pem>` | manual TLS certificate inspection |
+| DNS lookup | `sdtx dns --host <host> [--type A|AAAA|MX|TXT|CNAME|NS|PTR]` | separate DNS lookup tools |
+| TCP port availability | `sdtx port --host <host> --port <port> [--timeout 5s]` | manual TCP connection checks |
+| byte encodings and random bytes | `sdtx b32|b64|b64url|hex|bytes` | one-off byte conversion scripts |
+| structured data conversion | `sdtx conv --in <format> --out <format>` | manual format conversion scripts |
+| structured item extraction | `sdtx extract --type <type>` | one-off extraction scripts |
+| JSON transforms | `sdtx json pretty|minify|valid` | manual JSON formatting and validation |
+| HTML entity encoding | `sdtx html encode|decode` | manual HTML entity conversion |
+| compression | `sdtx gzip|gunzip` | manual compression utilities |
+| regular expression matching and replacement | `sdtx regexp|re replace` | one-off regular expression scripts |
+| password hash and verification | `sdtx bcrypt [verify]` | ad hoc password hashing |
+| HMAC generation | `sdtx hmac --key <secret>` | one-off HMAC scripts |
+| JWT inspection and validation | `sdtx jwt parse|claims|valid` | manual JWT inspection |
+| keypair and password generation | `sdtx keypair` and `sdtx password` | manual secret generation |
+| sign and verify data | `sdtx sign` / `sdtx verify` | manual signing utilities |
+| time-based one-time passwords | `sdtx totp code|verify|uri|image` | one-off TOTP scripts |
+| QR code encode and read | `sdtx qrcode|qr [read]` | standalone QR utilities |
+| semantic version operations | `sdtx vman|v` | manual semantic version parsing |
+| template rendering and validation | `sdtx template [validate]` | one-off template scripts |
+| token estimation and text truncation | `sdtx tokens` and `sdtx truncate` | manual token estimates |
+| parse and edit dotenv files | `sdtx env parse|get|set|merge` | manual dotenv parsing and edits |
 | colour contrast | `sdtx color contrast <fg> <bg>` | a calculator |
 | image size and pixel diff | `sdtx image inspect|diff` | `magick`/`sharp` |
 | manage recipient profiles | `sdt material profile create|check <id> <revision>` | manual YAML |

@@ -21,6 +21,8 @@ type ToolboxRow struct {
 	Command string
 	// Subcommands are the subcommands the Display names, if any.
 	Subcommands []string
+	// Related are additional top-level commands listed in the same compact row.
+	Related []string
 	// Path is a nested invocation the Display names whole (`context wiki glossary`),
 	// which the sibling set above cannot express: the gate walks it verb by verb.
 	Path []string
@@ -43,11 +45,15 @@ const (
 	toolboxCmdContext       = "context"
 	toolboxCmdRead          = "read"
 	toolboxCmdAgent         = "agent"
+	toolboxCmdContracts     = "contracts"
 	toolboxCmdDiff          = "diff"
 	toolboxCmdMaterial      = "material"
 	toolboxSubEdit          = "edit"
 	toolboxSubTask          = "task"
 	toolboxSubInspect       = "inspect"
+	toolboxSubSearch        = "search"
+	toolboxFlagHost         = "host"
+	toolboxReplaceHostTools = "host scripts"
 	toolboxReplaceGuesswork = "guesswork"
 )
 
@@ -57,16 +63,16 @@ const (
 func ToolboxRows() []ToolboxRow {
 	return []ToolboxRow{
 		{
-			Operation: "corpus, by meaning",
+			Operation: "corpus",
 			Display:   "`sdt context search <q>`",
 			Command:   toolboxCmdContext,
 			Subcommands: []string{
-				"search",
+				toolboxSubSearch,
 			},
 			Replaces: "`grep`",
 		},
 		{
-			Operation: "term meaning",
+			Operation: "glossary",
 			Display:   "`sdt context wiki glossary`",
 			Command:   toolboxCmdContext,
 			Path: []string{
@@ -90,23 +96,23 @@ func ToolboxRows() []ToolboxRow {
 			Display:   "`sdt context worklog report`",
 			Command:   toolboxCmdContext,
 			Path:      []string{toolboxCmdContext, "worklog", "report"},
-			Replaces:  "manual report",
+			Replaces:  "report",
 		},
 		{
-			Operation: "book search",
+			Operation: "books",
 			Display:   "`sdt chunk search <artifact> <q>`",
 			Command:   "chunk",
 			Subcommands: []string{
-				"search",
+				toolboxSubSearch,
 			},
 			Replaces: "index",
 		},
 		{
-			Operation: "line read",
+			Operation: "read",
 			Display:   "`sdt read -p <ref> [--lines a:b] [--numbered] [--count]`",
 			Command:   toolboxCmdRead,
 			Flags:     []string{"lines", "numbered", "count"},
-			Replaces:  "`cat`/`sed -n`/host reader",
+			Replaces:  "host reader",
 		},
 		{
 			Operation:  "checksum",
@@ -123,67 +129,68 @@ func ToolboxRows() []ToolboxRow {
 			Replaces:  "`ls -la`",
 		},
 		{
-			Operation:   "ingestion queue",
+			Operation:   "ingestion",
 			Display:     "`sdt context ingest list`",
 			Command:     toolboxCmdContext,
 			Subcommands: []string{"ingest"},
-			Replaces:    "`ls` of context/ingestion",
+			Replaces:    "directory listing",
 		},
 		{
-			Operation:  "agent contracts",
+			Operation:  toolboxCmdContracts,
 			Display:    "`sdtagent contracts list`",
 			Executable: toolboxExecutableAgent,
-			Command:    "contracts",
-			Path:       []string{"contracts", "list"},
+			Command:    toolboxCmdContracts,
+			Path:       []string{toolboxCmdContracts, "list"},
 			Replaces:   toolboxReplaceGuesswork,
 		},
 		{
-			Operation: "paths by glob",
+			Operation: "glob paths",
 			Display:   "`sdt find <glob>`",
 			Command:   "find",
 			Replaces:  "`find`",
 		},
 		{
-			Operation: "tree search, one file",
+			Operation: "file search",
 			Display:   "`sdt grep <p> [--path <f>]`",
 			Command:   "grep",
 			Flags:     []string{"path"},
-			Replaces:  "`grep -r`/`grep -n`",
+			Replaces:  "recursive grep",
 		},
 		{
-			Operation:      "JSON, API",
+			Operation:      "JSON",
 			Display:        "`sdtx http` into `sdtx q get - <path>`",
 			Executable:     toolboxExecutableUtils,
 			Command:        "http",
 			Into:           []string{"q", "get"},
 			IntoExecutable: toolboxExecutableUtils,
-			Replaces:       "`curl`/`jq`",
+			Replaces:       "HTTP/JSON tools",
 		},
 		{
-			Operation: "two files",
-			Display:   "`sdt diff <a> <b>`",
-			Command:   toolboxCmdDiff,
-			Replaces:  "`diff`",
+			Operation:  "diff",
+			Display:    "`sdtx diff <a> <b>`",
+			Executable: toolboxExecutableUtils,
+			Command:    toolboxCmdDiff,
+			Replaces:   "`diff`",
 		},
 		{
-			Operation: "append, table row, fence",
+			Operation: "append/row/fence",
 			Display:   "`sdt context edit --append/--row/--fence`",
 			Command:   toolboxCmdContext,
 			Subcommands: []string{
 				toolboxSubEdit,
 			},
 			Flags:    []string{"append", "row", "fence"},
-			Replaces: "`cat >>`/`python3`",
+			Replaces: "scripts",
 		},
 		{
-			Operation: "literal, pattern, batch or block",
+			Operation: "guarded edits",
 			Display:   "`sdt edit --old/--new [--regex] [--lines a:b] [--from-marker/--to-marker]`",
 			Command:   "edit",
 			Flags:     []string{"old", "new", "regex", "lines", "from-marker", "to-marker"},
-			Replaces:  "`python3`/`sed -i`",
+			Replaces:  "scripts",
 		},
 		{
-			Operation: "document state",
+			Operation: "state",
 			Display:   "`sdt context check/status/close`",
 			Command:   toolboxCmdContext,
 			Subcommands: []string{
@@ -194,53 +201,53 @@ func ToolboxRows() []ToolboxRow {
 			Replaces: "none",
 		},
 		{
-			Operation:   "context storage migration",
+			Operation:   "migration",
 			Display:     "`sdt context migrate-dirs [--apply]`",
 			Command:     toolboxCmdContext,
 			Subcommands: []string{"migrate-dirs"},
 			Flags:       []string{"apply"},
-			Replaces:    "manual directory moves",
+			Replaces:    "directory moves",
 		},
 		{
-			Operation: "freeze a plan revision for agent import",
+			Operation: "plan freeze",
 			Display:   "`sdt context plan export <plan>`",
 			Command:   toolboxCmdContext,
 			Path:      []string{toolboxCmdContext, "plan", "export"},
-			Replaces:  "manual task-set transcription",
+			Replaces:  "task transcription",
 		},
 		{
-			Operation: "what SDT actually did",
+			Operation: "SDT usage",
 			Display:   "`sdt gain`",
 			Command:   "gain",
 			Replaces:  toolboxReplaceGuesswork,
 		},
 		{
-			Operation:  "track delegated work",
+			Operation:  "task tracking",
 			Display:    "`sdtagent task start --role <role> --brief <goal> --plan <ref> --phase <phase>`",
 			Executable: toolboxExecutableAgent,
 			Command:    toolboxSubTask,
 			Path:       []string{toolboxSubTask, "start"},
 			Flags:      []string{"role", "brief", "plan", "phase"},
-			Replaces:   "manual agent handoffs and status polling",
+			Replaces:   "handoff tracking",
 		},
 		{
-			Operation:  "resume delegated work",
+			Operation:  "resume",
 			Display:    "`sdtagent task list`",
 			Executable: toolboxExecutableAgent,
 			Command:    toolboxSubTask,
 			Path:       []string{toolboxSubTask, "list"},
-			Replaces:   "manual task-state reconstruction",
+			Replaces:   "task-state records",
 		},
 		{
-			Operation:  "delegated worktree review",
+			Operation:  "review",
 			Display:    "`sdtagent task inspect <id>`",
 			Executable: toolboxExecutableAgent,
 			Command:    toolboxSubTask,
 			Path:       []string{toolboxSubTask, toolboxSubInspect},
-			Replaces:   "Git status/diff",
+			Replaces:   "Git status",
 		},
 		{
-			Operation: "repository Git workflows",
+			Operation: "Git workflows",
 			Display:   "`sdt repo`",
 			Command:   "repo",
 			Subcommands: []string{
@@ -249,23 +256,23 @@ func ToolboxRows() []ToolboxRow {
 			Replaces: "ad hoc Git",
 		},
 		{
-			Operation:  "coordinate delegated work",
+			Operation:  "messages",
 			Display:    "`sdtagent task message send|list <task-id>`",
 			Executable: toolboxExecutableAgent,
 			Command:    toolboxSubTask,
 			Path:       []string{toolboxSubTask, "message"},
-			Replaces:   "untracked agent handoffs",
+			Replaces:   "manual messaging",
 		},
 		{
-			Operation:  "apply accepted delegated changes",
+			Operation:  "apply tasks",
 			Display:    "`sdtagent task apply preview|execute <task-id>`",
 			Executable: toolboxExecutableAgent,
 			Command:    toolboxSubTask,
 			Path:       []string{toolboxSubTask, "apply"},
-			Replaces:   "manual worktree patch transfer",
+			Replaces:   "patch transfer",
 		},
 		{
-			Operation:  "parallel commands",
+			Operation:  "parallel",
 			Display:    "`sdtx parallel --cmd '<json argv>'`",
 			Executable: toolboxExecutableUtils,
 			Command:    "parallel",
@@ -273,32 +280,56 @@ func ToolboxRows() []ToolboxRow {
 			Replaces:   "shell job control",
 		},
 		{
-			Operation:   "TLS certificate inspection and expiry",
+			Operation:   "TLS",
 			Display:     "`sdtx cert inspect|expiry --host <host> | --file <pem>`",
 			Executable:  toolboxExecutableUtils,
 			Command:     "cert",
 			Subcommands: []string{"inspect", "expiry"},
-			Flags:       []string{"host", "file"},
-			Replaces:    "manual TLS certificate inspection",
+			Flags:       []string{toolboxFlagHost, "file"},
+			Replaces:    "manual inspection",
 		},
 		{
-			Operation:  "DNS lookup",
+			Operation:  "DNS",
 			Display:    "`sdtx dns --host <host> [--type A|AAAA|MX|TXT|CNAME|NS|PTR]`",
 			Executable: toolboxExecutableUtils,
 			Command:    "dns",
-			Flags:      []string{"host", "type"},
-			Replaces:   "separate DNS lookup tools",
+			Flags:      []string{toolboxFlagHost, "type"},
+			Replaces:   "lookup tools",
 		},
 		{
-			Operation:  "TCP port availability",
+			Operation:  "ports",
 			Display:    "`sdtx port --host <host> --port <port> [--timeout 5s]`",
 			Executable: toolboxExecutableUtils,
 			Command:    "port",
-			Flags:      []string{"host", "port", "timeout"},
-			Replaces:   "manual TCP connection checks",
+			Flags:      []string{toolboxFlagHost, "port", "timeout"},
+			Replaces:   "connection checks",
 		},
 		{
-			Operation:  "colour contrast",
+			Operation:  "utilities",
+			Display:    "`sdtx b32|b64|b64url|bytes|hex|conv|extract|json|html|regexp|gzip|gunzip`",
+			Executable: toolboxExecutableUtils,
+			Command:    "b32",
+			Related:    []string{"b64", "b64url", "bytes", "hex", "conv", "extract", "json", "html", "regexp", "gzip", "gunzip"},
+			Replaces:   toolboxReplaceHostTools,
+		},
+		{
+			Operation:  "credentials",
+			Display:    "`sdtx bcrypt|hmac|jwt|keypair|password|sign|verify|totp`",
+			Executable: toolboxExecutableUtils,
+			Command:    "bcrypt",
+			Related:    []string{"hmac", "jwt", "keypair", "password", "sign", "verify", "totp"},
+			Replaces:   toolboxReplaceHostTools,
+		},
+		{
+			Operation:  "utility commands",
+			Display:    "`sdtx qrcode|vman|template|tokens|truncate|env`",
+			Executable: toolboxExecutableUtils,
+			Command:    "qrcode",
+			Related:    []string{"vman", "template", "tokens", "truncate", "env"},
+			Replaces:   toolboxReplaceHostTools,
+		},
+		{
+			Operation:  "contrast",
 			Display:    "`sdtx color contrast <fg> <bg>`",
 			Executable: toolboxExecutableUtils,
 			Command:    "color",
@@ -308,7 +339,7 @@ func ToolboxRows() []ToolboxRow {
 			Replaces: "a calculator",
 		},
 		{
-			Operation:  "image size and pixel diff",
+			Operation:  "images",
 			Display:    "`sdtx image inspect|diff`",
 			Executable: toolboxExecutableUtils,
 			Command:    "image",
@@ -316,35 +347,35 @@ func ToolboxRows() []ToolboxRow {
 				"inspect",
 				"diff",
 			},
-			Replaces: "`magick`/`sharp`",
+			Replaces: "image tools",
 		},
 		{
-			Operation: "manage recipient profiles",
+			Operation: "profiles",
 			Display:   "`sdt material profile create|check <id> <revision>`",
 			Command:   toolboxCmdMaterial,
 			Path:      []string{toolboxCmdMaterial, "profile"},
-			Replaces:  "manual YAML",
+			Replaces:  "YAML edits",
 		},
 		{
-			Operation: "export a syllabus ZIP",
+			Operation: "syllabus",
 			Display:   "`sdt material package export <syllabus-id>`",
 			Command:   toolboxCmdMaterial,
 			Path:      []string{toolboxCmdMaterial, "package"},
-			Replaces:  "manual ZIP",
+			Replaces:  "ZIP tools",
 		},
 		{
-			Operation: "material/asset privacy",
+			Operation: "privacy",
 			Display:   "`sdt material privacy set|asset`",
 			Command:   toolboxCmdMaterial,
 			Path:      []string{toolboxCmdMaterial, "privacy"},
-			Replaces:  "manual edits",
+			Replaces:  "edits",
 		},
 		{
-			Operation: "manage source-linked briefs",
+			Operation: "briefs",
 			Display:   "`sdt material brief create|check|bind <material-id> <revision>`",
 			Command:   toolboxCmdMaterial,
 			Path:      []string{toolboxCmdMaterial, "brief"},
-			Replaces:  "manual YAML",
+			Replaces:  "YAML edits",
 		},
 	}
 }
@@ -355,7 +386,7 @@ func ToolboxRows() []ToolboxRow {
 func ToolboxMarkdown() string {
 	var b strings.Builder
 	b.WriteString("### Toolbox — what goes through `sdt`\n\n")
-	b.WriteString("Pick by the operation; if the verb cannot, use the host tool and say so.\n\n")
+	b.WriteString("Choose the verb; if unavailable, name the host tool.\n\n")
 	b.WriteString("| Need | Verb | Instead of |\n")
 	b.WriteString("|---|---|---|\n")
 	for _, row := range ToolboxRows() {

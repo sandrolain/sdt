@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sandrolain/sdt/internal/mdindex"
+	"github.com/sandrolain/sdt/internal/tokenestimate"
 )
 
 // agent doctor: a report-only health check for the SDT-managed workspace. It
@@ -223,7 +224,7 @@ func measureContextBaseline(path string, isDir bool) (files, bytes, lines, token
 	measure := func(b []byte) {
 		bytes += len(b)
 		lines += strings.Count(string(b), "\n")
-		tokens += CountTokens(string(b), resolveModelFamily(defaultModel))
+		tokens += tokenestimate.Count(string(b), tokenestimate.ResolveModelFamily(tokenestimate.DefaultModel))
 	}
 	if isDir {
 		entries, err := os.ReadDir(path)

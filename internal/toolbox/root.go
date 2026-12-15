@@ -18,7 +18,7 @@ var rootCmd = &cobra.Command{
 	Short: "Standalone developer utilities",
 	Long:  "Standalone developer utilities that do not load SDT project configuration or corpus data.",
 	PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
-		format := getStringFlag(cmd, "log-format", true)
+		format := getStringFlag(cmd, "log-format", false)
 		if format != "text" && format != "json" {
 			return fmt.Errorf("invalid --log-format %q: use text or json", format)
 		}
@@ -137,7 +137,18 @@ func getInputString(cmd *cobra.Command, args []string) string {
 	return string(getInputBytes(cmd, args))
 }
 
+func getInputBytesRequired(cmd *cobra.Command, args []string) []byte {
+	data := getInputBytes(cmd, args)
+	if len(data) == 0 {
+		exitWithError(cmd, fmt.Errorf("primary command input should not be empty"))
+	}
+	return data
+}
+
 func getBoolFlag(cmd *cobra.Command, name string, required bool) bool {
+	if required {
+		requireFlag(cmd, name)
+	}
 	value, err := cmd.Flags().GetBool(name)
 	if err != nil && required {
 		exitWithError(cmd, err)
@@ -146,6 +157,9 @@ func getBoolFlag(cmd *cobra.Command, name string, required bool) bool {
 }
 
 func getStringFlag(cmd *cobra.Command, name string, required bool) string {
+	if required {
+		requireFlag(cmd, name)
+	}
 	value, err := cmd.Flags().GetString(name)
 	if err != nil && required {
 		exitWithError(cmd, err)
@@ -154,7 +168,32 @@ func getStringFlag(cmd *cobra.Command, name string, required bool) string {
 }
 
 func getIntFlag(cmd *cobra.Command, name string, required bool) int {
+	if required {
+		requireFlag(cmd, name)
+	}
 	value, err := cmd.Flags().GetInt(name)
+	if err != nil && required {
+		exitWithError(cmd, err)
+	}
+	return value
+}
+
+func getUintFlag(cmd *cobra.Command, name string, required bool) uint {
+	if required {
+		requireFlag(cmd, name)
+	}
+	value, err := cmd.Flags().GetUint(name)
+	if err != nil && required {
+		exitWithError(cmd, err)
+	}
+	return value
+}
+
+func getBytesBase64Flag(cmd *cobra.Command, name string, required bool) []byte {
+	if required {
+		requireFlag(cmd, name)
+	}
+	value, err := cmd.Flags().GetBytesBase64(name)
 	if err != nil && required {
 		exitWithError(cmd, err)
 	}

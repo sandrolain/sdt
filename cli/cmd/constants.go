@@ -9,6 +9,8 @@ const (
 	formatText = "text"
 	formatJSON = "json"
 	formatYAML = "yaml"
+	fmtJSON    = "json"
+	fmtYAML    = "yaml"
 
 	// Subcommand names used in multiple command files.
 	cmdDec     = "dec"
@@ -28,15 +30,6 @@ const (
 	typeString                   = "string"
 	typeInt                      = "int"
 	typeStringArray              = "stringArray"
-
-	// PEM block type headers.
-	pemTypeRSAPrivateKey = "RSA PRIVATE KEY"
-	pemTypePrivateKey    = "PRIVATE KEY"
-	pemTypePublicKey     = "PUBLIC KEY"
-
-	// cmdNameHTTP is shared by the standalone HTTP client and time formatter.
-	cmdNameHTTP  = "http"
-	imageCmdName = "image"
 
 	// SDT project config file name.
 	sdtConfigFile = ".sdt.yaml"
