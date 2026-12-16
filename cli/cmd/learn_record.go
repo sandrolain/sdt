@@ -63,7 +63,10 @@ WHEN NOT — you are about to check an answer: the check is read-only, and only 
 you decide afterwards is recorded here.
 
 RETURNS — what was written to context/learning/learner.yaml. Provenance is explicit:
-` + "`--basis`" + ` defaults to inferred (the weaker claim). An unknown concept fails.
+` + "`--basis`" + ` says where the grade came from: observed when a deterministic rule graded the
+learner's own response (` + "`sdt learn answer`" + `), inferred when it is a judgement (a rubric, an
+agent, a self-rating). Empty means inferred, the weaker claim; any other value fails. An unknown
+concept fails.
 
 A graded call (` + "`--grade --item`" + `) is the only way an assessment is written,
 because it is the only one that carries the attempt and the date: the grade sets the
@@ -322,6 +325,18 @@ func learnUnderstandingFor(grade string, hint int, durableEvidence bool) string 
 	}
 }
 
+// learnRecordBasis resolves --basis. Only the two values of learn.Basis are
+// accepted: an unknown value is an error, not a silent downgrade to inferred.
+func learnRecordBasis(value string) (string, error) {
+	switch strings.TrimSpace(value) {
+	case "", learn.BasisInferred:
+		return learn.BasisInferred, nil
+	case learn.BasisObserved:
+		return learn.BasisObserved, nil
+	}
+	return "", fmt.Errorf("--basis must be %s or %s, got %q", learn.BasisObserved, learn.BasisInferred, value)
+}
+
 // learnRecordAssess upserts the concept record and stamps the assessment. An
 // assessment comes from a graded answer alone: the grade sets the standing —
 // capped at partial on a first or hinted answer, so one answer never implies
@@ -337,9 +352,9 @@ func learnRecordAssess(st *learn.State, bld *contextwiki.Builder, p *contextwiki
 		rec = &learn.Concept{ID: learn.ConceptID(p.ID), Wiki: p.ID}
 		st.Concepts = append(st.Concepts, *rec)
 	}
-	basis := getStringFlag(cmd, "basis", false)
-	if basis != learn.BasisObserved {
-		basis = learn.BasisInferred // the weaker claim is the default
+	basis, err := learnRecordBasis(getStringFlag(cmd, "basis", false))
+	if err != nil {
+		return nil, false, err
 	}
 	if grade.Grade != "" {
 		if err := learnRecordGradeAttempt(rec, bld, p, grade, cmd, now, basis); err != nil {
@@ -652,7 +667,7 @@ func init() {
 	f.String("item", "", "Item id the answer was given on (required with --grade)")
 	f.String("response", "", "Complete learner response to retain with the attempt (local learner state)")
 	f.Int("hint", 0, "Hint rung the answer needed, 0 for none (caps the standing)")
-	f.String("basis", "", "Provenance of the rating: observed or inferred (default inferred)")
+	f.String("basis", "", "Provenance of the grade: observed (a deterministic rule graded the learner's own response) or inferred (a judgement: rubric, agent, self-rating); default inferred")
 	f.String("misconception", "", "Open misconception to record, as the learner stated it")
 	f.String("misconception-kind", "", "Typed half of the misconception: "+strings.Join(learn.MisconceptionKinds(), ", "))
 	f.StringArray("confused-with", nil, "Wiki id of the concept it was mistaken for (repeatable)")

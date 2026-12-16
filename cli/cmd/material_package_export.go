@@ -21,6 +21,7 @@ import (
 	"github.com/sandrolain/sdt/internal/materialbrief"
 	"github.com/sandrolain/sdt/internal/materialpackage"
 	"github.com/sandrolain/sdt/internal/materialprofile"
+	"github.com/sandrolain/sdt/internal/metacomp"
 )
 
 var materialPackageCmd = &cobra.Command{
@@ -290,7 +291,14 @@ func (w *syllabusPackageWriter) addQTI(lessonID, assessmentDigest, privacy strin
 		w.exclusions = append(w.exclusions, materialpackage.Exclusion{ID: "qti:" + lessonID, Reason: "assessment has no supported closed-answer QTI interaction"})
 		return nil
 	}
-	archive, err := qtiPackageForConcept(rootCmd, lessonID)
+	// One open item must not drop the whole bank: the closed-answer items travel,
+	// and each open item is named in the manifest as left out.
+	for _, item := range items {
+		if item.Interaction == "" {
+			w.exclusions = append(w.exclusions, materialpackage.Exclusion{ID: "qti:" + lessonID + "#" + item.ID, Reason: "open item has no closed-answer QTI interaction"})
+		}
+	}
+	archive, err := qtiPackageForConceptOptions(rootCmd, lessonID, true)
 	if err != nil {
 		w.exclusions = append(w.exclusions, materialpackage.Exclusion{ID: "qti:" + lessonID, Reason: err.Error()})
 		return nil
@@ -338,6 +346,10 @@ func (w *syllabusPackageWriter) addMaterial(ref materialFile) error {
 		return nil
 	}
 	if !w.resolveMaterialBrief(ref, materialID) {
+		return nil
+	}
+	if reason := materialCriticBlock(ref.Metadata); reason != "" {
+		w.exclusions = append(w.exclusions, materialpackage.Exclusion{ID: "material:" + materialID, Reason: reason})
 		return nil
 	}
 	privacy, clearance, err := packagePrivacyFromMaterial(ref.Metadata, materialArtifactGuide)
@@ -397,6 +409,21 @@ func packageMaterialReadiness(ref materialFile) (materialStatusRow, string) {
 	}
 	row := rows[0]
 	return row, packageMaterialReadinessReason(row)
+}
+
+// materialCriticBlock says why a guide's critic verdict stops its delivery. An
+// unresolved verdict ("da rivedere") blocks the package unless the companion
+// records a motivated override under review.cycle.critic_override.reason.
+func materialCriticBlock(doc metacomp.Document) string {
+	cycle := metadataMap(metadataMap(doc["review"])["cycle"])
+	critic := strings.TrimSpace(metadataString(cycle["critic"]))
+	if !strings.Contains(strings.ToLower(critic), "da rivedere") {
+		return ""
+	}
+	if strings.TrimSpace(metadataString(metadataMap(cycle["critic_override"])["reason"])) != "" {
+		return ""
+	}
+	return "critic verdict is unresolved (da rivedere): deliver only with review.cycle.critic_override.reason"
 }
 
 func packageMaterialReadinessReason(row materialStatusRow) string {

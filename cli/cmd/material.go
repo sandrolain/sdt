@@ -677,6 +677,11 @@ func checkMaterialContents(path, content string, pages *contextwiki.Builder) []m
 		findings = append(findings, materialFinding{Path: filepath.ToSlash(path), Line: 1,
 			Message: "frontmatter is not at the start: the material header or a blank line displaces it, so Marp renders an empty first slide"})
 	}
+	if !isDeck {
+		for _, finding := range materialSentenceFindings(lines) {
+			findings = append(findings, materialFinding{Path: filepath.ToSlash(path), Line: finding.Line, Message: finding.Message})
+		}
+	}
 	for i, line := range lines {
 		for _, message := range materialLineFindings(line, isDeck) {
 			findings = append(findings, materialFinding{Path: filepath.ToSlash(path), Line: i + 1, Message: message})
@@ -722,3 +727,46 @@ func materialLineFindings(line string, isDeck bool) []string {
 		return nil
 	}
 }
+
+// materialMaxSentenceWords is the sentence limit of instructions/material.md
+// ("sentences under 25 words, one idea each").
+const materialMaxSentenceWords = 25
+
+type materialSentenceFinding struct {
+	Line    int
+	Message string
+}
+
+// materialSentenceFindings reports every prose sentence longer than the limit.
+// Headings, table rows, list markers, fenced blocks and HTML comments are not
+// prose and are skipped; a sentence ends at ., ! or ? followed by a space or
+// the end of its line, so decimals such as 0,0556 and ranges stay whole.
+func materialSentenceFindings(lines []string) []materialSentenceFinding {
+	var findings []materialSentenceFinding
+	inFence := false
+	for i, raw := range lines {
+		trimmed := strings.TrimSpace(raw)
+		if strings.HasPrefix(trimmed, "```") {
+			inFence = !inFence
+			continue
+		}
+		if inFence || trimmed == "" || strings.HasPrefix(trimmed, "#") ||
+			strings.HasPrefix(trimmed, "|") || strings.HasPrefix(trimmed, "<!--") {
+			continue
+		}
+		prose := materialListMarker.ReplaceAllString(trimmed, "")
+		for _, sentence := range materialSentenceEnd.Split(prose, -1) {
+			words := len(strings.Fields(sentence))
+			if words > materialMaxSentenceWords {
+				findings = append(findings, materialSentenceFinding{Line: i + 1,
+					Message: fmt.Sprintf("sentence of %d words exceeds %d", words, materialMaxSentenceWords)})
+			}
+		}
+	}
+	return findings
+}
+
+var (
+	materialListMarker  = regexp.MustCompile(`^(?:[-*]|\d+\.)\s+`)
+	materialSentenceEnd = regexp.MustCompile(`[.!?]+(?:\s+|$)`)
+)

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -202,7 +203,9 @@ func bindMaterialBrief(materialID, revision string) error {
 	if err != nil {
 		return fmt.Errorf("material %s has no valid header: %w", materialID, err)
 	}
-	canonicalID := strings.TrimPrefix(header.Syllabus, "syllabi/") + "/" + header.Concept + "." + header.Lang
+	// The guide file is named after the concept's last segment, as materialIDFor
+	// derives it from the path: software-architect/bounded-context.it.
+	canonicalID := strings.TrimPrefix(header.Syllabus, "syllabi/") + "/" + path.Base(header.Concept) + "." + header.Lang
 	if canonicalID != materialID {
 		return fmt.Errorf("material id %q does not match its header identity %q", materialID, canonicalID)
 	}
