@@ -1034,6 +1034,33 @@ func TestWikiLintClaimWithoutStableID(t *testing.T) {
 	}
 }
 
+// TestWikiLintClaimFields: a mechanism or counter-case field cites its span or is the
+// explicit `n/a — <reason>` form; a bare `n/a` and an uncited field are reported.
+func TestWikiLintClaimFields(t *testing.T) {
+	setupContextProject(t)
+	enableFrontmatterFamilies(t, "maturity", "verified")
+	wikiSourceDirs(t)
+	writeCtxDoc(t, "context/wiki/fields.md", firstPageFixture("fields", "Fields")+
+		"## Claims\n\n1. a {#claim-1} <!-- c-aaaaaaaa --> (refs/spec.md@a:1)\n"+
+		"   - mechanism: it works because of b. (refs/spec.md@abc12345:2)\n"+
+		"   - counter_case: n/a — a definition has no failure case.\n"+
+		"2. b {#claim-2} <!-- c-bbbbbbbb --> (refs/spec.md@a:3)\n"+
+		"   - mechanism: no citation here\n"+
+		"   - counter_case: n/a\n")
+	out := wikiLintWarning(t)
+	for _, want := range []string{
+		"claim {#claim-2} has a mechanism with no refs/ citation",
+		"claim {#claim-2} marks its counter_case `n/a` without a reason",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("expected %q, got:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "claim {#claim-1} has a") || strings.Contains(out, "claim {#claim-1} marks") {
+		t.Errorf("claim 1 is well formed and must not be reported:\n%s", out)
+	}
+}
+
 // TestWikiLintDuplicateClaimIDOnOnePage: an id is page-scoped, so the same id
 // twice on one page is ambiguous and CRITICAL; the same id on two pages is not.
 func TestWikiLintDuplicateClaimIDOnOnePage(t *testing.T) {
@@ -1085,5 +1112,21 @@ func TestWikiLintClaimLineage(t *testing.T) {
 				t.Errorf("expected %q, got:\n%s", tc.want, out)
 			}
 		})
+	}
+}
+
+// TestWikiTermsIgnoreClaimFieldLines: a mechanism or counter-case line under a term claim
+// belongs to that claim, so the Terms parser must not read it as a term of its own.
+func TestWikiTermsIgnoreClaimFieldLines(t *testing.T) {
+	body := "## Terms\n\n" +
+		"- {#claim-1} <!-- c-aaaaaaaa --> **Term** — a definition. (refs/spec.md@abc12345:3)\n" +
+		"   - mechanism: why it holds. (refs/spec.md@abc12345:4)\n" +
+		"   - counter_case: n/a — a definition has no failure case.\n"
+	entries := parseTermEntries(body)
+	if len(entries) != 1 {
+		t.Fatalf("expected one term entry, got %d: %+v", len(entries), entries)
+	}
+	if len(entries[0].Missing) != 0 {
+		t.Errorf("the term is complete, got missing %v", entries[0].Missing)
 	}
 }

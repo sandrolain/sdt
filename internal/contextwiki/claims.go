@@ -42,12 +42,59 @@ var claimListMarkerRegexp = regexp.MustCompile(`(?m)^[ \t]*(?:[0-9]+[.)]|[-*+])[
 
 // Claim is one claim of a page: its readable number, its stable id, the line its
 // anchor sits on, the normalized text the digest is taken over, and the digest.
+//
+// A claim may carry two optional fields on the indented lines right under it: the
+// mechanism that makes the statement true and the counter-case where it fails.
+// They are read apart from the statement, so adding or rewording one never moves
+// the claim's own digest; each has a digest of its own that a brief pins.
 type Claim struct {
 	Number int    `json:"number" yaml:"number"`
 	ID     string `json:"id,omitempty" yaml:"id,omitempty"`
 	Line   int    `json:"line" yaml:"line"`
 	Text   string `json:"text" yaml:"text"`
 	Digest string `json:"digest" yaml:"digest"`
+	// Mechanism and CounterCase are the normalized texts of the two optional fields
+	// ("" when absent); the digests are taken over those texts.
+	Mechanism         string `json:"mechanism,omitempty" yaml:"mechanism,omitempty"`
+	MechanismDigest   string `json:"mechanism_digest,omitempty" yaml:"mechanism_digest,omitempty"`
+	CounterCase       string `json:"counter_case,omitempty" yaml:"counter_case,omitempty"`
+	CounterCaseDigest string `json:"counter_case_digest,omitempty" yaml:"counter_case_digest,omitempty"`
+	// MechanismCited and CounterCaseCited say whether the field's own lines carry a
+	// hash-anchored citation; the lint reads them, nothing else does.
+	MechanismCited   bool `json:"-" yaml:"-"`
+	CounterCaseCited bool `json:"-" yaml:"-"`
+}
+
+// Claim field names, as written on the line and as a brief source kind.
+const (
+	FieldMechanism   = "mechanism"
+	FieldCounterCase = "counter_case"
+)
+
+// claimFieldRegexp matches the first line of a claim field: an indented list item
+// naming the field. `counter-case` is accepted beside `counter_case`.
+var claimFieldRegexp = regexp.MustCompile(`^[ \t]+[-*+][ \t]+(mechanism|counter[-_]case)[ \t]*:[ \t]*(.*)$`)
+
+// claimFieldContinuation matches a wrapped line of a field: indented, not a new
+// list item and not a claim anchor.
+var claimFieldContinuation = regexp.MustCompile(`^[ \t]{2,}[^ \t\-*+]`)
+
+// IsClaimFieldLine reports whether a line is the first line of a claim field, an indented
+// `- mechanism:` or `- counter_case:` item. Readers that walk a section's list items, such as
+// the `## Terms` parser, skip these lines: a field belongs to the claim above it.
+func IsClaimFieldLine(line string) bool { return claimFieldRegexp.MatchString(line) }
+
+// FieldNotApplicable reports whether a field text is the explicit "not applicable"
+// form, `n/a` followed by a reason, and returns the reason. A bare `n/a` is
+// reported as not applicable with an empty reason, which a caller treats as a
+// defect: the point of the form is the reason.
+func FieldNotApplicable(text string) (bool, string) {
+	t := strings.TrimSpace(text)
+	if len(t) < 3 || !strings.EqualFold(t[:3], "n/a") {
+		return false, ""
+	}
+	rest := strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(t[3:]), "—–-:"))
+	return true, rest
 }
 
 // Claims reads a page body's claims in document order. A claim's block runs from
@@ -71,16 +118,52 @@ func Claims(body string) []Claim {
 			number = 0
 		}
 		text := NormalizeClaimBlock(block)
-		claims = append(claims, Claim{
+		claim := Claim{
 			Number: number,
 			ID:     claimIDOf(block),
 			Line:   line + 1,
 			Text:   text,
 			Digest: ClaimDigest(text),
-		})
-		previousEnd = line
+		}
+		end := readClaimFields(lines, line, &claim)
+		claims = append(claims, claim)
+		previousEnd = end
 	}
 	return claims
+}
+
+// readClaimFields reads the mechanism and counter-case lines that follow the claim's
+// anchor line, fills the claim and returns the index of the last line they used (the
+// anchor line itself when there are none), so the next claim's block starts after them.
+func readClaimFields(lines []string, anchorLine int, claim *Claim) int {
+	end := anchorLine
+	i := anchorLine + 1
+	for i < len(lines) {
+		m := claimFieldRegexp.FindStringSubmatch(lines[i])
+		if m == nil {
+			break
+		}
+		name := FieldMechanism
+		if strings.HasPrefix(m[1], "counter") {
+			name = FieldCounterCase
+		}
+		value := m[2]
+		i++
+		for i < len(lines) && claimFieldContinuation.MatchString(lines[i]) && !ClaimRegexp.MatchString(lines[i]) {
+			value += " " + strings.TrimSpace(lines[i])
+			i++
+		}
+		text := NormalizeClaimBlock(value)
+		cited := claimCitationRegexp.MatchString(value)
+		switch name {
+		case FieldMechanism:
+			claim.Mechanism, claim.MechanismDigest, claim.MechanismCited = text, ClaimDigest(text), cited
+		default:
+			claim.CounterCase, claim.CounterCaseDigest, claim.CounterCaseCited = text, ClaimDigest(text), cited
+		}
+		end = i - 1
+	}
+	return end
 }
 
 // Claims returns the page's claims.

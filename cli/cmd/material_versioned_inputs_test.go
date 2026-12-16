@@ -140,3 +140,56 @@ func TestMaterialBriefBindPreservesReviewCompanion(t *testing.T) {
 		t.Fatalf("review record changed: %#v", review)
 	}
 }
+
+const exerciseBriefFixture = `schema_version: "1"
+id: architect/alpha.it
+revision: "3"
+title: Alpha guide
+outcome: Classify an activity.
+content_scope:
+  - "claim c-aaaaaaaa: the first claim"
+forms: [conceptual-explanation]
+length:
+  min_words: 100
+  max_words: 300
+sources:
+  - kind: claim
+    ref: architecture/alpha#c-aaaaaaaa
+    version: 6e03516d0162
+  - kind: mechanism
+    ref: architecture/alpha#c-aaaaaaaa
+    version: 111111111111
+  - kind: case
+    ref: practice/alpha#exercise-1
+    version: 222222222222
+overrides: []
+teaching_examples: []
+explanations:
+  - claim: architecture/alpha#c-aaaaaaaa
+    reason: because of the mechanism.
+exercise_data:
+  - exercise: delivery times
+    source: practice/alpha#exercise-1
+    data:
+      - building it costs about 40.000 euros a year
+    expected: generic subdomain
+`
+
+func TestMaterialBriefExerciseCheckReadsTheGuideSection(t *testing.T) {
+	setupContextProject(t)
+	execute(t, materialBriefCreateCmd, []byte(exerciseBriefFixture), "architect/alpha.it", "3")
+	guideRel := "context/renders/materials/architect/alpha.it.md"
+
+	writeCtxDoc(t, guideRel, "# Alpha\n\n## Esercizio\n\nBuilding it costs 40.000 euros a year. Classify it.\n\n## Soluzione\n\nGeneric subdomain.\n")
+	out := string(execute(t, materialBriefExerciseCheckCmd, nil, "architect/alpha.it", "3"))
+	if !strings.Contains(out, "rests on the data of brief 3") {
+		t.Fatalf("a faithful exercise must pass, got %q", out)
+	}
+
+	// The answer is in the exercise and a number the brief never recorded appears: both are findings.
+	writeCtxDoc(t, guideRel, "# Alpha\n\n## Esercizio\n\nBuilding it costs 90.000 euros a year, so it is a generic subdomain.\n\n## Soluzione\n\nGeneric subdomain.\n")
+	shouldExitWithCode(t, 1, func() string {
+		_ = execute(t, materialBriefExerciseCheckCmd, nil, "architect/alpha.it", "3")
+		return ""
+	})
+}

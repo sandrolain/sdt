@@ -13,6 +13,7 @@ import (
 	"github.com/goccy/go-yaml"
 	"github.com/spf13/cobra"
 
+	"github.com/sandrolain/sdt/internal/contextwiki"
 	"github.com/sandrolain/sdt/internal/contextwrite"
 	"github.com/sandrolain/sdt/internal/materialbrief"
 	"github.com/sandrolain/sdt/internal/materialprofile"
@@ -144,6 +145,13 @@ var materialBriefCheckCmd = &cobra.Command{
 				return
 			}
 		}
+		if findings := brief.VerifySources(materialBriefLookups(root)); len(findings) > 0 {
+			for _, f := range findings {
+				outputString(cmd, "- "+f+"\n")
+			}
+			exitWithError(cmd, fmt.Errorf("%d source finding(s): brief %s@%s no longer rests on the live corpus", len(findings), brief.ID, brief.Revision))
+			return
+		}
 		switch getFormat(cmd) {
 		case fmtJSON:
 			data, err := json.MarshalIndent(brief, "", "  ")
@@ -174,6 +182,87 @@ var materialBriefBindCmd = &cobra.Command{
 		}
 		outputString(cmd, fmt.Sprintf("bound material %s to brief revision %s\n", args[0], args[1]))
 	},
+}
+
+// materialBriefLookups gives materialbrief.VerifySources the live wiki and the practice notes.
+func materialBriefLookups(root string) materialbrief.Lookups {
+	wiki, _, err := contextwiki.LoadWiki(filepath.Join(root, filepath.FromSlash(sdtWikiDir)))
+	return materialbrief.Lookups{
+		Claim: func(page, claimID string) (materialbrief.ClaimFields, bool) {
+			if err != nil || wiki == nil {
+				return materialbrief.ClaimFields{}, false
+			}
+			p := wiki.Resolve(page)
+			if p == nil {
+				return materialbrief.ClaimFields{}, false
+			}
+			for _, c := range p.Claims() {
+				if c.ID == claimID {
+					return materialbrief.ClaimFields{Digest: c.Digest, MechanismDigest: c.MechanismDigest, CounterCaseDigest: c.CounterCaseDigest}, true
+				}
+			}
+			return materialbrief.ClaimFields{}, false
+		},
+		Practice: func(ref string) (string, error) {
+			name, ok := strings.CutPrefix(ref, "practice/")
+			if !ok || name == "" || strings.ContainsAny(name, "/\\") || strings.Contains(name, "..") {
+				return "", fmt.Errorf("case source %q is not a practice note reference", ref)
+			}
+			data, readErr := os.ReadFile(filepath.Join(root, "context", "learning", "practice", name+".practice.md")) //#nosec G304 -- name is validated above
+			if readErr != nil {
+				return "", fmt.Errorf("read practice note %s: %w", ref, readErr)
+			}
+			return string(data), nil
+		},
+	}
+}
+
+var materialBriefExerciseCheckCmd = &cobra.Command{
+	Use:   "exercise-check <material-id> <revision>",
+	Short: "Check that the guide's exercise uses only the data of the brief and does not give its answer",
+	Args:  cobra.ExactArgs(2),
+	Run: func(cmd *cobra.Command, args []string) {
+		findings, err := materialExerciseFindings(args[0], args[1], getStringFlag(cmd, "section", false))
+		if err != nil {
+			exitWithError(cmd, err)
+			return
+		}
+		if len(findings) > 0 {
+			for _, f := range findings {
+				outputString(cmd, "- "+f+"\n")
+			}
+			exitWithError(cmd, fmt.Errorf("%d exercise finding(s): the exercise does not rest on the brief's data", len(findings)))
+			return
+		}
+		outputString(cmd, fmt.Sprintf("exercise of %s rests on the data of brief %s\n", args[0], args[1]))
+	},
+}
+
+// materialExerciseFindings reads the brief and the guide's exercise section and returns what the
+// exercise does beyond the brief's data (materialbrief.ExerciseFindings). The guide is the file the
+// material lane keeps for the material id; the section is the heading the exercise sits under.
+func materialExerciseFindings(materialID, revision, section string) ([]string, error) {
+	if !materialbrief.ValidMaterialID(materialID) {
+		return nil, fmt.Errorf("invalid material id %q", materialID)
+	}
+	root := sdtProjectRoot()
+	if root == "" {
+		root = "."
+	}
+	brief, err := materialbrief.Read(root, materialID, revision)
+	if err != nil {
+		return nil, err
+	}
+	guide := filepath.Join(root, "context", "renders", "materials", filepath.FromSlash(materialID)+sdtMarkdownExt)
+	data, err := os.ReadFile(guide) //#nosec G304 -- material id is validated and rooted in the material lane
+	if err != nil {
+		return nil, fmt.Errorf("read material %s: %w", materialID, err)
+	}
+	text := sectionOf(string(data), section)
+	if strings.TrimSpace(text) == "" {
+		return nil, fmt.Errorf("material %s has no %q section to check", materialID, section)
+	}
+	return brief.ExerciseFindings(text), nil
 }
 
 func bindMaterialBrief(materialID, revision string) error {
@@ -257,6 +346,7 @@ func bindMaterialBrief(materialID, revision string) error {
 
 func init() {
 	materialProfileCmd.AddCommand(materialProfileCreateCmd, materialProfileCheckCmd)
-	materialBriefCmd.AddCommand(materialBriefCreateCmd, materialBriefCheckCmd, materialBriefBindCmd)
+	materialBriefExerciseCheckCmd.Flags().String("section", "Esercizio", "Heading of the guide section that holds the exercise")
+	materialBriefCmd.AddCommand(materialBriefCreateCmd, materialBriefCheckCmd, materialBriefBindCmd, materialBriefExerciseCheckCmd)
 	materialCmd.AddCommand(materialProfileCmd, materialBriefCmd)
 }

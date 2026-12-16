@@ -51,6 +51,7 @@ func lintWikiLint() []ctxLintIssue {
 	lintWikiSchema(b, bld.Pages)
 	lintWikiDuplicateKeys(b, bld.Pages)
 	lintWikiClaims(b, bld.Pages)
+	lintWikiClaimFields(b, bld.Pages)
 	lintClaimLineage(b, bld.Pages)
 	lintSourceClassification(b, bld.Pages)
 	for _, p := range bld.Pages {
@@ -285,6 +286,38 @@ func lintWikiClaims(b *wikiIssueBuilder, pages []*contextwiki.Page) {
 	}
 }
 
+// lintWikiClaimFields checks the optional mechanism and counter-case fields of a
+// claim: a field states its reason and cites the span it comes from, or it is the
+// explicit `n/a — <reason>` form. A field without either is a WARNING, because a
+// brief pins its digest and teaches from it.
+func lintWikiClaimFields(b *wikiIssueBuilder, pages []*contextwiki.Page) {
+	for _, p := range pages {
+		for _, c := range p.Claims() {
+			fields := []struct {
+				name, text string
+				cited      bool
+			}{
+				{contextwiki.FieldMechanism, c.Mechanism, c.MechanismCited},
+				{contextwiki.FieldCounterCase, c.CounterCase, c.CounterCaseCited},
+			}
+			for _, f := range fields {
+				if f.text == "" {
+					continue
+				}
+				if na, reason := contextwiki.FieldNotApplicable(f.text); na {
+					if reason == "" {
+						b.add(p.Path, ctxLintWarning, "claim {#claim-%d} marks its %s `n/a` without a reason", c.Number, f.name)
+					}
+					continue
+				}
+				if !f.cited {
+					b.add(p.Path, ctxLintWarning, "claim {#claim-%d} has a %s with no refs/ citation", c.Number, f.name)
+				}
+			}
+		}
+	}
+}
+
 // termEntry is one line of a page's `## Terms` section: the term, the claim that
 // defines it, and what the entry is missing. One parser serves the lint and the
 // glossary, so the check and the index can never disagree.
@@ -347,6 +380,9 @@ func parseTermEntries(body string) []termEntry {
 	for i, line := range strings.Split(section, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if !strings.HasPrefix(trimmed, "- ") && !strings.HasPrefix(trimmed, "* ") {
+			continue
+		}
+		if contextwiki.IsClaimFieldLine(line) {
 			continue
 		}
 		entry := termEntry{Line: base + i + 1, Text: trimmed}

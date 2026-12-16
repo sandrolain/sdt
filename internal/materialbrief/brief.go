@@ -37,6 +37,22 @@ type Brief struct {
 	ExerciseData []ExerciseData `yaml:"exercise_data,omitempty" json:"exercise_data,omitempty"`
 }
 
+// Source kinds a brief may cite. `mechanism` and `counter_case` point at the two optional
+// fields of a wiki claim: the ref is the claim's (`page#c-id`) and the version is the field's
+// own digest, so a reworded field makes the brief stale without moving the claim itself.
+const (
+	SourceClaim       = "claim"
+	SourceObjective   = "objective"
+	SourceCase        = "case"
+	SourceLesson      = "lesson"
+	SourceMechanism   = "mechanism"
+	SourceCounterCase = "counter_case"
+)
+
+// mechanismRevision is the first revision that must reach a mechanism or a counter-case for
+// every claim of the content scope, and a case source for every exercise.
+const mechanismRevision = 3
+
 // Explanation gives the reason and mechanism behind one claim of the content scope.
 type Explanation struct {
 	Claim  string `yaml:"claim" json:"claim"`
@@ -48,6 +64,10 @@ type ExerciseData struct {
 	Exercise string   `yaml:"exercise" json:"exercise"`
 	Data     []string `yaml:"data" json:"data"`
 	Expected string   `yaml:"expected" json:"expected"`
+	// Source names the case (a `case` source of the brief) the data and the expected answer
+	// come from. Required from revision 3: the exercise draws on a recorded case, never on
+	// what the writer made up while writing the prompt.
+	Source string `yaml:"source,omitempty" json:"source,omitempty"`
 }
 
 type ProfileRef struct {
@@ -150,7 +170,65 @@ func (b Brief) Validate(expectedID, expectedRevision string) error {
 	if err := validateTeachingExamples(b.Examples); err != nil {
 		return err
 	}
-	return validateTeachingBasis(b)
+	if err := validateTeachingBasis(b); err != nil {
+		return err
+	}
+	return validateMechanismBasis(b)
+}
+
+func isRevisionAtLeast(revision string, minimum int) bool {
+	n, err := strconv.Atoi(revision)
+	return err == nil && n >= minimum
+}
+
+var scopeClaimRegexp = regexp.MustCompile(`^claim (c-[a-z0-9]{8})\b`)
+
+// ScopeClaimIDs returns the claim ids the content scope names, in order. A scope line that is
+// not a `claim c-xxxxxxxx: ...` line names none.
+func (b Brief) ScopeClaimIDs() []string {
+	var ids []string
+	for _, line := range b.ContentScope {
+		if m := scopeClaimRegexp.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
+			ids = append(ids, m[1])
+		}
+	}
+	return ids
+}
+
+// validateMechanismBasis requires, from revision 3, that every claim of the content scope has a
+// mechanism or a counter-case source (a field that is explicitly `n/a — reason` still counts: the
+// brief pins it, and the wiki lint refuses an `n/a` without a reason), and that every exercise
+// names the case it draws on. Earlier revisions stay valid as they were written.
+func validateMechanismBasis(b Brief) error {
+	if !isRevisionAtLeast(b.Revision, mechanismRevision) {
+		return nil
+	}
+	reached := map[string]bool{}
+	cases := map[string]bool{}
+	for _, s := range b.Sources {
+		switch s.Kind {
+		case SourceMechanism, SourceCounterCase:
+			if _, id, ok := strings.Cut(s.Ref, "#"); ok {
+				reached[id] = true
+			}
+		case SourceCase:
+			cases[s.Ref] = true
+		}
+	}
+	for _, id := range b.ScopeClaimIDs() {
+		if !reached[id] {
+			return fmt.Errorf("brief revision %s: claim %s has no mechanism or counter_case source", b.Revision, id)
+		}
+	}
+	for i, d := range b.ExerciseData {
+		if strings.TrimSpace(d.Source) == "" {
+			return fmt.Errorf("exercise_data[%d] must name the case it draws on in source", i)
+		}
+		if !cases[d.Source] {
+			return fmt.Errorf("exercise_data[%d] source %q is not a case source of the brief", i, d.Source)
+		}
+	}
+	return nil
 }
 
 // validateTeachingBasis requires explanations and exercise data from revision 2 on. Revision 1
@@ -208,10 +286,15 @@ func validateLength(length Length) error {
 	return nil
 }
 
+var supportedSourceKinds = map[string]bool{
+	SourceClaim: true, SourceObjective: true, SourceCase: true, SourceLesson: true,
+	SourceMechanism: true, SourceCounterCase: true,
+}
+
 func validateSources(sources []Source) error {
 	seenSources := map[string]string{}
 	for i, source := range sources {
-		if source.Kind != "claim" && source.Kind != "objective" && source.Kind != "case" && source.Kind != "lesson" {
+		if !supportedSourceKinds[source.Kind] {
 			return fmt.Errorf("sources[%d] has unsupported kind %q", i, source.Kind)
 		}
 		if strings.TrimSpace(source.Ref) == "" || strings.TrimSpace(source.Version) == "" {

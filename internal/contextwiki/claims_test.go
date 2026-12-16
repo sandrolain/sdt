@@ -105,3 +105,66 @@ func TestMintClaimIDsSkipsAnEmptyGenerator(t *testing.T) {
 		t.Fatalf("a nil generator must leave the body alone, got:\n%s", got)
 	}
 }
+
+// TestClaimsReadsMechanismAndCounterCaseApartFromTheDigest pins the design of the
+// claim fields: they sit under the claim, they are read as fields, the claim's own
+// digest does not move when they are added, and the next claim's block does not
+// swallow them.
+func TestClaimsReadsMechanismAndCounterCaseApartFromTheDigest(t *testing.T) {
+	plain := "1. One fact. {#claim-1} <!-- c-aaaaaaaa -->\n2. Two fact. {#claim-2} <!-- c-bbbbbbbb -->\n"
+	withFields := "1. One fact. {#claim-1} <!-- c-aaaaaaaa -->\n" +
+		"   - mechanism: Because the cost\n     compounds. (refs/spec.md@abc12345:3-5)\n" +
+		"   - counter_case: A one-off task. (refs/spec.md@abc12345:6)\n" +
+		"2. Two fact. {#claim-2} <!-- c-bbbbbbbb -->\n" +
+		"   - counter-case: n/a — the statement is a definition.\n"
+	base := Claims(plain)
+	got := Claims(withFields)
+	if len(got) != 2 {
+		t.Fatalf("expected 2 claims, got %d", len(got))
+	}
+	for i := range got {
+		if got[i].Digest != base[i].Digest || got[i].Text != base[i].Text {
+			t.Errorf("claim %d: fields moved the statement: %+v vs %+v", i+1, got[i], base[i])
+		}
+	}
+	if want := "Because the cost compounds."; got[0].Mechanism != want {
+		t.Errorf("mechanism = %q, want %q", got[0].Mechanism, want)
+	}
+	if got[0].CounterCase != "A one-off task." || got[0].MechanismDigest == "" || got[0].CounterCaseDigest == "" {
+		t.Errorf("counter case or digests not read: %+v", got[0])
+	}
+	if got[1].Mechanism != "" || got[1].CounterCase == "" {
+		t.Errorf("second claim fields = %+v", got[1])
+	}
+	if got[0].MechanismDigest == got[0].CounterCaseDigest {
+		t.Errorf("two different texts must not share a digest")
+	}
+}
+
+func TestClaimFieldDigestIgnoresCitationAndMarkers(t *testing.T) {
+	a := "1. X. {#claim-1} <!-- c-aaaaaaaa -->\n   - mechanism: Why. (refs/spec.md@abc12345:3)\n"
+	b := "1. X. {#claim-1} <!-- c-aaaaaaaa -->\n   - mechanism: Why. (refs/spec.md@ffff9999:41)\n"
+	if Claims(a)[0].MechanismDigest != Claims(b)[0].MechanismDigest {
+		t.Errorf("re-pinning a field citation moved its digest")
+	}
+}
+
+func TestFieldNotApplicableNeedsAReason(t *testing.T) {
+	cases := []struct {
+		in     string
+		na     bool
+		reason string
+	}{
+		{"n/a — a definition has no failure case", true, "a definition has no failure case"},
+		{"N/A: reason here", true, "reason here"},
+		{"n/a", true, ""},
+		{"Because the cost compounds", false, ""},
+		{"", false, ""},
+	}
+	for _, c := range cases {
+		na, reason := FieldNotApplicable(c.in)
+		if na != c.na || reason != c.reason {
+			t.Errorf("FieldNotApplicable(%q) = %t, %q; want %t, %q", c.in, na, reason, c.na, c.reason)
+		}
+	}
+}
