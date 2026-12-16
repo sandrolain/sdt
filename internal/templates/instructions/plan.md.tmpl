@@ -59,14 +59,21 @@ keep a wave set navigable:
 - a plan that would ship nothing independently is not a wave — fold it into the
   wave it belongs to.
 
-## Bounded change (short path)
+## Analysis gate (skip criteria)
 
-A change with a known outcome, limited impact and easy reversal may use a compact
-plan without a separate analysis, even when it touches several files (for example,
-a predictable multi-file rename). A single file is not sufficient by itself: an
-uncertain migration needs analysis before implementation. So do consequential
-behavior, persistent data, significant dependencies or hard-to-reverse effects.
-The compact plan carries the intent, a 1-3 item checklist and the closeout.
+Analysis comes first. A plan may skip it only when all four criteria hold, and
+then its Constraints record `analysis skipped`:
+
+| # | Criterion |
+|---|---|
+| 1 | One obvious implementation; no option to choose |
+| 2 | One commit reverts it; no data migration |
+| 3 | No stored data, public API, schema or new dependency |
+| 4 | At most 3 files, inside one module |
+
+Any doubt means analysis. The file count never decides alone: an uncertain
+migration needs analysis even in one file. A skip keeps the same chain, with a
+1-3 item checklist and the closeout.
 
 ## Workflow (plan → execution)
 
@@ -84,9 +91,8 @@ to **split** a plan across parallel streams or sub-agents:
   files are created as part of execution, when the plan is split; never as part of
   plan creation.
 3. **Execute the plan** — the plan's phases are the checklist: tick a
-   `- [ ]` item with `sdt context check <plan> <id>` as it finishes, and mark the
-   plan **in progress** on take-in. For work larger than one session, pick from
-   the `sdt context resume` frontier.
+   `- [ ]` item with `sdt context check <plan> <id>` as it finishes. The plan stays
+   `active` while it runs. For work larger than one session, pick from the `sdt context resume` frontier.
 4. **Split only to parallelize** — when phases run concurrently or across
    sub-agents, create task files (`context/tasks/<YYYYMMDD-HHMMSS>-<slug-plan>.md`,
    one per disjoint scope) with `sdt context task add --stream <label>`, link
@@ -95,10 +101,7 @@ to **split** a plan across parallel streams or sub-agents:
    `instructions/tasks.md`.
 5. **Close the loop** — record focused test verdicts under `## Review`
    (`sdt context task review`), then close with
-   `sdt context close <plan>`, which cascades to the analysis. **`close` is the
-   only writer of a plan's `completed`**: a finished checklist or task file
-   leaves the plan `active`, so the closeout that belongs with the status cannot
-   be skipped.
+   `sdt context close <plan>`, which cascades to the analysis. **`close` is the only writer of a plan's `completed`**. It refuses while items or task files are open; force it with `--allow-unfinished --reason "<why>"` (`status set --force` needs `--reason` too). A close writes the closeout, so it cannot be skipped.
 6. **Update in place** — plan and task files are **living**: reflect progress,
    decisions and deviations as they happen through the CLI (`sdt context check`
    for phase/checklist items, `sdt context touch` for a body-only edit), never
@@ -235,11 +238,7 @@ session: <session id>        # optional
   focused steps that verify their deliverables. State only what **this** plan delivers: a criterion that implies
   a sibling wave's scope, or an unverified chunk/graph split, over-claims —
   verify a claimed split against the real output before writing it as a
-  criterion. **Reference-only model**: the plan's `## Phases` and this
-  section state *intent*; the executed checklist lives in the task file. Tick a plan
-  checklist item through the CLI (`sdt context check <plan> <id> --done`) only to
-  record intent — never to gate completion: no checkbox completes a plan, and
-  `sdt context close` is the one verb that does.
+  criterion. **Ledger model**: an unsplit plan's phase checklist is the ledger and gates the close; a split plan's task files do. Completion criteria boxes record intent and never gate.
 - **Review log** — only if the plan is revised after it was declared. Not for execution
   progress (that lives in task files). Format: `- <YYYY-MM-DD>: <what changed and why>`.
 

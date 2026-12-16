@@ -16,7 +16,7 @@ Pass an English `--title` in any conversation language. The CLI derives the
 filename slug from it. Use English kebab-case for an explicit `--slug`.
 
 Analyses start as `draft`. Set `active` when the recommendation is ready, with
-or without a plan. The user decides when to set `completed` (`sdt context close`).
+or without a plan. `completed` is derived: the close of the last plan completes the analysis once every derived plan is completed and every `## Objectives` item is ticked. Open objectives keep it `active`, and lint reports it.
 `categories` distinguishes information-only (`research`) from implementation.
 
 
@@ -29,9 +29,9 @@ or without a plan. The user decides when to set `completed` (`sdt context close`
 
 A new objective outside an existing analysis/plan starts here: create the
 analysis, then continue plan → execution inside that objective — AGENTS.md (HARD
-RULE 1) states the chain and the few stops it keeps. A **bounded change** may
-skip analysis when its outcome is clear, impact is limited and it is easy to
-reverse; file count is only one signal. Its plan carries the intent (`plan.md`).
+RULE 1) states the chain and the few stops it keeps. Analysis is the default. A plan
+skips it only when the four skip criteria in `plan.md` (*Analysis gate*) all hold,
+and records the skip.
 Start with analysis when evidence, uncertainty or consequences need investigation.
 
 Before writing an analysis, **type it**: determine and record its `categories`

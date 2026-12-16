@@ -708,7 +708,14 @@ Examples:
 		// A terminal status with a `--reason` is the close path: the reason is
 		// recorded in the body (the same implementation `context close` uses), so
 		// an early close is never silent — one verb per job, no second command.
-		if reason := strings.TrimSpace(getStringFlag(cmd, "reason", false)); reason != "" && status == closeTerminalStatus(doc.Type) {
+		reason := strings.TrimSpace(getStringFlag(cmd, "reason", false))
+		// A forced completion is an override of the derived state, so it must say
+		// why: --force alone is refused, and --force --reason is the close path.
+		if getBoolFlag(cmd, "force", false) && status == taskFileStatusCompleted && reason == "" {
+			exitWithError(cmd, fmt.Errorf("--force needs --reason: a forced completion records why the derived state is not done (or use sdt context close <ref> --allow-unfinished --reason \"<why>\")"))
+			return
+		}
+		if reason != "" && status == closeTerminalStatus(doc.Type) {
 			if _, err := closeDocument(cmd, doc, true, reason, nil); err != nil {
 				exitWithContextMutationError(cmd, err)
 				return
@@ -788,7 +795,7 @@ func init() {
 	addContextStatusRefFlags(contextStatusSetCmd)
 	addContextExpectedRevisionFlag(contextStatusSetCmd)
 	contextStatusSetCmd.Flags().String("status", "", "New status value (validated against the kind vocabulary)")
-	contextStatusSetCmd.Flags().Bool("force", false, "Set a terminal status even when derived state disagrees")
+	contextStatusSetCmd.Flags().Bool("force", false, "Set a terminal status even when derived state disagrees; requires --reason")
 	contextStatusSetCmd.Flags().String("reason", "", "With a terminal status: record why the derived state disagrees (the close path)")
 	addCascadeFlag(contextStatusSetCmd)
 	contextStatusCmd.AddCommand(contextStatusGetCmd, contextStatusSetCmd)

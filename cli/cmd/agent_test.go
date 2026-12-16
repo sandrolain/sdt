@@ -2660,7 +2660,7 @@ func TestAgentAnalysisTemplateCoherence(t *testing.T) {
 		"**The \"how\" belongs to the plan**",
 		"Leave **no open points**",
 		"**R1 — split independent decisions into sibling analyses",
-		"file count is only one signal",
+		"Analysis is the default.",
 		"**R3 — every option records its fate; only the user may accept one.**",
 		"agent's recommendation, unanswered",
 		"Before writing an analysis, **type it**",

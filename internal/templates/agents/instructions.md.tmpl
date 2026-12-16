@@ -7,9 +7,9 @@ This project is managed with SDT: this block, and the write-once
 {{if .Toolbox}}{{.Toolbox}}
 {{end}}### HARD RULES (apply always)
 
-1. **Intent gate — declare the chain, then proceed.** Classify work via
-   `plan.md`. Standard work starts with analysis; lightweight work gets a compact
-   plan. Integrate into the current objective and answer trivial questions inline.
+1. **Intent gate — declare the chain, then proceed.** Analysis comes first. A
+   plan skips it only when all four criteria in `plan.md` (*Analysis gate*) hold,
+   and records the skip. Integrate into the current objective and answer trivial questions inline.
    Stop for commits, deletion, spending, consequential decisions, accepting an
    analysis option, or rule 4.
 2. **Immutable past docs** — edit past analyses/plans only when the user names
@@ -154,10 +154,8 @@ Work directories under `context/`: `plan/`, `analysis/`, `architecture/`,
 
 ### 5-stage development lifecycle
 
-Choose the work path by reversibility, uncertainty, impact and acceptance
-needs. Lightweight work uses one compact plan. Standard work uses analysis
-and plan. Exploratory work investigates before implementation planning
-(`plan.md`).
+Analysis is the default first stage. A plan skips it only under the four
+skip criteria in `plan.md` (*Analysis gate*).
 
 1. **Analysis** — integrate/modify the current analysis; type it first
    (`categories`, expected outcome: information or implementation). It carries
@@ -171,8 +169,9 @@ and plan. Exploratory work investigates before implementation planning
    (`sdt context check <plan> <id>`), and `## Review` the focused test
    verdicts. A task file exists only to split across parallel agents
    (`tasks.md`).
-4. **Close** — run `sdt context close <plan>` with `--no-cascade` if intended
-   outcomes remain unverified or required user acceptance is pending.
+4. **Close** — run `sdt context close <plan>`. It refuses while checklist items
+   or task files are open; a forced close needs `--allow-unfinished --reason "<why>"`.
+   It cascades to the analysis when its objectives are ticked.
    Propose a Conventional Commits message and ask whether to commit (`git.md`).
 5. **Final reports** — derive worklog from closeout and record reusable lessons.
 

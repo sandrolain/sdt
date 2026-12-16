@@ -132,13 +132,6 @@ func ToolboxRows() []ToolboxRow {
 			Replaces:   "manual transcript counting",
 		},
 		{
-			Operation:  "checksum",
-			Display:    "`sdtx sha256 <file> --hex`",
-			Executable: toolboxExecutableUtils,
-			Command:    "sha256",
-			Replaces:   "`shasum`",
-		},
-		{
 			Operation: "listing",
 			Display:   "`sdt ls --stat`",
 			Command:   "ls",
@@ -172,22 +165,6 @@ func ToolboxRows() []ToolboxRow {
 			Command:   "grep",
 			Flags:     []string{"path"},
 			Replaces:  "recursive grep",
-		},
-		{
-			Operation:      "JSON",
-			Display:        "`sdtx http` into `sdtx q get - <path>`",
-			Executable:     toolboxExecutableUtils,
-			Command:        "http",
-			Into:           []string{"q", "get"},
-			IntoExecutable: toolboxExecutableUtils,
-			Replaces:       "HTTP/JSON tools",
-		},
-		{
-			Operation:  "diff",
-			Display:    "`sdtx diff <a> <b>`",
-			Executable: toolboxExecutableUtils,
-			Command:    toolboxCmdDiff,
-			Replaces:   "`diff`",
 		},
 		{
 			Operation: "append/row/fence",
@@ -289,84 +266,6 @@ func ToolboxRows() []ToolboxRow {
 			Replaces:   "patch transfer",
 		},
 		{
-			Operation:  "parallel",
-			Display:    "`sdtx parallel --cmd '<json argv>'`",
-			Executable: toolboxExecutableUtils,
-			Command:    "parallel",
-			Flags:      []string{"cmd"},
-			Replaces:   "shell job control",
-		},
-		{
-			Operation:   "TLS",
-			Display:     "`sdtx cert inspect|expiry --host <host> | --file <pem>`",
-			Executable:  toolboxExecutableUtils,
-			Command:     "cert",
-			Subcommands: []string{"inspect", "expiry"},
-			Flags:       []string{toolboxFlagHost, "file"},
-			Replaces:    "manual inspection",
-		},
-		{
-			Operation:  "DNS",
-			Display:    "`sdtx dns --host <host> [--type A|AAAA|MX|TXT|CNAME|NS|PTR]`",
-			Executable: toolboxExecutableUtils,
-			Command:    "dns",
-			Flags:      []string{toolboxFlagHost, "type"},
-			Replaces:   "lookup tools",
-		},
-		{
-			Operation:  "ports",
-			Display:    "`sdtx port --host <host> --port <port> [--timeout 5s]`",
-			Executable: toolboxExecutableUtils,
-			Command:    "port",
-			Flags:      []string{toolboxFlagHost, "port", "timeout"},
-			Replaces:   "connection checks",
-		},
-		{
-			Operation:  "utilities",
-			Display:    "`sdtx b32|b64|b64url|bytes|hex|conv|extract|json|html|regexp|gzip|gunzip`",
-			Executable: toolboxExecutableUtils,
-			Command:    "b32",
-			Related:    []string{"b64", "b64url", "bytes", "hex", "conv", "extract", "json", "html", "regexp", "gzip", "gunzip"},
-			Replaces:   toolboxReplaceHostTools,
-		},
-		{
-			Operation:  "credentials",
-			Display:    "`sdtx bcrypt|hmac|jwt|keypair|password|sign|verify|totp`",
-			Executable: toolboxExecutableUtils,
-			Command:    "bcrypt",
-			Related:    []string{"hmac", "jwt", "keypair", "password", "sign", "verify", "totp"},
-			Replaces:   toolboxReplaceHostTools,
-		},
-		{
-			Operation:  "utility commands",
-			Display:    "`sdtx qrcode|vman|template|tokens|truncate|env`",
-			Executable: toolboxExecutableUtils,
-			Command:    "qrcode",
-			Related:    []string{"vman", "template", "tokens", "truncate", "env"},
-			Replaces:   toolboxReplaceHostTools,
-		},
-		{
-			Operation:  "contrast",
-			Display:    "`sdtx color contrast <fg> <bg>`",
-			Executable: toolboxExecutableUtils,
-			Command:    "color",
-			Subcommands: []string{
-				"contrast",
-			},
-			Replaces: "a calculator",
-		},
-		{
-			Operation:  "images",
-			Display:    "`sdtx image inspect|diff`",
-			Executable: toolboxExecutableUtils,
-			Command:    "image",
-			Subcommands: []string{
-				"inspect",
-				"diff",
-			},
-			Replaces: "image tools",
-		},
-		{
 			Operation: "profiles",
 			Display:   "`sdt material profile create|check <id> <revision>`",
 			Command:   toolboxCmdMaterial,
@@ -403,7 +302,7 @@ func ToolboxRows() []ToolboxRow {
 func ToolboxMarkdown() string {
 	var b strings.Builder
 	b.WriteString("### Toolbox — what goes through `sdt`\n\n")
-	b.WriteString("Choose the verb; if unavailable, name the host tool.\n\n")
+	b.WriteString("Choose the verb; if unavailable, name the host tool. Host utilities (encoding, hashing, TLS, DNS, ports, colours, images) are in the `sdt-toolbox` skill.\n\n")
 	b.WriteString("| Need | Verb | Instead of |\n")
 	b.WriteString("|---|---|---|\n")
 	for _, row := range ToolboxRows() {

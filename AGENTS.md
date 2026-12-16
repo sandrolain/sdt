@@ -10,7 +10,7 @@ Project: sdt_44f24890 · Group: sdt_44f24890
 
 ### Toolbox — what goes through `sdt`
 
-Choose the verb; if unavailable, name the host tool.
+Choose the verb; if unavailable, name the host tool. Host utilities (encoding, hashing, TLS, DNS, ports, colours, images) are in the `sdt-toolbox` skill.
 
 | Need | Verb | Instead of |
 |---|---|---|
@@ -22,14 +22,11 @@ Choose the verb; if unavailable, name the host tool.
 | read | `sdt read -p <ref> [--lines a:b] [--numbered] [--count]` | host reader |
 | filesystem | `sdtx read|write|edit|find|grep|ls` | host file tools |
 | census | `sdtx census --file <transcript.jsonl>` | manual transcript counting |
-| checksum | `sdtx sha256 <file> --hex` | `shasum` |
 | listing | `sdt ls --stat` | `ls -la` |
 | ingestion | `sdt context ingest list` | directory listing |
 | contracts | `sdtagent contracts list` | guesswork |
 | glob paths | `sdt find <glob>` | `find` |
 | file search | `sdt grep <p> [--path <f>]` | recursive grep |
-| JSON | `sdtx http` into `sdtx q get - <path>` | HTTP/JSON tools |
-| diff | `sdtx diff <a> <b>` | `diff` |
 | append/row/fence | `sdt context edit --append/--row/--fence` | scripts |
 | guarded edits | `sdt edit --old/--new [--regex] [--lines a:b] [--from-marker/--to-marker]` | scripts |
 | state | `sdt context check/status/close` | none |
@@ -42,15 +39,6 @@ Choose the verb; if unavailable, name the host tool.
 | Git workflows | `sdt repo` | ad hoc Git |
 | messages | `sdtagent task message send|list <task-id>` | manual messaging |
 | apply tasks | `sdtagent task apply preview|execute <task-id>` | patch transfer |
-| parallel | `sdtx parallel --cmd '<json argv>'` | shell job control |
-| TLS | `sdtx cert inspect|expiry --host <host> | --file <pem>` | manual inspection |
-| DNS | `sdtx dns --host <host> [--type A|AAAA|MX|TXT|CNAME|NS|PTR]` | lookup tools |
-| ports | `sdtx port --host <host> --port <port> [--timeout 5s]` | connection checks |
-| utilities | `sdtx b32|b64|b64url|bytes|hex|conv|extract|json|html|regexp|gzip|gunzip` | host scripts |
-| credentials | `sdtx bcrypt|hmac|jwt|keypair|password|sign|verify|totp` | host scripts |
-| utility commands | `sdtx qrcode|vman|template|tokens|truncate|env` | host scripts |
-| contrast | `sdtx color contrast <fg> <bg>` | a calculator |
-| images | `sdtx image inspect|diff` | image tools |
 | profiles | `sdt material profile create|check <id> <revision>` | YAML edits |
 | syllabus | `sdt material package export <syllabus-id>` | ZIP tools |
 | privacy | `sdt material privacy set|asset` | edits |
@@ -58,9 +46,9 @@ Choose the verb; if unavailable, name the host tool.
 
 ### HARD RULES (apply always)
 
-1. **Intent gate — declare the chain, then proceed.** Classify work via
-   `plan.md`. Standard work starts with analysis; lightweight work gets a compact
-   plan. Integrate into the current objective and answer trivial questions inline.
+1. **Intent gate — declare the chain, then proceed.** Analysis comes first. A
+   plan skips it only when all four criteria in `plan.md` (*Analysis gate*) hold,
+   and records the skip. Integrate into the current objective and answer trivial questions inline.
    Stop for commits, deletion, spending, consequential decisions, accepting an
    analysis option, or rule 4.
 2. **Immutable past docs** — edit past analyses/plans only when the user names
@@ -205,10 +193,8 @@ Work directories under `context/`: `plan/`, `analysis/`, `architecture/`,
 
 ### 5-stage development lifecycle
 
-Choose the work path by reversibility, uncertainty, impact and acceptance
-needs. Lightweight work uses one compact plan. Standard work uses analysis
-and plan. Exploratory work investigates before implementation planning
-(`plan.md`).
+Analysis is the default first stage. A plan skips it only under the four
+skip criteria in `plan.md` (*Analysis gate*).
 
 1. **Analysis** — integrate/modify the current analysis; type it first
    (`categories`, expected outcome: information or implementation). It carries
@@ -222,8 +208,9 @@ and plan. Exploratory work investigates before implementation planning
    (`sdt context check <plan> <id>`), and `## Review` the focused test
    verdicts. A task file exists only to split across parallel agents
    (`tasks.md`).
-4. **Close** — run `sdt context close <plan>` with `--no-cascade` if intended
-   outcomes remain unverified or required user acceptance is pending.
+4. **Close** — run `sdt context close <plan>`. It refuses while checklist items
+   or task files are open; a forced close needs `--allow-unfinished --reason "<why>"`.
+   It cascades to the analysis when its objectives are ticked.
    Propose a Conventional Commits message and ask whether to commit (`git.md`).
 5. **Final reports** — derive worklog from closeout and record reusable lessons.
 
