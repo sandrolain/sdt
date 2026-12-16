@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/goccy/go-yaml"
@@ -30,6 +31,23 @@ type Brief struct {
 	Sources       []Source       `yaml:"sources" json:"sources"`
 	Overrides     []Override     `yaml:"overrides" json:"overrides"`
 	Examples      []TeachingCase `yaml:"teaching_examples" json:"teaching_examples"`
+	// Explanations and ExerciseData are required from revision 2 on (instructions/material.md,
+	// Brief): a claim is taught with its reason, and an exercise carries the data it uses.
+	Explanations []Explanation  `yaml:"explanations,omitempty" json:"explanations,omitempty"`
+	ExerciseData []ExerciseData `yaml:"exercise_data,omitempty" json:"exercise_data,omitempty"`
+}
+
+// Explanation gives the reason and mechanism behind one claim of the content scope.
+type Explanation struct {
+	Claim  string `yaml:"claim" json:"claim"`
+	Reason string `yaml:"reason" json:"reason"`
+}
+
+// ExerciseData carries every value an exercise uses and the answer it expects.
+type ExerciseData struct {
+	Exercise string   `yaml:"exercise" json:"exercise"`
+	Data     []string `yaml:"data" json:"data"`
+	Expected string   `yaml:"expected" json:"expected"`
 }
 
 type ProfileRef struct {
@@ -129,7 +147,35 @@ func (b Brief) Validate(expectedID, expectedRevision string) error {
 	if err := validateOverrides(b.Overrides); err != nil {
 		return err
 	}
-	return validateTeachingExamples(b.Examples)
+	if err := validateTeachingExamples(b.Examples); err != nil {
+		return err
+	}
+	return validateTeachingBasis(b)
+}
+
+// validateTeachingBasis requires explanations and exercise data from revision 2 on. Revision 1
+// stays valid as it was written, because a revision never changes once it is cited.
+func validateTeachingBasis(b Brief) error {
+	if n, err := strconv.Atoi(b.Revision); err != nil || n < 2 {
+		return nil
+	}
+	if len(b.Explanations) == 0 {
+		return fmt.Errorf("brief revision %s requires explanations: one reason per claim", b.Revision)
+	}
+	for i, e := range b.Explanations {
+		if strings.TrimSpace(e.Claim) == "" || strings.TrimSpace(e.Reason) == "" {
+			return fmt.Errorf("explanations[%d] must state claim and reason", i)
+		}
+	}
+	if len(b.ExerciseData) == 0 {
+		return fmt.Errorf("brief revision %s requires exercise_data for each exercise", b.Revision)
+	}
+	for i, d := range b.ExerciseData {
+		if strings.TrimSpace(d.Exercise) == "" || strings.TrimSpace(d.Expected) == "" || len(d.Data) == 0 {
+			return fmt.Errorf("exercise_data[%d] must state exercise, data and expected", i)
+		}
+	}
+	return nil
 }
 
 func validateScope(scopeItems []string) error {

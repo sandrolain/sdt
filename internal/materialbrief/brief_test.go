@@ -162,3 +162,27 @@ func TestValidMaterialID(t *testing.T) {
 		}
 	}
 }
+
+// Revision 2 must carry explanations and exercise data; revision 1 stays valid as written.
+func TestDecodeBriefRequiresTeachingBasisFromRevisionTwo(t *testing.T) {
+	const id = "software-architect/architecture/four-key-metrics.it"
+	if _, err := Decode([]byte(validBrief), id, "1"); err != nil {
+		t.Fatalf("revision 1 without the new fields must stay valid: %v", err)
+	}
+	rev2 := strings.Replace(validBrief, `revision: "1"`, `revision: "2"`, 1)
+	if _, err := Decode([]byte(rev2), id, "2"); err == nil || !strings.Contains(err.Error(), "requires explanations") {
+		t.Fatalf("revision 2 without explanations: err=%v", err)
+	}
+	full := rev2 + `explanations:
+  - claim: architecture/four-key-metrics#c-1
+    reason: The window sets how much noise a single day adds.
+exercise_data:
+  - exercise: window choice
+    data:
+      - seven deployments in a week
+    expected: the weekly window
+`
+	if _, err := Decode([]byte(full), id, "2"); err != nil {
+		t.Fatalf("revision 2 with explanations and exercise data: %v", err)
+	}
+}
