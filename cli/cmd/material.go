@@ -601,7 +601,8 @@ type materialFinding struct {
 }
 
 // materialRegisterPhrases are the curator-register phrases the export must not
-// carry: text addressing the corpus curator instead of the standalone reader.
+// carry: text addressing the corpus curator instead of the standalone reader,
+// and the wording of the authoring process (sources, claims, inferences).
 // Exact phrases, matched case-insensitively — no fuzzy matching; a future
 // pattern is one line here. "Dopo questa guida" is deliberately absent: the
 // course hand-off is an accepted register (user decision 2026-11-07).
@@ -611,6 +612,14 @@ var materialRegisterPhrases = []string{
 	"come vedrai",
 	"come vedremo",
 	"come nel resto del corso",
+	// Authoring-process wording: the reader must not see how the guide was built.
+	"meccanismo preservato",
+	"non vengono dalla fonte",
+	"non viene dalla fonte",
+	"inferenza della guida",
+	"deduzione della guida",
+	"pagina sorgente",
+	"claim ",
 }
 
 func checkMaterialPath(path string, pages *contextwiki.Builder) ([]materialFinding, error) {

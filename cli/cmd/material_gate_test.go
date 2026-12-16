@@ -78,3 +78,30 @@ func TestLearnRecordBasis(t *testing.T) {
 		t.Fatal("an unknown basis must fail, not fall back to inferred")
 	}
 }
+
+func TestMaterialCheckRefusesAuthoringProcessWording(t *testing.T) {
+	lines := []string{
+		"*Esempio didattico inventato. Il meccanismo preservato è quello della claim su un termine.*",
+		"*Inferenza della guida.*",
+		"Questo caso è inventato: Marta e i movimenti sono di fantasia.",
+	}
+	var flagged []int
+	for i, line := range lines {
+		if len(materialLineFindings(line, false)) > 0 || registerFlagged(line) {
+			flagged = append(flagged, i)
+		}
+	}
+	if len(flagged) != 2 || flagged[0] != 0 || flagged[1] != 1 {
+		t.Fatalf("process wording on lines 0 and 1 must be flagged, the reader label must not: got %v", flagged)
+	}
+}
+
+func registerFlagged(line string) bool {
+	lower := strings.ToLower(line)
+	for _, phrase := range materialRegisterPhrases {
+		if strings.Contains(lower, phrase) {
+			return true
+		}
+	}
+	return false
+}

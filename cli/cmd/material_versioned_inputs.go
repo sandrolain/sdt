@@ -204,10 +204,13 @@ func bindMaterialBrief(materialID, revision string) error {
 		return fmt.Errorf("material %s has no valid header: %w", materialID, err)
 	}
 	// The guide file is named after the concept's last segment, as materialIDFor
-	// derives it from the path: software-architect/bounded-context.it.
-	canonicalID := strings.TrimPrefix(header.Syllabus, "syllabi/") + "/" + path.Base(header.Concept) + "." + header.Lang
-	if canonicalID != materialID {
-		return fmt.Errorf("material id %q does not match its header identity %q", materialID, canonicalID)
+	// derives it from the path (software-architect/bounded-context.it); a layout
+	// that keeps the full concept path under the syllabus is accepted as well.
+	syllabus := strings.TrimPrefix(header.Syllabus, "syllabi/")
+	byBase := syllabus + "/" + path.Base(header.Concept) + "." + header.Lang
+	byPath := syllabus + "/" + header.Concept + "." + header.Lang
+	if materialID != byBase && materialID != byPath {
+		return fmt.Errorf("material id %q does not match its header identity %q", materialID, byBase)
 	}
 	_, found, err := readMaterialMetadata(guide, header)
 	if err != nil {
