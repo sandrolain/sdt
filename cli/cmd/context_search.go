@@ -125,6 +125,9 @@ Examples:
 			limit = 10
 		}
 		kinds := stringList(getStringFlag(cmd, "type", false))
+		if cmd.Flags().Lookup("knowledge-default") != nil && getBoolFlag(cmd, "knowledge-default", false) && getStringFlag(cmd, "type", false) == "" {
+			kinds = knowledgeDefaultSearchKinds()
+		}
 		statuses := stringList(getStringFlag(cmd, "status", false))
 		if !getBoolFlag(cmd, "all", false) && len(statuses) == 0 {
 			statuses = ctxSearchDefaultStatuses(kinds)
@@ -186,6 +189,10 @@ Examples:
 			}
 		}
 	},
+}
+
+func knowledgeDefaultSearchKinds() []string {
+	return []string{ctxTypeWiki, ctxTypeSource, ctxTypeLesson, ctxTypeAssessment, ctxTypeTheme, ctxTypeSyllabus, ctxTypePractice}
 }
 
 var contextShowCmd = &cobra.Command{

@@ -127,3 +127,32 @@ func TestResearchPipelineEndToEnd(t *testing.T) {
 		t.Errorf("archive must not write a wiki page")
 	}
 }
+
+func TestKnowledgeResearchEntryPointPipeline(t *testing.T) {
+	projectDir := researchTestProject(t)
+	knowledgeRoot := NewKnowledgeRoot(KnowledgeDependencies{})
+	ts := pageServer(t)
+	withFakeProvider(t, &fakeProvider{
+		results:   []research.SearchResult{{URL: ts.URL + "/a", Title: "Page A"}},
+		remaining: 50,
+	})
+
+	runID := strings.TrimSpace(executeKnowledgeRoot(t, knowledgeRoot, "research", "init", "--query", "knowledge handoff"))
+	executeKnowledgeRoot(t, knowledgeRoot, "research", "search", "--run", runID, "--limit", "5", "--network", "--confirm")
+	executeKnowledgeRoot(t, knowledgeRoot, "research", "fetch", "--run", runID)
+	executeKnowledgeRoot(t, knowledgeRoot, "research", "verify", "--run", runID)
+	brief := executeKnowledgeRoot(t, knowledgeRoot, "research", "populate-wiki", "--run", runID, "--brief", "handoff")
+	if !strings.Contains(brief, "verified sources: 1") {
+		t.Fatalf("knowledge research handoff did not expose its verified source:\n%s", brief)
+	}
+	if _, err := os.Stat(filepath.Join(projectDir, "context", "wiki")); err == nil {
+		t.Fatal("populate-wiki wrote a page instead of leaving population explicit")
+	}
+	stored, err := research.Load(projectDir, runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.CountByStatus(research.StatusVerified) != 1 {
+		t.Fatalf("research handoff state has %d verified source(s), want 1", stored.CountByStatus(research.StatusVerified))
+	}
+}

@@ -3,7 +3,7 @@
 `sdtx` provides general-purpose utilities inside an SDT project. Every
 operational command resolves the nearest `.sdt.yaml`; bootstrap and informational
 commands remain available outside a project. `sdtx` does not load corpus data.
-The release archive includes it alongside `sdt`, `sdtweb`, `sdtagent` and
+The release archive includes it alongside `sdt`, `sdtweb`, `sdtkb`, `sdtagent` and
 `sdtviewer`. To install only this executable from a tagged release:
 
 ```bash

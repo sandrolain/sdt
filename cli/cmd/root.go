@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -97,14 +98,73 @@ var rootCmd = &cobra.Command{
 	PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 		command := invokedCommand(cmd)
 		if !projectconfig.IsExempt(command, "init", "config init", "schema", "version", "manifest", "completion") {
-			if _, err := projectconfig.ResolveRoot(""); err != nil {
+			projectRoot, err := resolveProjectRoot(cmd)
+			if err != nil {
 				return err
+			}
+			if isKnowledgeProjectCommand(command) {
+				cwd, cwdErr := os.Getwd()
+				if cwdErr != nil {
+					return cwdErr
+				}
+				if cwd != projectRoot {
+					if chdirErr := os.Chdir(projectRoot); chdirErr != nil {
+						return fmt.Errorf("enter project root %s: %w", projectRoot, chdirErr)
+					}
+					cmdCtx := cmd.Context()
+					if cmdCtx == nil {
+						cmdCtx = context.Background()
+					}
+					cmd.SetContext(context.WithValue(cmdCtx, projectWorkingDirKey{}, cwd))
+				}
 			}
 		}
 		installLogger(cmd)
 		initProjectEnv(cmd)
 		return startProgress(cmd)
 	},
+	PersistentPostRunE: func(cmd *cobra.Command, _ []string) error {
+		cmdCtx := cmd.Context()
+		if cmdCtx == nil {
+			return nil
+		}
+		cwd, ok := cmdCtx.Value(projectWorkingDirKey{}).(string)
+		if !ok || cwd == "" {
+			return nil
+		}
+		if err := os.Chdir(cwd); err != nil {
+			return fmt.Errorf("restore working directory %s: %w", cwd, err)
+		}
+		return nil
+	},
+}
+
+type projectWorkingDirKey struct{}
+
+func resolveProjectRoot(cmd *cobra.Command) (string, error) {
+	if cmd != nil {
+		if root := cmd.Root(); root != nil && root.Context() != nil {
+			if deps, ok := root.Context().Value(knowledgeDependenciesKey{}).(KnowledgeDependencies); ok && deps.ResolveProjectRoot != nil {
+				return deps.ResolveProjectRoot()
+			}
+		}
+	}
+	return projectconfig.ResolveRoot("")
+}
+
+func isKnowledgeProjectCommand(command string) bool {
+	parts := strings.Fields(command)
+	if len(parts) == 0 {
+		return false
+	}
+	switch parts[0] {
+	case "learn", "material", "research", "search":
+		return true
+	case "context":
+		return len(parts) > 1 && (parts[1] == "wiki" || parts[1] == "ingest" || parts[1] == "search")
+	default:
+		return false
+	}
 }
 
 func init() {
@@ -174,12 +234,26 @@ func installLogger(cmd *cobra.Command) {
 
 func Execute() {
 	loadFileConfig()
+	executeRoot(rootCmd)
+}
+
+// ExecuteKnowledge runs the standalone knowledge surface through the same
+// configuration, diagnostics and progress protocol as the sdt root.
+func ExecuteKnowledge() {
+	loadFileConfig()
+	executeRoot(NewKnowledgeRoot(KnowledgeDependencies{
+		Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr,
+		ResolveProjectRoot: func() (string, error) { return projectconfig.ResolveRoot("") },
+	}))
+}
+
+func executeRoot(root *cobra.Command) {
 	// Cobra prints its own error line and the usage block before returning; the
 	// shared reporter prints it again. Silencing cobra keeps one report per
 	// failure — the enriched unknown-command message below included.
-	rootCmd.SilenceErrors = true
-	rootCmd.SilenceUsage = true
-	exitWithError(nil, runAndFinish(rootCmd))
+	root.SilenceErrors = true
+	root.SilenceUsage = true
+	exitWithError(root, runAndFinish(root))
 }
 
 // runAndFinish executes cmd and closes the progress reporter, so a successful
@@ -404,6 +478,9 @@ func finishProgress(ok bool, code int, reason string) {
 		// The log is a measurement, not the command: a directory it cannot write
 		// must never change the exit status or the result on stdout.
 		slog.Debug("usage record not written", "error", err)
+	}
+	if progressReporter == nil {
+		progressReporter = progress.New(os.Stderr, progress.ModeAuto)
 	}
 	progressReporter.Finish(ok, code, reason)
 }

@@ -115,12 +115,14 @@ jobs:
           go build -ldflags="-s -w" -o bin/sdt ./cli
           go build -ldflags="-s -w" -o bin/sdtx ./cmd/sdtx
           go build -ldflags="-s -w" -o bin/sdtweb ./cmd/sdtweb
+          go build -ldflags="-s -w" -o bin/sdtkb ./cmd/sdtkb
 
       - name: Test binary
         run: |
           ./bin/sdt version
           ./bin/sdtx version
           ./bin/sdtweb --version
+          ./bin/sdtkb version
 
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -130,4 +132,5 @@ jobs:
             bin/sdt
             bin/sdtx
             bin/sdtweb
+            bin/sdtkb
           retention-days: 7

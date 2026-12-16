@@ -41,6 +41,23 @@ builds:
       - amd64
       - arm64
 
+  - id: sdtkb
+    main: ./cmd/sdtkb
+    binary: sdtkb
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{.Version}} -X main.commit={{.Commit}} -X
+        main.date={{.Date}}
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+
   - id: sdtx
     main: ./cmd/sdtx
     binary: sdtx

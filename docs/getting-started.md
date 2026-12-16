@@ -6,10 +6,10 @@ Install the matching Linux or macOS archive and `checksums.txt` from the
 [latest release](https://github.com/sandrolain/sdt/releases/latest). Calculate the
 archive's SHA-256 (`shasum -a 256 <archive>` on macOS, `sha256sum <archive>` on Linux)
 and compare it with the matching filename in `checksums.txt`. Then unpack it and put
-`sdt`, `sdtx`, `sdtagent` and `sdtviewer` together in a directory on `PATH`. The
+`sdt`, `sdtx`, `sdtkb`, `sdtagent` and `sdtviewer` together in a directory on `PATH`. The
 archive also contains `sdtweb`, which can be installed and used by itself outside a
 project; see the [standalone utility CLI guide](sdtx.md) and
-[standalone web CLI guide](sdtweb.md).
+[standalone web CLI guide](sdtweb.md) and [knowledge CLI guide](sdtkb.md).
 
 To build and install from source, install Go 1.27.4 or later, Bun and Task (go-task).
 Start from a clean checkout: the versioned install refuses a dirty working tree, so
