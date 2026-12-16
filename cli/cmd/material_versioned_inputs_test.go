@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sandrolain/sdt/internal/materialbrief"
 	"github.com/sandrolain/sdt/internal/metacomp"
 )
 
@@ -192,4 +193,39 @@ func TestMaterialBriefExerciseCheckReadsTheGuideSection(t *testing.T) {
 		_ = execute(t, materialBriefExerciseCheckCmd, nil, "architect/alpha.it", "3")
 		return ""
 	})
+}
+
+// TestMaterialExerciseBlockGatesRevisionThreeAndUp: delivery refuses a guide whose exercise holds the
+// expected answer or a figure the brief's data does not give, and leaves earlier revisions alone.
+func TestMaterialExerciseBlockGatesRevisionThreeAndUp(t *testing.T) {
+	dir := t.TempDir()
+	write := func(body string) materialFile {
+		p := filepath.Join(dir, "guide.md")
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return materialFile{Path: p}
+	}
+	brief := materialbrief.Brief{Revision: "3", ExerciseData: []materialbrief.ExerciseData{{
+		Exercise: "costi", Data: []string{"costruirlo costa 40.000 euro l'anno"}, Expected: "subdominio generico",
+	}}}
+	clean := write("## Esercizio\n\nSe costruirlo costa 40.000 euro l'anno, che tipo di subdominio è?\n")
+	if got := materialExerciseBlock(brief, clean); got != "" {
+		t.Fatalf("an exercise on the brief data must pass, got %q", got)
+	}
+	leak := write("## Esercizio\n\nCostruirlo costa 40.000 euro: è un subdominio generico?\n")
+	if got := materialExerciseBlock(brief, leak); !strings.Contains(got, "exercise goes beyond the brief data") {
+		t.Fatalf("the expected answer in the prompt must block, got %q", got)
+	}
+	invented := write("## Esercizio\n\nCostruirlo costa 55.000 euro l'anno: che tipo è?\n")
+	if got := materialExerciseBlock(brief, invented); got == "" {
+		t.Fatal("a figure outside the data must block")
+	}
+	if got := materialExerciseBlock(brief, write("## Altro\n\ntesto\n")); !strings.Contains(got, "no Esercizio section") {
+		t.Fatalf("a guide with no exercise section must block, got %q", got)
+	}
+	brief.Revision = "2"
+	if got := materialExerciseBlock(brief, invented); got != "" {
+		t.Fatalf("revision 2 predates the rule, got %q", got)
+	}
 }

@@ -428,6 +428,27 @@ func materialCriticBlock(doc metacomp.Document) string {
 	return fmt.Sprintf("critic and reader must both be %q (got critic=%q reader=%q): deliver only with review.cycle.critic_override.reason", "pronta", critic, reader)
 }
 
+// materialExerciseBlock says why a guide's exercise stops its delivery: from brief revision 3 the
+// exercise must rest on the brief's recorded data, so its prompt may not hold the expected answer
+// nor figures the data does not give (materialbrief.ExerciseFindings). Earlier revisions pass.
+func materialExerciseBlock(brief materialbrief.Brief, ref materialFile) string {
+	if !brief.GatesExercise() {
+		return ""
+	}
+	data, err := os.ReadFile(ref.Path) //#nosec G304 -- path comes from the material lane listing
+	if err != nil {
+		return "exercise check could not read the guide: " + err.Error()
+	}
+	text := sectionOf(string(data), materialbrief.ExerciseSection)
+	if strings.TrimSpace(text) == "" {
+		return "exercise check: the guide has no " + materialbrief.ExerciseSection + " section"
+	}
+	if findings := brief.ExerciseFindings(text); len(findings) > 0 {
+		return "exercise goes beyond the brief data: " + strings.Join(findings, "; ")
+	}
+	return ""
+}
+
 func packageMaterialReadinessReason(row materialStatusRow) string {
 	var reasons []string
 	if row.Freshness != renderFresh {
@@ -460,6 +481,10 @@ func (w *syllabusPackageWriter) resolveMaterialBrief(ref materialFile, materialI
 	brief, err := materialbrief.Read(w.root, briefID, revision)
 	if err != nil {
 		w.exclusions = append(w.exclusions, materialpackage.Exclusion{ID: "material:" + materialID, Reason: "bound brief is unavailable: " + err.Error()})
+		return false
+	}
+	if reason := materialExerciseBlock(brief, ref); reason != "" {
+		w.exclusions = append(w.exclusions, materialpackage.Exclusion{ID: "material:" + materialID, Reason: reason})
 		return false
 	}
 	if brief.Profile == nil {

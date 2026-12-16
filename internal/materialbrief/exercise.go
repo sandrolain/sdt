@@ -72,3 +72,10 @@ func normalizeExerciseText(text string) string {
 }
 
 func quoteExercise(name string) string { return "\"" + strings.TrimSpace(name) + "\"" }
+
+// ExerciseSection is the heading a guide's exercise sits under; the delivery and bind gates check it.
+const ExerciseSection = "Esercizio"
+
+// GatesExercise reports whether the brief's exercise must rest on its data at the gates: from the
+// revision that ties exercises to recorded cases. Earlier revisions were written without that rule.
+func (b Brief) GatesExercise() bool { return isRevisionAtLeast(b.Revision, mechanismRevision) }

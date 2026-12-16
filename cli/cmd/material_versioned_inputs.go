@@ -287,6 +287,13 @@ func bindMaterialBrief(materialID, revision string) error {
 	if err != nil {
 		return fmt.Errorf("read material %s: %w", materialID, err)
 	}
+	if brief.GatesExercise() {
+		if text := sectionOf(string(guideBytes), materialbrief.ExerciseSection); strings.TrimSpace(text) != "" {
+			if findings := brief.ExerciseFindings(text); len(findings) > 0 {
+				return fmt.Errorf("the exercise of %s goes beyond the data of brief %s@%s: %s", materialID, brief.ID, brief.Revision, strings.Join(findings, "; "))
+			}
+		}
+	}
 	first, _, _ := strings.Cut(string(guideBytes), "\n")
 	header, err := parseMaterialHeader(first)
 	if err != nil {
