@@ -411,19 +411,21 @@ func packageMaterialReadiness(ref materialFile) (materialStatusRow, string) {
 	return row, packageMaterialReadinessReason(row)
 }
 
-// materialCriticBlock says why a guide's critic verdict stops its delivery. An
-// unresolved verdict ("da rivedere") blocks the package unless the companion
-// records a motivated override under review.cycle.critic_override.reason.
+// materialCriticBlock says why a guide's review stops its delivery. Delivery needs both
+// the critic and the reader verdict to be exactly "pronta" (instructions/material.md,
+// Critic and reader). Any other value, including a pending "to run", blocks unless the
+// author records a motivated override under review.cycle.critic_override.reason.
 func materialCriticBlock(doc metacomp.Document) string {
 	cycle := metadataMap(metadataMap(doc["review"])["cycle"])
-	critic := strings.TrimSpace(metadataString(cycle["critic"]))
-	if !strings.Contains(strings.ToLower(critic), "da rivedere") {
+	critic := strings.ToLower(strings.TrimSpace(metadataString(cycle["critic"])))
+	reader := strings.ToLower(strings.TrimSpace(metadataString(cycle["reader"])))
+	if critic == "pronta" && reader == "pronta" {
 		return ""
 	}
 	if strings.TrimSpace(metadataString(metadataMap(cycle["critic_override"])["reason"])) != "" {
 		return ""
 	}
-	return "critic verdict is unresolved (da rivedere): deliver only with review.cycle.critic_override.reason"
+	return fmt.Sprintf("critic and reader must both be %q (got critic=%q reader=%q): deliver only with review.cycle.critic_override.reason", "pronta", critic, reader)
 }
 
 func packageMaterialReadinessReason(row materialStatusRow) string {

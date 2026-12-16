@@ -44,17 +44,21 @@ func TestMaterialCriticBlock(t *testing.T) {
 		want bool
 	}{
 		{"unresolved verdict blocks", metacomp.Document{"review": map[string]any{"cycle": map[string]any{
-			"critic": "Critica: da rivedere — il caso non regge"}}}, true},
+			"critic": "da rivedere a fondo", "reader": "pronta"}}}, true},
 		{"motivated override releases it", metacomp.Document{"review": map[string]any{"cycle": map[string]any{
-			"critic":          "Critica: da rivedere — il caso non regge",
+			"critic":          "da rivedere a fondo",
 			"critic_override": map[string]any{"reason": "accettata da Sandro dopo la lettura pilota"}}}}, false},
 		{"empty override reason still blocks", metacomp.Document{"review": map[string]any{"cycle": map[string]any{
 			"critic":          "da rivedere",
 			"critic_override": map[string]any{"reason": "  "}}}}, true},
-		{"a passed verdict does not block", metacomp.Document{"review": map[string]any{"cycle": map[string]any{
-			"critic": "Critica: sì, regge"}}}, false},
-		{"pending runs are left to the readiness check", metacomp.Document{"review": map[string]any{"cycle": map[string]any{
-			"critic": "to run"}}}, false},
+		{"both verdicts pronta pass", metacomp.Document{"review": map[string]any{"cycle": map[string]any{
+			"critic": "pronta", "reader": "Pronta"}}}, false},
+		{"a reader verdict short of pronta blocks", metacomp.Document{"review": map[string]any{"cycle": map[string]any{
+			"critic": "pronta", "reader": "da rivedere leggermente"}}}, true},
+		{"a pending run blocks delivery", metacomp.Document{"review": map[string]any{"cycle": map[string]any{
+			"critic": "to run", "reader": "to run"}}}, true},
+		{"a passed critic without a reader verdict blocks", metacomp.Document{"review": map[string]any{"cycle": map[string]any{
+			"critic": "pronta"}}}, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -686,11 +686,8 @@ func checkMaterialContents(path, content string, pages *contextwiki.Builder) []m
 		findings = append(findings, materialFinding{Path: filepath.ToSlash(path), Line: 1,
 			Message: "frontmatter is not at the start: the material header or a blank line displaces it, so Marp renders an empty first slide"})
 	}
-	if !isDeck {
-		for _, finding := range materialSentenceFindings(lines) {
-			findings = append(findings, materialFinding{Path: filepath.ToSlash(path), Line: finding.Line, Message: finding.Message})
-		}
-	}
+	// Sentence length is a review note for the critic (instructions/material.md, Style), not a
+	// gate: materialSentenceFindings stays available to the review, but does not refuse a guide.
 	for i, line := range lines {
 		for _, message := range materialLineFindings(line, isDeck) {
 			findings = append(findings, materialFinding{Path: filepath.ToSlash(path), Line: i + 1, Message: message})

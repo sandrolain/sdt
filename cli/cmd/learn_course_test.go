@@ -33,8 +33,8 @@ func writeCourseConcept(t *testing.T, id string, dependsOn ...string) {
 
 	items := "| id | objective | type | prompt | expected | rubric | distractor | claim | hash |\n" +
 		"|---|---|---|---|---|---|---|---|---|\n" +
-		"| " + learnCourseLeaf(id) + "-1 | 1 | recall | name them | the parts | all | one | " + id + "#c-aaaaaaaa | x |\n" +
-		"| " + learnCourseLeaf(id) + "-2 | 2 | transfer | apply | the answer | matches | wrong | " + id + "#c-bbbbbbbb | x |\n"
+		"| " + learnCourseLeaf(id) + "-1 | 1 | recall | name the parts | the parts | all | one | " + id + "#c-aaaaaaaa | x |\n" +
+		"| " + learnCourseLeaf(id) + "-2 | 2 | transfer | apply the answer | the answer | matches | wrong | " + id + "#c-bbbbbbbb | x |\n"
 	writeAssessmentFor(t, id, items)
 }
 

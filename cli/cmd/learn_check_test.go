@@ -55,8 +55,8 @@ const checkLessonBody = `## Prerequisites
 
 | id | objective | type | prompt | expected | rubric | distractor | claim | hash |
 |---|---|---|---|---|---|---|---|---|
-| a-1 | 1 | recall | name them | the parts | all parts | one part | architecture/x#c-aaaaaaaa | ca978112ca1b |
-| a-2 | 2 | transfer | apply it here | the answer | matches | the wrong rule | architecture/x#c-bbbbbbbb | 3e23e8160039 |
+| a-1 | 1 | recall | name the parts | the parts | all parts | one part | architecture/x#c-aaaaaaaa | ca978112ca1b |
+| a-2 | 2 | transfer | apply the answer here | the answer | matches | the wrong rule | architecture/x#c-bbbbbbbb | 3e23e8160039 |
 
 ## Transfer
 

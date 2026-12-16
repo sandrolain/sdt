@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -189,7 +190,40 @@ func learnReadinessOf(p *contextwiki.Page) learnCheckEntry {
 	if len(e.Uncovered) > 0 {
 		refuse(fmt.Sprintf("objective(s) %v have no item", e.Uncovered))
 	}
+	// Rule 7 (instructions/learning.md): an item's expected answer must be derivable from its
+	// prompt and the lesson's worked example. The check is a lexical proxy: the answer must share
+	// a significant word with one of them. A reader still judges whether the answer is solvable.
+	if r.Lesson != "" {
+		if data, err := os.ReadFile(r.Lesson); err == nil { //#nosec G304 -- path built from the page id
+			example := sectionOf(string(data), "Worked example")
+			items, _ := learnAssessmentItems(p.ID)
+			for _, it := range items {
+				if !learnItemDerivable(it, example) {
+					refuse(fmt.Sprintf("item %s: its expected answer shares no significant word with its prompt or the worked example", it.ID))
+				}
+			}
+		}
+	}
 	return e
+}
+
+var learnSignificantWordRe = regexp.MustCompile(`\p{L}{5,}`)
+
+// learnItemDerivable reports whether an item's expected answer can be reached from its prompt or
+// the worked example: some word of at least five letters in the answer appears in either. An
+// answer with no such word is not judged here.
+func learnItemDerivable(it learnLessonItem, example string) bool {
+	words := learnSignificantWordRe.FindAllString(strings.ToLower(it.Expected), -1)
+	if len(words) == 0 {
+		return true
+	}
+	source := strings.ToLower(it.Prompt + "\n" + example)
+	for _, w := range words {
+		if strings.Contains(source, w) {
+			return true
+		}
+	}
+	return false
 }
 
 // learnUncoveredObjectives returns the 1-based objectives no item points at.
