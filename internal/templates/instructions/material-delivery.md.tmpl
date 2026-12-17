@@ -1,0 +1,74 @@
+---
+kind: instructions
+title: "Material delivery — binder, exercise, checks and review verdicts"
+summary: "What gates a guide's delivery: the binder pass, an explained claim and an exercise that rests on its recorded case, the checks before delivery, and the critic and reader verdicts."
+---
+
+Read this before you bind, check or deliver a guide. The writing contract is `material.md`.
+
+## Explanation and exercise
+
+Every concept in the content scope is taught, not only asserted. For each claim the writer
+gives the reason it holds and the mechanism that produces it, from the brief's `explanations`.
+A linking sentence that adds a reason the brief does not state is an **author gloss**: mark it in
+the review notes, keep it to one per section, and let the critic check it.
+
+An exercise is solvable from the page alone. Every number, name and role it uses is in its prompt
+or in the brief's `exercise_data`, and the prompt never contains the expected answer.
+
+From brief revision 3 the brief also cites, for each claim of the content scope, a `mechanism` or
+`counter_case` source (the claim's own field in the wiki page), and for each exercise a `case`
+source: the data and the expected answer live in the practice note's `## Exercise data`, not in the
+prompt. `sdt material brief check` verifies the pinned digests against the live corpus.
+`sdt material brief bind` and the package export refuse a guide whose `Esercizio` section holds the
+expected answer or a figure the data does not give; `sdt material brief exercise-check` reports the
+same findings.
+
+## The binder
+
+The binder adds draft markers:
+
+1. maps each sentence to a claim, stamping `<!-- claim=<page>#<id> digest=<sha> -->`;
+2. marks the lesson's example and transfer with `<!-- lesson=<page>#worked-example -->` and
+   `#transfer`, a gloss with `<!-- gloss=<term> -->`, and each objective section with
+   `<!-- objective=N -->` exactly once;
+3. lists the sentences that have no claim — the inferences and the case prose — so the delivery
+   can say which they are;
+4. writes the header on the first line: concept, syllabus, language, classification, and one
+   claim id with its digest per asserted claim.
+
+The writing context never sees the markers. `sdt context wiki render --check` is the gate on
+the result. The canonical `<guide-complete-filename>.meta.yaml` companion binds the guide
+and deck bytes and keeps per-artifact claims plus review provenance; legacy `.ledger.json`
+files remain as migration inputs and are not deleted automatically.
+
+Declare `privacy: none|personal|real` on artifacts and source assets; assets use
+`<filename>.meta.yaml`. Set it with `sdt material privacy set|asset`. `personal`/`real` need
+`--basis`; diagrams inherit privacy. Missing values block export.
+
+## Checks before delivery
+
+- Recompute every arithmetic operation and every reading of a percentage in words: 2 out of 36
+  is about six per hundred, not two per hundred. Correct the errors inherited from the existing
+  guide too.
+- Check that the cases' sums add up.
+- Count the words against the brief's range, and the sentences against 25 words.
+- Check that every foreign term is glossed at first use.
+- Check that no marker, HTML comment or LaTeX is left in the draft — the binder adds the first.
+- Check that every fact appears in the brief; if not, remove it or flag it.
+- Check that every selected source binding still resolves to the version named by the brief.
+- Check that a retrieval prompt or exercise serves the outcome and does not reveal its answer.
+- Use each step's requested answer form unless its prompt allows alternatives.
+- Check that required assets and their accessible descriptions resolve from the exported package.
+
+Deliver the files, then three things: the final lengths, the errors corrected in the existing
+version, and the places where you interpreted the facts beyond the brief, so the reviewer
+knows where to look.
+
+## Critic and reader
+
+Delivery needs two verdicts under `review.cycle`: the **critic** checks the guide against the brief
+(facts, author glosses, register, an exercise that reveals its answer) and the **reader** reads it as
+the recipient would, without the brief. Both must be exactly `pronta`; any other value, including a
+pending `to run`, blocks delivery. Only a motivated override under `review.cycle.critic_override.reason`
+lets a guide through without them.

@@ -9,7 +9,8 @@ learner studies. `<concept>.<lang>.slide.md` next to it is the deck. It is deriv
 page and its lesson but governed by neither lane: no frontmatter, no kind, no lint, no
 derivation gate. Its first line is the header `sdt context wiki render --check` reads.
 
-Read this module when you write or revise a guide, after `instructions/lesson.md` (the
+Read this module when you write or revise a guide; `instructions/material-delivery.md` owns the
+binder, the exercise rules, the checks and the review verdicts that gate delivery. Read it after `instructions/lesson.md` (the
 example and the transfer) and `instructions/practice.md` (the cases). `instructions/course.md`
 owns the sequence.
 
@@ -76,6 +77,8 @@ lacks, and never name a successor that has no material.
   the same section. Never alone, before the case.
 - Every section answers a question the reader is actually asking, and its title says so.
 - Use the cases' names and figures exactly as given.
+- Show nothing of how the guide was built: `sdt material check` refuses process wording such as
+  "meccanismo preservato", "inferenza della guida", "pagina sorgente" or "claim ".
 
 ## Facts
 
@@ -110,47 +113,6 @@ An image or screenshot must do a task-essential explanatory job. Before inclusio
 rights, privacy, provenance and standalone availability; provide an accessible description that
 states the information the image conveys. Do not include an original source figure or a decorative
 image. If the image or its description cannot travel with the package, record the blocker.
-
-## The binder
-
-The binder adds draft markers:
-
-1. maps each sentence to a claim, stamping `<!-- claim=<page>#<id> digest=<sha> -->`;
-2. marks the lesson's example and transfer with `<!-- lesson=<page>#worked-example -->` and
-   `#transfer`, a gloss with `<!-- gloss=<term> -->`, and each objective section with
-   `<!-- objective=N -->` exactly once;
-3. lists the sentences that have no claim — the inferences and the case prose — so the delivery
-   can say which they are;
-4. writes the header on the first line: concept, syllabus, language, classification, and one
-   claim id with its digest per asserted claim.
-
-The writing context never sees the markers. `sdt context wiki render --check` is the gate on
-the result. The canonical `<guide-complete-filename>.meta.yaml` companion binds the guide
-and deck bytes and keeps per-artifact claims plus review provenance; legacy `.ledger.json`
-files remain as migration inputs and are not deleted automatically.
-
-Declare `privacy: none|personal|real` on artifacts and source assets; assets use
-`<filename>.meta.yaml`. Set it with `sdt material privacy set|asset`. `personal`/`real` need
-`--basis`; diagrams inherit privacy. Missing values block export.
-
-## Checks before delivery
-
-- Recompute every arithmetic operation and every reading of a percentage in words: 2 out of 36
-  is about six per hundred, not two per hundred. Correct the errors inherited from the existing
-  guide too.
-- Check that the cases' sums add up.
-- Count the words against the brief's range, and the sentences against 25 words.
-- Check that every foreign term is glossed at first use.
-- Check that no marker, HTML comment or LaTeX is left in the draft — the binder adds the first.
-- Check that every fact appears in the brief; if not, remove it or flag it.
-- Check that every selected source binding still resolves to the version named by the brief.
-- Check that a retrieval prompt or exercise serves the outcome and does not reveal its answer.
-- Use each step's requested answer form unless its prompt allows alternatives.
-- Check that required assets and their accessible descriptions resolve from the exported package.
-
-Deliver the files, then three things: the final lengths, the errors corrected in the existing
-version, and the places where you interpreted the facts beyond the brief, so the reviewer
-knows where to look.
 
 ## The references
 
