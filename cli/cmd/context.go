@@ -81,6 +81,15 @@ const (
 	// from a lesson in the same learning tree. It is not part of the id: the
 	// `practice/` directory already names the kind.
 	ctxPracticeSuffix = ".practice"
+	// ctxTypeTeaching is the author-facing matter of one wiki concept, re-expressed
+	// at extraction: examples, cases, pitfalls, exercises and item seeds, each
+	// pointing at the source span it was transformed from and never quoting it. A
+	// package lives at `teaching/<concept-id>.md` and a shared case document at
+	// `teaching/cases/<source-unit>.md`: one kind, two paths. It carries no claim
+	// and is never read as evidence for one.
+	ctxTypeTeaching = "teaching"
+	// ctxTeachingCasesPrefix is the id prefix of a shared case document.
+	ctxTeachingCasesPrefix = "cases/"
 	// ctxTypeSupersedes is the forward-only relation field: a document names
 	// the older document it replaces (the reverse is computed, never written).
 	ctxTypeSupersedes = "supersedes"

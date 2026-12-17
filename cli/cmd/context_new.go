@@ -185,6 +185,14 @@ func contextFrontmatter(typ, title, summary, note, project, component, created, 
 		b.WriteString("source_span: \"\"\n")
 		b.WriteString("transformation: \"\"\n")
 	}
+	// A teaching package names the wiki concept it serves and records the claim
+	// digests it was extracted against (empty until the first extraction). A shared
+	// case document lives under `cases/` and serves no single concept.
+	if typ == ctxTypeTeaching && !strings.HasPrefix(id, ctxTeachingCasesPrefix) {
+		b.WriteString(ctxFrontmatterConcept + ": " + yamlScalar(id) + "\n")
+		b.WriteString("matter: present\n")
+		b.WriteString("claims: {}\n")
+	}
 	if note != "" {
 		b.WriteString("context: " + yamlScalar(note) + "\n")
 	}
@@ -247,7 +255,7 @@ func writeFrontmatterIdentity(b *strings.Builder, typ, id, title string) {
 	if typ == ctxTypeLesson || typ == ctxTypeAssessment {
 		b.WriteString(ctxFrontmatterConcept + ": " + yamlScalar(id) + "\n")
 	}
-	if !containsItem([]string{ctxTypeAnalysis, ctxTypeProposal, ctxTypePrompt, ctxTypeResearch, ctxTypeWiki, ctxTypeLesson, ctxTypeAssessment, ctxTypeTheme, ctxTypeSyllabus, ctxTypePractice, ctxTypeSource}, typ) {
+	if !containsItem([]string{ctxTypeAnalysis, ctxTypeProposal, ctxTypePrompt, ctxTypeResearch, ctxTypeWiki, ctxTypeLesson, ctxTypeAssessment, ctxTypeTheme, ctxTypeSyllabus, ctxTypePractice, ctxTypeTeaching, ctxTypeSource}, typ) {
 		return
 	}
 	if title != "" {
@@ -365,6 +373,8 @@ func contextDefaultBody(typ string) string {
 		return "## Subject\n\n## Method\n\n## Findings\n\n## Evidence\n\n## Limits and open points\n\n## Feeds\n"
 	case ctxTypeWiki:
 		return "## Summary\n\n## Claims\n\n## Notes\n"
+	case ctxTypeTeaching:
+		return "## Matter\n\n| id | kind | claim | span | datum |\n|---|---|---|---|---|\n\n## Item seeds\n\n| id | claim | type | prompt | expected | rubric | distractor | rooted_in |\n|---|---|---|---|---|---|---|---|\n"
 	case ctxTypeLesson:
 		return "## Prerequisites\n\n## Worked example\n\n## Transfer\n"
 	case ctxTypeTheme:
@@ -448,7 +458,7 @@ Examples:
 		if slug == "" && title != "" {
 			slug = sanitizeSlug(title)
 		}
-		if (typ == ctxTypeArchitecture || typ == ctxTypeDecision || typ == ctxTypeProposal || typ == ctxTypePrompt || typ == ctxTypeResearch || typ == ctxTypeWiki || typ == ctxTypeLesson || typ == ctxTypeAssessment || typ == ctxTypeTheme || typ == ctxTypeSyllabus || typ == ctxTypePractice) && slug == "" {
+		if (typ == ctxTypeArchitecture || typ == ctxTypeDecision || typ == ctxTypeProposal || typ == ctxTypePrompt || typ == ctxTypeResearch || typ == ctxTypeWiki || typ == ctxTypeLesson || typ == ctxTypeAssessment || typ == ctxTypeTheme || typ == ctxTypeSyllabus || typ == ctxTypePractice || typ == ctxTypeTeaching) && slug == "" {
 			exitWithError(cmd, fmt.Errorf("--title or --slug is required for type %s", typ))
 		}
 		note := getStringFlag(cmd, "context", false)
@@ -606,6 +616,9 @@ Examples:
 			}
 			if body == "" {
 				body = contextDefaultBody(typ)
+				if typ == ctxTypeTeaching && strings.HasPrefix(slug, ctxTeachingCasesPrefix) {
+					body = "## Cases\n"
+				}
 			}
 			// --source records the derivation in both `sources` and `links`
 			// (never rewriting an existing block set by prior-art prefill).

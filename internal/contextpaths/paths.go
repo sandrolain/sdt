@@ -13,6 +13,8 @@ const (
 	IngestionRuns    = Ingestion + "/runs"
 	Instructions     = Root + "/instructions"
 	Learning         = Root + "/learning"
+	Teaching         = Root + "/teaching"
+	TeachingCases    = Teaching + "/cases"
 	LearningEvals    = Learning + "/evals"
 	LearningPractice = Learning + "/practice"
 	Notes            = Root + "/notes"
@@ -49,6 +51,6 @@ func All() []string {
 		Diagrams, Ingestion, IngestionRuns, Instructions, Learning, LearningEvals, LearningPractice, LegacyPlans,
 		LegacyRefs, LegacyTmp, LegacyTrash, MaterialRenders, Notes, Plan, Prompts,
 		Objectives, Proposals, Questions, Refs, Research, Renders, Roles, Scripts, SDTDocs,
-		Sources, Tasks, TechnicalRenders, Tmp, Trash, Wiki, Worklog,
+		Sources, Tasks, TechnicalRenders, Teaching, TeachingCases, Tmp, Trash, Wiki, Worklog,
 	}
 }

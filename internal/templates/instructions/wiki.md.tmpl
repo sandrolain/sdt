@@ -70,6 +70,31 @@ read that for the full schema.
   as text and the prose carries the mechanism.
   `sdt context edit --fence mermaid` writes one.
 
+## Claim fields
+
+A `concept` or `pattern` claim carries two fields on the indented lines right under it, and
+the lint reports a claim without them:
+
+```markdown
+1. {#claim-3} <!-- c-ab12cd34 --> A claim, stated so that it holds without its source. (refs/<file>@<sha>:<a>-<b>)
+   - mechanism: why it holds, in the author's own words. (refs/<file>@<sha>:<a>-<b>)
+   - counter_case: where it does not hold. (refs/<file>@<sha>:<a>-<b>)
+```
+
+- **`mechanism`** is the *why*: the causal step that makes the statement true, in your own
+  words. A rule without its why teaches a ritual.
+- **`counter_case`** is a real boundary, never trivia: the case where the claim fails.
+- Each field cites its span, or is `n/a — <reason>` when the claim has no mechanism or no
+  failure case (a definition has neither). A bare `n/a` is refused: the point is the reason.
+- The fields sit apart from the statement, so rewording one never moves the claim's own
+  digest; each has its own digest, which a brief pins. `entity`, `decision` and `module`
+  pages are exempt.
+- **A claim is decontextualised, not stripped.** It drops the source's names, setting and
+  story, and keeps its **validity conditions**: the scope under which it holds. Nothing is
+  quoted; the citation is the pointer to the original. The matter that makes the claim
+  concrete belongs to the concept's teaching package
+  (`context/instructions/teaching.md`), not to the page.
+
 ## The coverage record
 
 A book-scale source keeps its coverage **on its index page**.

@@ -33,6 +33,8 @@ export const CONTEXT_PATHS = {
   sdtdocs: "context/sdtdocs",
   sources: "context/sources",
   tasks: "context/tasks",
+  teaching: "context/teaching",
+  teachingCases: "context/teaching/cases",
   tmp: "context/.tmp",
   trash: "context/.trash",
   wiki: "context/wiki",

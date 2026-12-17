@@ -60,6 +60,7 @@ const (
 	sdtScriptsIndex    = contextpaths.Scripts + "/index.md"
 	sdtWikiDir         = contextpaths.Wiki
 	sdtLearningDir     = contextpaths.Learning
+	sdtTeachingDir     = contextpaths.Teaching
 	sdtBriefingDir     = contextpaths.Briefing
 	sdtSourcesDir      = contextpaths.Sources
 	sdtIngestionDir    = contextpaths.Ingestion

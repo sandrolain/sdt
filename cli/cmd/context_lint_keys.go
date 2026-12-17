@@ -50,6 +50,10 @@ var ctxDeclaredKeys = map[string]bool{
 	// from and how it changed the surface — the three fields `context new --type
 	// practice` writes (`practice.md`).
 	"concepts": true, "source_span": true, "transformation": true,
+	// A teaching package says whether the source gave it any matter and records
+	// the claim digests it was extracted against, so a rewritten claim marks it
+	// stale (`teaching.md`).
+	"matter": true, "claims": true,
 	// Index/viewer generated markers.
 	"_generated": true, "position": true, "order": true,
 	// Document-type-specific fields used by existing templates/docs.

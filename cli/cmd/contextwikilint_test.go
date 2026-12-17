@@ -23,6 +23,8 @@ func denseWikiBody(prefix string) string {
 	b.WriteString("\n## Claims\n")
 	for i := 1; i <= 8; i++ {
 		b.WriteString("1. {#claim-" + strconv.Itoa(i) + "} <!-- c-" + claimTestID(prefix, i) + " --> fact " + strconv.Itoa(i) + " (refs/spec.md@abc:1)\n")
+		b.WriteString("   - mechanism: n/a — fixture claim " + strconv.Itoa(i) + " is a bare fact.\n")
+		b.WriteString("   - counter_case: n/a — fixture claim " + strconv.Itoa(i) + " has no failure case.\n")
 	}
 	return b.String()
 }
@@ -250,8 +252,11 @@ func TestWikiLintClaimAnchorGapIsLegal(t *testing.T) {
 	wikiSourceDirs(t)
 	writeCtxDoc(t, "context/wiki/gap.md", firstPageFixture("gap", "Gap Page")+
 		"## Claims\n\n1. a {#claim-1} <!-- c-aaaaaaaa --> (refs/spec.md@a:1)\n"+
+		"   - mechanism: n/a — fixture.\n   - counter_case: n/a — fixture.\n"+
 		"2. b {#claim-2} <!-- c-bbbbbbbb --> (refs/spec.md@a:1)\n"+
-		"3. d {#claim-4} <!-- c-cccccccc --> (refs/spec.md@a:1)\n")
+		"   - mechanism: n/a — fixture.\n   - counter_case: n/a — fixture.\n"+
+		"3. d {#claim-4} <!-- c-cccccccc --> (refs/spec.md@a:1)\n"+
+		"   - mechanism: n/a — fixture.\n   - counter_case: n/a — fixture.\n")
 	out := string(execute(t, contextWikiLintCmd, nil))
 	if strings.Contains(out, "contiguous") {
 		t.Errorf("a gap in the numbering must not be a finding:\n%s", out)
@@ -1128,5 +1133,44 @@ func TestWikiTermsIgnoreClaimFieldLines(t *testing.T) {
 	}
 	if len(entries[0].Missing) != 0 {
 		t.Errorf("the term is complete, got missing %v", entries[0].Missing)
+	}
+}
+
+// TestWikiLintRequiresClaimFieldsOnConceptAndPattern: a concept or pattern claim
+// states its mechanism and counter-case or says `n/a — <reason>`; an entity page is
+// exempt, and each missing field is reported on its own.
+func TestWikiLintRequiresClaimFieldsOnConceptAndPattern(t *testing.T) {
+	const claim = "## Claims\n\n1. a {#claim-1} <!-- c-aaaaaaaa --> (refs/spec.md@a:1)\n"
+	const complete = "   - mechanism: n/a — a definition.\n   - counter_case: n/a — a definition has no failure case.\n"
+	cases := []struct {
+		name, typ, claims string
+		want, absent      []string
+	}{
+		{"complete concept", "concept", claim + complete, nil, []string{"has no mechanism", "has no counter_case"}},
+		{"missing mechanism", "concept", claim + "   - counter_case: n/a — none.\n", []string{"claim {#claim-1} has no mechanism"}, []string{"has no counter_case"}},
+		{"missing counter_case", "concept", claim + "   - mechanism: n/a — none.\n", []string{"claim {#claim-1} has no counter_case"}, []string{"has no mechanism"}},
+		{"neither on a pattern", "pattern", claim, []string{"has no mechanism", "has no counter_case"}, nil},
+		{"bare n/a is still refused", "concept", claim + "   - mechanism: n/a\n   - counter_case: n/a — none.\n", []string{"marks its mechanism `n/a` without a reason"}, []string{"has no mechanism"}},
+		{"entity page is exempt", "entity", claim, nil, []string{"has no mechanism", "has no counter_case"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			setupContextProject(t)
+			enableFrontmatterFamilies(t, "maturity", "verified")
+			wikiSourceDirs(t)
+			page := strings.Replace(firstPageFixture("p", "P"), "type: concept", "type: "+tc.typ, 1)
+			writeCtxDoc(t, "context/wiki/p.md", page+tc.claims)
+			out, _ := aliasLint(t)
+			for _, want := range tc.want {
+				if !strings.Contains(out, want) {
+					t.Errorf("want %q, got:\n%s", want, out)
+				}
+			}
+			for _, absent := range tc.absent {
+				if strings.Contains(out, absent) {
+					t.Errorf("must not report %q, got:\n%s", absent, out)
+				}
+			}
+		})
 	}
 }

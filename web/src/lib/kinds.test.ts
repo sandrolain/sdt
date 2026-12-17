@@ -86,12 +86,14 @@ describe("entryScope", () => {
         "lesson",
         "material",
         "practice",
+        "teaching",
         "assessment",
         "theme",
         "syllabus",
       ]),
     );
     expect(DOCUMENT_KINDS_BY_SCOPE.project).not.toContain("wiki");
+    expect(DOCUMENT_KINDS_BY_SCOPE.project).not.toContain("teaching");
     expect(DOCUMENT_KINDS_BY_SCOPE.knowledge).not.toContain("analysis");
   });
 
@@ -99,6 +101,7 @@ describe("entryScope", () => {
     const entries = [
       entry({ path: "context/wiki/a.md", kind: "wiki" }),
       entry({ path: "context/learning/a.md", kind: "lesson" }),
+      entry({ path: "context/teaching/architecture/a.md", kind: "teaching" }),
       entry({ path: "context/research/a.md", kind: "research" }),
       entry({ path: "context/analysis/a.md", kind: "analysis" }),
       entry({ path: "context/wiki/a.canvas", canvas: true }),
@@ -110,6 +113,7 @@ describe("entryScope", () => {
     );
     expect(memberships.every((scopes) => scopes.length === 1)).toBe(true);
     expect(entries.map(entryScope)).toEqual([
+      "knowledge",
       "knowledge",
       "knowledge",
       "knowledge",

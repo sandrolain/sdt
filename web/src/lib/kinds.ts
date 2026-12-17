@@ -6,6 +6,7 @@ export type EntryKind =
   | "lesson"
   | "material"
   | "practice"
+  | "teaching"
   | "assessment"
   | "theme"
   | "syllabus"
@@ -52,6 +53,7 @@ export const DOCUMENT_KINDS_BY_SCOPE: Record<DocumentScope, readonly EntryFilter
     "lesson",
     "material",
     "practice",
+    "teaching",
     "assessment",
     "theme",
     "syllabus",
@@ -68,6 +70,7 @@ const KNOWLEDGE_KINDS = new Set<EntryFilterKind>([
   "lesson",
   "material",
   "practice",
+  "teaching",
   "assessment",
   "theme",
   "syllabus",
@@ -96,6 +99,7 @@ export const KIND_ORDER: EntryKind[] = [
   "lesson",
   "material",
   "practice",
+  "teaching",
   "assessment",
   "theme",
   "syllabus",
@@ -122,6 +126,7 @@ const KIND_LABELS: Record<EntryFilterKind, string> = {
   lesson: "Lessons",
   material: "Materials",
   practice: "Practice",
+  teaching: "Teaching matter",
   assessment: "Assessments",
   theme: "Themes",
   syllabus: "Syllabi",
@@ -161,6 +166,7 @@ const KIND_ICONS: Record<EntryFilterKind, string> = {
   lesson: "school",
   material: "auto_stories",
   practice: "library_books",
+  teaching: "inventory_2",
   assessment: "fact_check",
   theme: "workspaces",
   syllabus: "route",
@@ -188,6 +194,7 @@ const KIND_COLORS: Record<EntryFilterKind, string> = {
   lesson: "var(--ctp-teal)",
   material: "var(--ctp-teal)",
   practice: "var(--ctp-teal)",
+  teaching: "var(--ctp-teal)",
   assessment: "var(--ctp-teal)",
   theme: "var(--ctp-teal)",
   syllabus: "var(--ctp-sapphire)",

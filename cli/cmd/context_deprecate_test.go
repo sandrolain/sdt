@@ -32,6 +32,7 @@ func TestDeprecateRegistryDeclaresARetiredStatus(t *testing.T) {
 		ctxTypeTheme:        statusArchived,
 		ctxTypeSyllabus:     statusArchived,
 		ctxTypePractice:     statusArchived,
+		ctxTypeTeaching:     statusArchived,
 		ctxTypeSource:       "gone",
 	}
 	for _, tp := range contextTypeList {

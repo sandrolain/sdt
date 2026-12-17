@@ -51,7 +51,7 @@ func TestWikiLintAliasesClean(t *testing.T) {
 		t.Fatalf("a valid alias set produced a finding:\n%s", out)
 	}
 	if code != -1 {
-		t.Errorf("a clean alias set asked for exit code %d, want none", code)
+		t.Errorf("a clean alias set asked for exit code %d, want none:\n%s", code, out)
 	}
 }
 

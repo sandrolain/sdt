@@ -286,9 +286,10 @@ func lintWikiClaims(b *wikiIssueBuilder, pages []*contextwiki.Page) {
 	}
 }
 
-// lintWikiClaimFields checks the optional mechanism and counter-case fields of a
-// claim: a field states its reason and cites the span it comes from, or it is the
-// explicit `n/a — <reason>` form. A field without either is a WARNING, because a
+// lintWikiClaimFields checks the mechanism and counter-case fields of a claim.
+// They are mandatory on a concept or pattern page and optional elsewhere. A field
+// states its reason and cites the span it comes from, or it is the explicit
+// `n/a — <reason>` form. A field without either is a WARNING, because a
 // brief pins its digest and teaches from it.
 func lintWikiClaimFields(b *wikiIssueBuilder, pages []*contextwiki.Page) {
 	for _, p := range pages {
@@ -302,6 +303,13 @@ func lintWikiClaimFields(b *wikiIssueBuilder, pages []*contextwiki.Page) {
 			}
 			for _, f := range fields {
 				if f.text == "" {
+					// A concept or pattern claim states why it holds and where it
+					// fails, or says in `n/a — <reason>` that neither applies; an
+					// entity or decision page indexes something that is not a claim
+					// to teach from, so the fields stay optional there.
+					if wikiInventoriableType(p.Type) {
+						b.add(p.Path, ctxLintWarning, "claim {#claim-%d} has no %s (state it with a refs/ citation, or `n/a — <reason>`)", c.Number, f.name)
+					}
 					continue
 				}
 				if na, reason := contextwiki.FieldNotApplicable(f.text); na {

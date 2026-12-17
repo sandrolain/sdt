@@ -1,0 +1,136 @@
+---
+kind: instructions
+title: "Teaching packages — the matter a concept is taught from"
+summary: "A teaching package holds the re-expressed examples, cases, pitfalls and item seeds of one wiki concept, extracted with it; shared cases live in case documents; nothing in either quotes the source."
+---
+
+`context/teaching/` holds what a wiki page deliberately leaves out: the **matter** a concept
+is taught from. The page says what is true and why; the package says what to show, what goes
+wrong and what to ask. Read this module when you extract a source, write or revise a
+teaching package or case document, or review one. `instructions/wiki.md` owns the page and
+its claim fields; `instructions/ingestion.md` owns the procedure that fills both from one
+reading of the source.
+
+## What it is, and what it is not
+
+- **Author-facing.** A package is raw matter for lessons, assessments and materials. A
+  learner never reads it, and a fact check never reads it as evidence: it states no claim of
+  its own (its rows point at the page's claims) and cites no source as authority.
+- **For `concept` and `pattern` pages.** An `entity`, `decision` or `module` page asserts no
+  claim to teach from, so it has no package.
+- **Re-expressed, never copied.** The source may be protected, so nothing in a package or a
+  case document is the source's text. An example, case, analogy or figure is rebuilt on a
+  **new surface** — at least two of names, numbers and setting change — with the mechanism
+  preserved. A case whose surface keeps everything but the wording is a paraphrase, not a
+  transformation. The `span` column is a **pointer** (`refs/<file>@<sha>:<a>-<b>`), never a
+  quotation.
+- **Invented data.** An exercise's data is invented and recomputable: the document states the
+  data and the expected result, and anyone can recompute it without the source.
+- **One place per fact.** A concept's matter lives in its package; a case several concepts
+  share lives once, in a case document.
+
+## Files
+
+| File | Holds |
+|---|---|
+| `teaching/<concept-id>.md` | the package of one wiki concept; `id` and `concept` equal the page id |
+| `teaching/cases/<source-unit>.md` | the cases of one source unit, shared by the packages that point at them |
+
+Create them with `sdt context new --type teaching --slug <concept-id>` or
+`--slug cases/<source-unit>`; `sdt context lint` checks both.
+
+## The package
+
+Frontmatter: the base keys (`sdt context new --type teaching --slug <concept-id>` writes
+them), `concept`, `matter` (`present` or `none`), `claims` and `privacy`.
+
+- **`matter: none`** says the source gave this concept no examples, cases or pitfalls; the
+  tables stay empty. It is a decision, not an omission: an `active` package that is empty
+  without it is a finding. A `draft` may be empty.
+- **`claims`** maps each claim id the package was extracted against to its digest at that
+  time, e.g. `claims: {c-ab12cd34: 3f9a1c0e72bd}`. The digest is the one the page's claim has
+  now: read it from `sdt learn lesson <concept> --format json` (each claim's `digest`) and
+  copy it. The map holds the stable `c-` ids only, never the positional `{#claim-N}`. When the page's claim changes, the package is **stale**: a lint warning, never a
+  block. Re-read the claim, then refresh the digest only after the matter still fits. A claim deleted
+from the page leaves its id in `claims` as a finding: remove the entry and every row that rested
+on it.
+- **`privacy`** is `none` (no personal data, nothing real), `personal` or `real`; the last two
+  need `privacy_clearance: {status: cleared, basis: "<short review basis>"}`. An `active`
+  document declares it.
+
+### `## Matter`
+
+One table, columns `id | kind | claim | span | datum`. One row per piece of matter.
+
+| Kind | The datum is |
+|---|---|
+| `example` | a short worked instance on a new surface |
+| `case` | `case: cases/<unit>#<case-id> — shows: <what it shows for this concept>` |
+| `analogy` | the comparison, with where it breaks |
+| `alternative` | a competing approach and when it wins |
+| `pitfall` | a mistake a learner makes, and its symptom |
+| `exercise` | invented data and the expected result |
+| `figure` | what a figure shows, never the figure |
+| `gloss` | a term the concept leans on, in the author's own words |
+
+`id` is a short slug unique in the package (`m1`, `pitfall-widen`). `claim` is the stable id
+of the claim the row serves (`c-xxxxxxxx`, never `{#claim-N}`), or empty for matter that
+serves the whole concept. `span` is always a locator, `refs/<file>@<sha>:<first>-<last>`, with
+the line numbers of the converted source under `refs/`: the passage the matter was drawn from,
+or the nearest one when the matter is invented. A row with no passage to point at is not
+matter from this source.
+
+### `## Item seeds`
+
+One table, columns `id | claim | type | prompt | expected | rubric | distractor | rooted_in`.
+A seed is a question written while the claim is fresh, not a finished item: a lesson reshapes
+it. `id` is a slug unique in the package. `type` is `recall`, `diagnose`, `apply` or
+`transfer`. `prompt` is the question, `expected` the answer a reader must reach, `rubric` the
+one-line rule for grading a free answer (what a correct answer must contain), and `distractor`
+the text of a real wrong model, taken from a pitfall or from the claim's own counter-case and
+never equal to `expected`. `rooted_in` names that origin: a matter row id of this package, or
+`counter_case` when the claim has one. A claim whose counter-case is `n/a` has no
+`counter_case` root; root its seed in a pitfall row, or leave the distractor to the lesson.
+
+## The case document
+
+`## Cases`, then one `### <case-id>` per case, the id a lowercase slug. Each case lists, as
+`- field: text` lines:
+
+- `mechanism preserved` — the sentence a reader should be able to say afterwards.
+- `changed` — what moved: it names at least two of *names*, *numbers*, *setting*.
+- `span` — where the source's case sits, as a pointer.
+- `decision` — who faces what, and the choice in front of them.
+- `information` — what the protagonist knows, incomplete by design.
+- `stop` — where the case ends, written as a sentence naming the moment before the answer.
+- `epilogue` — optional: the outcome the source gives. It is a baseline for discussion and
+  never the verdict.
+- `data` and `expected` — optional, and only together: an exercise case carries both, any other
+  carries neither.
+
+The file name is the source unit (a chapter or section) in slug form, `cases/<unit>`; a package
+points at a case with `cases/<unit>#<case-id>`. A case that needs a fact the source does not
+carry is dropped from the document; the concept's package then simply does not reference it.
+
+A case is decision-forcing and short.
+
+## Review, because the lint cannot see wording
+
+The lint checks shape and pointers. It cannot tell a re-expression from a quotation, so two
+reviews carry that judgement:
+
+1. **A reviewer with the source** reads every case document against its span and answers:
+   does any phrase, name, number set or sequence survive from the source? Does the mechanism
+   survive? A copied surface fails the case.
+2. **A reader without the source** reads a package and its page and answers: can the concept
+   be applied from these alone? Does any matter row depend on a book the reader has not read?
+   This is the check that matter is decontextualised.
+
+A failing case is rewritten, not patched. Record each verdict where the plan or task puts its
+review.
+
+## Lifecycle
+
+`draft` while extraction is open; `active` when the package passes lint and the reviews it
+needs; `archived` when its concept is retired. A stale package stays readable. Materials that
+cite its matter go stale with it, which the freshness report shows.
