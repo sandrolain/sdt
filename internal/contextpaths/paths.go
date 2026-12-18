@@ -16,7 +16,6 @@ const (
 	Teaching         = Root + "/teaching"
 	TeachingCases    = Teaching + "/cases"
 	LearningEvals    = Learning + "/evals"
-	LearningPractice = Learning + "/practice"
 	Notes            = Root + "/notes"
 	Objectives       = Root + "/objectives"
 	Plan             = Root + "/plan"
@@ -48,7 +47,7 @@ const (
 func All() []string {
 	return []string{
 		Root, Analysis, Architecture, Assets, AssetFigures, Briefing, Decisions,
-		Diagrams, Ingestion, IngestionRuns, Instructions, Learning, LearningEvals, LearningPractice, LegacyPlans,
+		Diagrams, Ingestion, IngestionRuns, Instructions, Learning, LearningEvals, LegacyPlans,
 		LegacyRefs, LegacyTmp, LegacyTrash, MaterialRenders, Notes, Plan, Prompts,
 		Objectives, Proposals, Questions, Refs, Research, Renders, Roles, Scripts, SDTDocs,
 		Sources, Tasks, TechnicalRenders, Teaching, TeachingCases, Tmp, Trash, Wiki, Worklog,

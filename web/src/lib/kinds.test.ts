@@ -85,7 +85,6 @@ describe("entryScope", () => {
         "research",
         "lesson",
         "material",
-        "practice",
         "teaching",
         "assessment",
         "theme",

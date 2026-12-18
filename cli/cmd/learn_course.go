@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -68,9 +69,9 @@ type learnCourseReport struct {
 	// Materials names the study artefact beside each concept that has one, so a
 	// course view can link it without building a path of its own (decision 0044).
 	Materials map[string]*learnLessonMaterial `json:"materials,omitempty" yaml:"materials,omitempty"`
-	// Practice names the case notes beside each concept that has one, so a course
-	// view can show what the material draws from (instructions/practice.md).
-	Practice map[string][]learnPracticeNote `json:"practice,omitempty" yaml:"practice,omitempty"`
+	// Packages names the concepts that have a teaching package
+	// (instructions/teaching.md).
+	Packages []string `json:"packages,omitempty" yaml:"packages,omitempty"`
 }
 
 // text renders one level for a human reader.
@@ -490,7 +491,7 @@ func learnCourseReportOf(bld *contextwiki.Builder, id, kind, path, content strin
 	} else {
 		r.Materials = materials
 	}
-	r.Practice = learnCoursePractice(r.Members)
+	r.Packages = learnCoursePackages(r.Members)
 	return r
 }
 
@@ -522,23 +523,23 @@ func learnCourseMaterials(members []learnCourseMember) (map[string]*learnLessonM
 	return out, nil
 }
 
-// learnCoursePractice resolves the practice notes beside every concept the
-// level reaches.
-func learnCoursePractice(members []learnCourseMember) map[string][]learnPracticeNote {
-	out := map[string][]learnPracticeNote{}
+// learnCoursePackages lists the concepts the level reaches that have a teaching
+// package.
+func learnCoursePackages(members []learnCourseMember) []string {
+	var out []string
 	for _, m := range members {
 		concepts := m.Members
 		if len(concepts) == 0 {
 			concepts = []string{m.ID}
 		}
 		for _, concept := range concepts {
-			if notes := learnPracticeOf(concept); len(notes) > 0 {
-				out[concept] = notes
+			if !corpusID(concept) || slices.Contains(out, concept) {
+				continue
+			}
+			if _, err := os.Stat(filepath.Join(sdtTeachingDir, filepath.FromSlash(concept)+sdtMarkdownExt)); err == nil {
+				out = append(out, concept)
 			}
 		}
-	}
-	if len(out) == 0 {
-		return nil
 	}
 	return out
 }

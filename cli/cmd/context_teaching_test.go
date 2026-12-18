@@ -22,7 +22,7 @@ func TestTeachingTypeRegistered(t *testing.T) {
 		t.Errorf("teaching type = %+v, want dir %q, subpath scheme, no suffix", typ, sdtTeachingDir)
 	}
 	if typ.tier != ctxTierOperational || !typ.statusRow {
-		t.Errorf("teaching is walked by the corpus lint like practice, so it needs the operational tier and a status row, got tier %q statusRow %v", typ.tier, typ.statusRow)
+		t.Errorf("teaching is walked by the corpus lint like lessons, so it needs the operational tier and a status row, got tier %q statusRow %v", typ.tier, typ.statusRow)
 	}
 	if !typ.newSupported || !typ.pathSupported || !typ.listSupported {
 		t.Errorf("teaching must support new, path and list: %+v", typ)

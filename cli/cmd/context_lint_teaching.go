@@ -3,6 +3,7 @@ package cmd
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/sandrolain/sdt/internal/contextteaching"
@@ -40,9 +41,12 @@ func lintTeaching(path, content, kind string) []ctxLintIssue {
 // working tree: the claims of a wiki page and the cases of a case document.
 type teachingLintEnv struct{ root string }
 
+// conceptIDRe is the closed shape of a concept id: a corpus id, never a path.
+var conceptIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9/_.-]*$`)
+
 // corpusID reports whether id is a corpus id that is safe to join into a path.
 func corpusID(id string) bool {
-	return practiceConceptRe.MatchString(id) && !strings.Contains(id, "..")
+	return conceptIDRe.MatchString(id) && !strings.Contains(id, "..")
 }
 
 func (e teachingLintEnv) PageClaims(concept string) (map[string]string, bool) {

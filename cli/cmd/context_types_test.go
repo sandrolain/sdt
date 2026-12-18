@@ -15,10 +15,10 @@ import (
 // hand-written type lists in commands (stale-drift guard).
 
 const (
-	wantNewTypes      = "plan|analysis|worklog|notes|source|questions|proposal|prompt|research|architecture|decision|wiki|lesson|assessment|theme|syllabus|practice|teaching|briefing"
-	wantPathTypes     = "plan|analysis|worklog|notes|source|questions|proposal|prompt|research|architecture|decision|tasks|tmp|wiki|lesson|assessment|theme|syllabus|practice|teaching|briefing"
-	wantListTypes     = "plan|analysis|worklog|notes|source|questions|proposal|prompt|research|architecture|decisions|tasks|wiki|lesson|assessment|theme|syllabus|practice|teaching|briefing"
-	wantTemplateTypes = "plan|analysis|worklog|notes|source|questions|proposal|prompt|research|architecture|decision|tasks|wiki|lesson|assessment|theme|syllabus|practice|teaching|briefing"
+	wantNewTypes      = "plan|analysis|worklog|notes|source|questions|proposal|prompt|research|architecture|decision|wiki|lesson|assessment|theme|syllabus|teaching|briefing"
+	wantPathTypes     = "plan|analysis|worklog|notes|source|questions|proposal|prompt|research|architecture|decision|tasks|tmp|wiki|lesson|assessment|theme|syllabus|teaching|briefing"
+	wantListTypes     = "plan|analysis|worklog|notes|source|questions|proposal|prompt|research|architecture|decisions|tasks|wiki|lesson|assessment|theme|syllabus|teaching|briefing"
+	wantTemplateTypes = "plan|analysis|worklog|notes|source|questions|proposal|prompt|research|architecture|decision|tasks|wiki|lesson|assessment|theme|syllabus|teaching|briefing"
 )
 
 func TestContextTypeRegistry(t *testing.T) {

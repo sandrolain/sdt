@@ -32,7 +32,7 @@ var materialPackageCmd = &cobra.Command{
 var materialPackageExportCmd = &cobra.Command{
 	Use:   "export <syllabus-id>",
 	Short: "Export a syllabus and its linked learning materials as a ZIP",
-	Long: `Export the syllabus, its themes and ordered lessons, related practice,
+	Long: `Export the syllabus, its themes and ordered lessons,
 assessments, and ready guides/decks into one portable ZIP. The archive contains
 relative Markdown links, a versioned JSON manifest, content digests and consumer
 instructions. The manifest records privacy for every artifact; personal or real
@@ -168,7 +168,6 @@ type syllabusPackageWriter struct {
 	members            map[string]packageMember
 	artifacts          []materialpackage.InputArtifact
 	exclusions         []materialpackage.Exclusion
-	includedPractice   map[string]bool
 	includedProfiles   map[string]bool
 	assetDestinations  map[string]string
 	includedAssetPaths map[string]bool
@@ -177,8 +176,8 @@ type syllabusPackageWriter struct {
 func newSyllabusPackageWriter(root string, wiki *contextwiki.Builder, includeDecks bool, syllabus learnCourseReport, themes []learnCourseReport, lessons []string) *syllabusPackageWriter {
 	writer := &syllabusPackageWriter{
 		root: root, wiki: wiki, includeDecks: includeDecks,
-		members:          map[string]packageMember{},
-		includedPractice: map[string]bool{}, includedProfiles: map[string]bool{},
+		members:           map[string]packageMember{},
+		includedProfiles:  map[string]bool{},
 		assetDestinations: map[string]string{}, includedAssetPaths: map[string]bool{},
 	}
 	writer.addMember(syllabus.ID, syllabus.Title, coursePackagePath("syllabi", syllabus.ID), "syllabus")
@@ -250,9 +249,6 @@ func (w *syllabusPackageWriter) addLessonDocuments(lessons []string) error {
 		if err := w.addAssessment(lessonID); err != nil {
 			return err
 		}
-		if err := w.addPractice(lessonID); err != nil {
-			return err
-		}
 	}
 	return nil
 }
@@ -311,21 +307,6 @@ func (w *syllabusPackageWriter) addQTI(lessonID, assessmentDigest, privacy strin
 		ID: "qti:" + lessonID, Type: "qti-package", Path: path.Join("qti", lessonID+".zip"), Data: archive,
 		SourceVersions: map[string]string{"assessment": assessmentDigest}, Privacy: privacy, PrivacyClearance: clearance,
 	})
-	return nil
-}
-
-func (w *syllabusPackageWriter) addPractice(lessonID string) error {
-	for _, practice := range learnPracticeOf(lessonID) {
-		id := strings.TrimSuffix(filepath.Base(practice.Path), ".practice.md")
-		if w.includedPractice[id] {
-			continue
-		}
-		w.includedPractice[id] = true
-		if err := w.addDocument("practice:"+id, "practice", practice.Path, path.Join("practice", id+".md"), "",
-			[]string{ctxDocTitleKey, ctxMapNameSummary, "concepts"}, nil); err != nil {
-			return err
-		}
-	}
 	return nil
 }
 
@@ -593,7 +574,7 @@ func (w *syllabusPackageWriter) addDeck(ref materialFile, materialID string, row
 }
 
 func (w *syllabusPackageWriter) build(target string) ([]byte, materialpackage.Manifest, error) {
-	instructions := "# Course package\n\nOpen the syllabus under `courses/syllabi/` and follow its relative links. Lessons, practice notes, guides and available decks are Markdown files; Mermaid diagrams used by included materials are rendered to accessible SVG assets. Files under `qti/` are complete QTI 3.0 packages for an independent QTI reader. No SDT installation or agent runtime is required. The manifest records each included file's identity, source binding, SHA-256 digest and privacy declaration, and explains excluded items. Personal or real data appears only when its manifest clearance records a short review basis.\n"
+	instructions := "# Course package\n\nOpen the syllabus under `courses/syllabi/` and follow its relative links. Lessons, guides and available decks are Markdown files; Mermaid diagrams used by included materials are rendered to accessible SVG assets. Files under `qti/` are complete QTI 3.0 packages for an independent QTI reader. No SDT installation or agent runtime is required. The manifest records each included file's identity, source binding, SHA-256 digest and privacy declaration, and explains excluded items. Personal or real data appears only when its manifest clearance records a short review basis.\n"
 	archive, err := materialpackage.Build(target, w.artifacts, w.exclusions, instructions, time.Now())
 	if err != nil {
 		return nil, materialpackage.Manifest{}, err

@@ -114,7 +114,7 @@ func assertSharedCommandHandlers(t *testing.T, legacy, knowledge *cobra.Command)
 }
 
 func TestKnowledgeSearchDefaultsToKnowledgeKinds(t *testing.T) {
-	want := []string{ctxTypeWiki, ctxTypeSource, ctxTypeLesson, ctxTypeAssessment, ctxTypeTheme, ctxTypeSyllabus, ctxTypePractice}
+	want := []string{ctxTypeWiki, ctxTypeSource, ctxTypeLesson, ctxTypeAssessment, ctxTypeTheme, ctxTypeSyllabus}
 	got := knowledgeDefaultSearchKinds()
 	if !slices.Equal(got, want) {
 		t.Fatalf("knowledge search kinds = %v, want %v", got, want)

@@ -220,7 +220,6 @@ func TestLearnLessonDropsTheGradingKey(t *testing.T) {
 			"key_hash":"deadbeef","hash":"1234567890ab"}],
 			"transfer":"a case",
 			"material":{"path":"context/renders/materials/s/x.it.md","title":"X — guida","lang":"it"},
-			"practice":[{"path":"context/learning/practice/p.practice.md","title":"P","cases":[{"title":"A case","text":"the situation"}]}],
 			"matter":{"seeds":[{"id":"s1","expected":"the seed key"}],"cases":[{"expected":"the case key"}]}}`, nil
 	})
 	rec := httptest.NewRecorder()
@@ -234,7 +233,7 @@ func TestLearnLessonDropsTheGradingKey(t *testing.T) {
 			t.Errorf("the answer leaked %q: %s", leaked, body)
 		}
 	}
-	for _, kept := range []string{"name it", "recall", "example", "a case", "context/renders/materials/s/x.it.md", "context/learning/practice/p.practice.md", "the situation"} {
+	for _, kept := range []string{"name it", "recall", "example", "a case", "context/renders/materials/s/x.it.md"} {
 		if !strings.Contains(body, kept) {
 			t.Errorf("the reader lost %q: %s", kept, body)
 		}

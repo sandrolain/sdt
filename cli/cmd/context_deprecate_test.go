@@ -31,7 +31,6 @@ func TestDeprecateRegistryDeclaresARetiredStatus(t *testing.T) {
 		ctxTypeAssessment:   statusArchived,
 		ctxTypeTheme:        statusArchived,
 		ctxTypeSyllabus:     statusArchived,
-		ctxTypePractice:     statusArchived,
 		ctxTypeTeaching:     statusArchived,
 		ctxTypeSource:       "gone",
 	}

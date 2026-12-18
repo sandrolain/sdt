@@ -192,7 +192,7 @@ Examples:
 }
 
 func knowledgeDefaultSearchKinds() []string {
-	return []string{ctxTypeWiki, ctxTypeSource, ctxTypeLesson, ctxTypeAssessment, ctxTypeTheme, ctxTypeSyllabus, ctxTypePractice}
+	return []string{ctxTypeWiki, ctxTypeSource, ctxTypeLesson, ctxTypeAssessment, ctxTypeTheme, ctxTypeSyllabus}
 }
 
 var contextShowCmd = &cobra.Command{

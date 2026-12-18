@@ -5,7 +5,6 @@ export type EntryKind =
   | "wiki"
   | "lesson"
   | "material"
-  | "practice"
   | "teaching"
   | "assessment"
   | "theme"
@@ -52,7 +51,6 @@ export const DOCUMENT_KINDS_BY_SCOPE: Record<DocumentScope, readonly EntryFilter
     "research",
     "lesson",
     "material",
-    "practice",
     "teaching",
     "assessment",
     "theme",
@@ -69,7 +67,6 @@ const KNOWLEDGE_KINDS = new Set<EntryFilterKind>([
   "research",
   "lesson",
   "material",
-  "practice",
   "teaching",
   "assessment",
   "theme",
@@ -98,7 +95,6 @@ export const KIND_ORDER: EntryKind[] = [
   "wiki",
   "lesson",
   "material",
-  "practice",
   "teaching",
   "assessment",
   "theme",
@@ -125,7 +121,6 @@ const KIND_LABELS: Record<EntryFilterKind, string> = {
   wiki: "Wiki",
   lesson: "Lessons",
   material: "Materials",
-  practice: "Practice",
   teaching: "Teaching matter",
   assessment: "Assessments",
   theme: "Themes",
@@ -165,7 +160,6 @@ const KIND_ICONS: Record<EntryFilterKind, string> = {
   wiki: "menu_book",
   lesson: "school",
   material: "auto_stories",
-  practice: "library_books",
   teaching: "inventory_2",
   assessment: "fact_check",
   theme: "workspaces",
@@ -193,7 +187,6 @@ const KIND_COLORS: Record<EntryFilterKind, string> = {
   wiki: "var(--ctp-blue)",
   lesson: "var(--ctp-teal)",
   material: "var(--ctp-teal)",
-  practice: "var(--ctp-teal)",
   teaching: "var(--ctp-teal)",
   assessment: "var(--ctp-teal)",
   theme: "var(--ctp-teal)",

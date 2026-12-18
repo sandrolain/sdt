@@ -50,7 +50,7 @@ var roleRegister = []roleDescriptor{
 	{Slug: roleSlugQA, Title: "Quality assurance", CostTier: roleCostCheap},
 	{Slug: roleSlugDevops, Title: "DevOps engineer", CostTier: roleCostCheap},
 	{Slug: roleSlugDocs, Title: "Documentation engineer", CostTier: roleCostCheap, Owned: []string{contextpaths.Wiki, contextpaths.Instructions, contextpaths.Research}},
-	{Slug: roleSlugEditor, Title: "Editorial writer", CostTier: roleCostExpensive, Owned: []string{contextpaths.MaterialRenders, contextpaths.Learning + "/practice"}},
+	{Slug: roleSlugEditor, Title: "Editorial writer", CostTier: roleCostExpensive, Owned: []string{contextpaths.MaterialRenders}},
 }
 
 func roleLookup(slug string) (roleDescriptor, bool) {

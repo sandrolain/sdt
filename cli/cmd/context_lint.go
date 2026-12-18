@@ -726,9 +726,6 @@ func lintDoc(path string) []ctxLintIssue {
 	issues = append(issues, lintLesson(path, content, kind)...)
 	issues = append(issues, lintLessonCases(path, content, kind)...)
 	issues = append(issues, lintAssessment(path, content, kind)...)
-	// A practice note has no claims; what it must carry is a concept pointer, a
-	// span, a transformation note and at least one case.
-	issues = append(issues, lintPractice(path, content, kind)...)
 	// A teaching package or case document: shape, pointers, stale digests.
 	issues = append(issues, lintTeaching(path, content, kind)...)
 	// A course level's shape is mechanical too (one prose section and one

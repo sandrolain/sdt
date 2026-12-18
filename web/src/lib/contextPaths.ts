@@ -12,7 +12,6 @@ export const CONTEXT_PATHS = {
   instructions: "context/instructions",
   learning: "context/learning",
   learningEvals: "context/learning/evals",
-  learningPractice: "context/learning/practice",
   legacyPlans: "context/plans",
   legacyRefs: "context/refs",
   legacyTmp: "context/tmp",
