@@ -7,13 +7,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/goccy/go-yaml"
 )
 
-const SchemaVersion = "1"
+const SchemaVersion = "2"
 
 var revisionPattern = regexp.MustCompile(`^[1-9][0-9]*$`)
 var idSegmentPattern = regexp.MustCompile(`^[a-z0-9]+(?:[.-][a-z0-9]+)*$`)
@@ -31,10 +30,10 @@ type Brief struct {
 	Sources       []Source       `yaml:"sources" json:"sources"`
 	Overrides     []Override     `yaml:"overrides" json:"overrides"`
 	Examples      []TeachingCase `yaml:"teaching_examples" json:"teaching_examples"`
-	// Explanations and ExerciseData are required from revision 2 on (instructions/material.md,
-	// Brief): a claim is taught with its reason, and an exercise carries the data it uses.
-	Explanations []Explanation  `yaml:"explanations,omitempty" json:"explanations,omitempty"`
-	ExerciseData []ExerciseData `yaml:"exercise_data,omitempty" json:"exercise_data,omitempty"`
+	// A claim is taught with its reason, and an exercise carries the data it uses
+	// (instructions/material.md, Brief).
+	Explanations []Explanation  `yaml:"explanations" json:"explanations"`
+	ExerciseData []ExerciseData `yaml:"exercise_data" json:"exercise_data"`
 }
 
 // Source kinds a brief may cite. `mechanism` and `counter_case` point at the two optional
@@ -49,10 +48,6 @@ const (
 	SourceCounterCase = "counter_case"
 )
 
-// mechanismRevision is the first revision that must reach a mechanism or a counter-case for
-// every claim of the content scope, and a case source for every exercise.
-const mechanismRevision = 3
-
 // Explanation gives the reason and mechanism behind one claim of the content scope.
 type Explanation struct {
 	Claim  string `yaml:"claim" json:"claim"`
@@ -64,9 +59,9 @@ type ExerciseData struct {
 	Exercise string   `yaml:"exercise" json:"exercise"`
 	Data     []string `yaml:"data" json:"data"`
 	Expected string   `yaml:"expected" json:"expected"`
-	// Source names the case (a `case` source of the brief) the data and the expected answer
-	// come from. Required from revision 3: the exercise draws on a recorded case, never on
-	// what the writer made up while writing the prompt.
+	// Source names the teaching case (a `case` source of the brief) the data and the
+	// expected answer come from. It is empty only in a brief that cites no case: an
+	// invented exercise, for a concept whose source gave none.
 	Source string `yaml:"source,omitempty" json:"source,omitempty"`
 }
 
@@ -176,11 +171,6 @@ func (b Brief) Validate(expectedID, expectedRevision string) error {
 	return validateMechanismBasis(b)
 }
 
-func isRevisionAtLeast(revision string, minimum int) bool {
-	n, err := strconv.Atoi(revision)
-	return err == nil && n >= minimum
-}
-
 var scopeClaimRegexp = regexp.MustCompile(`^claim (c-[a-z0-9]{8})\b`)
 
 // ScopeClaimIDs returns the claim ids the content scope names, in order. A scope line that is
@@ -195,14 +185,11 @@ func (b Brief) ScopeClaimIDs() []string {
 	return ids
 }
 
-// validateMechanismBasis requires, from revision 3, that every claim of the content scope has a
-// mechanism or a counter-case source (a field that is explicitly `n/a — reason` still counts: the
-// brief pins it, and the wiki lint refuses an `n/a` without a reason), and that every exercise
-// names the case it draws on. Earlier revisions stay valid as they were written.
+// validateMechanismBasis requires that every claim of the content scope has a mechanism or a
+// counter-case source (a field that is explicitly `n/a — reason` still counts: the brief pins it,
+// and the wiki lint refuses an `n/a` without a reason), and that every exercise of a brief that
+// cites cases names the one it draws on.
 func validateMechanismBasis(b Brief) error {
-	if !isRevisionAtLeast(b.Revision, mechanismRevision) {
-		return nil
-	}
 	reached := map[string]bool{}
 	cases := map[string]bool{}
 	for _, s := range b.Sources {
@@ -217,12 +204,15 @@ func validateMechanismBasis(b Brief) error {
 	}
 	for _, id := range b.ScopeClaimIDs() {
 		if !reached[id] {
-			return fmt.Errorf("brief revision %s: claim %s has no mechanism or counter_case source", b.Revision, id)
+			return fmt.Errorf("claim %s has no mechanism or counter_case source", id)
 		}
 	}
 	for i, d := range b.ExerciseData {
 		if strings.TrimSpace(d.Source) == "" {
-			return fmt.Errorf("exercise_data[%d] must name the case it draws on in source", i)
+			if len(cases) > 0 {
+				return fmt.Errorf("exercise_data[%d] must name the case it draws on in source", i)
+			}
+			continue
 		}
 		if !cases[d.Source] {
 			return fmt.Errorf("exercise_data[%d] source %q is not a case source of the brief", i, d.Source)
@@ -231,14 +221,10 @@ func validateMechanismBasis(b Brief) error {
 	return nil
 }
 
-// validateTeachingBasis requires explanations and exercise data from revision 2 on. Revision 1
-// stays valid as it was written, because a revision never changes once it is cited.
+// validateTeachingBasis requires explanations and exercise data.
 func validateTeachingBasis(b Brief) error {
-	if n, err := strconv.Atoi(b.Revision); err != nil || n < 2 {
-		return nil
-	}
 	if len(b.Explanations) == 0 {
-		return fmt.Errorf("brief revision %s requires explanations: one reason per claim", b.Revision)
+		return fmt.Errorf("brief requires explanations: one reason per claim")
 	}
 	for i, e := range b.Explanations {
 		if strings.TrimSpace(e.Claim) == "" || strings.TrimSpace(e.Reason) == "" {
@@ -246,7 +232,7 @@ func validateTeachingBasis(b Brief) error {
 		}
 	}
 	if len(b.ExerciseData) == 0 {
-		return fmt.Errorf("brief revision %s requires exercise_data for each exercise", b.Revision)
+		return fmt.Errorf("brief requires exercise_data for each exercise")
 	}
 	for i, d := range b.ExerciseData {
 		if strings.TrimSpace(d.Exercise) == "" || strings.TrimSpace(d.Expected) == "" || len(d.Data) == 0 {

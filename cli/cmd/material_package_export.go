@@ -65,6 +65,10 @@ type packageMember struct {
 var packageWikiLinkRE = regexp.MustCompile(`\[\[([^\]|]+)(?:\|([^\]]+))?\]\]`)
 var packageInlineIDRE = regexp.MustCompile("`([^`]+)`")
 var packageSourceSpanLineRE = regexp.MustCompile(`(?m)^.*source_span[^\n]*(?:\n|$)`)
+
+// packageCaseLineRE matches a lesson's case citation, a pointer into the
+// author-facing corpus.
+var packageCaseLineRE = regexp.MustCompile("(?m)^\\s*(?:[-*]\\s+)?case:\\s*`?cases/[^\\n]*(?:\\n|$)")
 var packageMarkdownLinkRE = regexp.MustCompile(`(!?\[[^\]]*\]\()([^)]*)(\))`)
 var packageAssetRE = regexp.MustCompile(`(?i)\.(png|jpe?g|gif|webp|svg|pdf|mp4|webm|mp3|wav|ogg)$`)
 
@@ -428,13 +432,10 @@ func materialCriticBlock(doc metacomp.Document) string {
 	return fmt.Sprintf("critic and reader must both be %q (got critic=%q reader=%q): deliver only with review.cycle.critic_override.reason", "pronta", critic, reader)
 }
 
-// materialExerciseBlock says why a guide's exercise stops its delivery: from brief revision 3 the
-// exercise must rest on the brief's recorded data, so its prompt may not hold the expected answer
-// nor figures the data does not give (materialbrief.ExerciseFindings). Earlier revisions pass.
+// materialExerciseBlock says why a guide's exercise stops its delivery: it must rest on the
+// brief's recorded data, so its prompt may not hold the expected answer nor figures the data does
+// not give (materialbrief.ExerciseFindings).
 func materialExerciseBlock(brief materialbrief.Brief, ref materialFile) string {
-	if !brief.GatesExercise() {
-		return ""
-	}
 	data, err := os.ReadFile(ref.Path) //#nosec G304 -- path comes from the material lane listing
 	if err != nil {
 		return "exercise check could not read the guide: " + err.Error()
@@ -786,7 +787,7 @@ func packageMarkdown(data []byte, kind string, fields []string, section string, 
 	if err != nil {
 		return nil, fmt.Errorf("encode portable %s metadata: %w", kind, err)
 	}
-	body = packageSourceSpanLineRE.ReplaceAllString(body, "")
+	body = packageCaseLineRE.ReplaceAllString(packageSourceSpanLineRE.ReplaceAllString(body, ""), "")
 	if section != "" {
 		body = rewritePackageMembership(body, section, sectionMembers, dest, members)
 	}

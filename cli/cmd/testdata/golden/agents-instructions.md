@@ -21,6 +21,7 @@ Choose the verb; if unavailable, name the host tool. Host utilities (encoding, h
 | listing | `sdt ls --stat` | `ls -la` |
 | ingestion | `sdt context ingest list` | directory listing |
 | claim digests | `sdt context teaching claims <concept>` | hand-copying |
+| seed promotion | `sdt context teaching promote <concept>` | hand-written rows |
 | contracts | `sdtagent contracts list` | guesswork |
 | glob paths | `sdt find <glob>` | `find` |
 | file search | `sdt grep <p> [--path <f>]` | recursive grep |
@@ -39,7 +40,7 @@ Choose the verb; if unavailable, name the host tool. Host utilities (encoding, h
 | profiles | `sdt material profile create|check <id> <revision>` | YAML edits |
 | syllabus | `sdt material package export <syllabus-id>` | ZIP tools |
 | privacy | `sdt material privacy set|asset` | edits |
-| briefs | `sdt material brief create|check|bind <material-id> <revision>` | YAML edits |
+| briefs | `sdt material brief create|check|bind|propose` | YAML edits |
 
 ### HARD RULES (apply always)
 

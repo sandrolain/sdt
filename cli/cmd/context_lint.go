@@ -724,6 +724,7 @@ func lintDoc(path string) []ctxLintIssue {
 	// A lesson's shape is mechanical (four ordered sections, one item table with
 	// fixed columns), so it is checked rather than described.
 	issues = append(issues, lintLesson(path, content, kind)...)
+	issues = append(issues, lintLessonCases(path, content, kind)...)
 	issues = append(issues, lintAssessment(path, content, kind)...)
 	// A practice note has no claims; what it must carry is a concept pointer, a
 	// span, a transformation note and at least one case.

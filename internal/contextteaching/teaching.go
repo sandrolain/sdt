@@ -12,6 +12,7 @@ package contextteaching
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -39,8 +40,10 @@ type Issue struct {
 // CasesPrefix is the id prefix of a shared case document.
 const CasesPrefix = "cases/"
 
+const kindCase = "case"
+
 // Matter kinds, the closed vocabulary of a package's `## Matter` table.
-var MatterKinds = []string{"example", "case", "analogy", "alternative", "pitfall", "exercise", "figure", "gloss"}
+var MatterKinds = []string{"example", kindCase, "analogy", "alternative", "pitfall", "exercise", "figure", "gloss"}
 
 // SeedTypes is the ladder an item seed sits on, the same one an assessment uses.
 var SeedTypes = []string{"recall", "diagnose", "apply", "transfer"}
@@ -79,8 +82,8 @@ type Env interface {
 	// PageClaims returns the claims of a wiki page as claim id → digest, and
 	// whether the page exists.
 	PageClaims(concept string) (claims map[string]string, ok bool)
-	// CaseIDs returns the case ids a case document holds, and whether it exists.
-	CaseIDs(caseDoc string) (ids map[string]bool, ok bool)
+	// CaseDoc returns the content of a case document, and whether it exists.
+	CaseDoc(caseDoc string) (content string, ok bool)
 }
 
 // Doc is a parsed teaching document.
@@ -238,6 +241,7 @@ func Check(d *Doc, env Env) []Issue {
 	matterIDs, mIssues := checkMatter(d, env)
 	issues = append(issues, mIssues...)
 	issues = append(issues, checkSeeds(d, matterIDs, pageClaims, pageOK)...)
+	issues = append(issues, checkSeedCoverage(d, pageClaims)...)
 	return issues
 }
 
@@ -335,7 +339,7 @@ func checkMatter(d *Doc, env Env) (ids map[string]bool, issues []Issue) {
 		if claim != "" && !claimIDRe.MatchString(claim) {
 			add(Warning, "matter %q claim %q is not a claim id (c-xxxxxxxx)", label, claim)
 		}
-		if kind == "case" {
+		if kind == kindCase {
 			issues = append(issues, checkCaseRef(label, datum, env)...)
 		}
 	}
@@ -351,14 +355,41 @@ func checkCaseRef(label, datum string, env Env) []Issue {
 	if env == nil {
 		return nil
 	}
-	ids, ok := env.CaseIDs(m[1])
-	switch {
+	content, ok := env.CaseDoc(m[1])
+	switch ids := CaseIDs(content); {
 	case !ok:
 		return []Issue{{Warning, fmt.Sprintf("matter %q points at %s, which does not exist", label, m[1])}}
 	case !ids[m[2]]:
 		return []Issue{{Warning, fmt.Sprintf("matter %q points at case %q, which %s does not hold", label, m[2], m[1])}}
 	}
 	return nil
+}
+
+// checkSeedCoverage names the claims of an active package's page that no seed
+// asks about: a concept whose assessment would have to be written from nothing.
+func checkSeedCoverage(d *Doc, page map[string]string) []Issue {
+	if d.Status != StatusActive {
+		return nil
+	}
+	seeded := map[string]bool{}
+	if header, rows := table(d.sections["Item seeds"]); sameColumns(header, SeedColumns) {
+		for _, r := range rows {
+			if len(r) == len(SeedColumns) {
+				seeded[r[1]] = true
+			}
+		}
+	}
+	var missing []string
+	for id := range page {
+		if !seeded[id] {
+			missing = append(missing, id)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	slices.Sort(missing)
+	return []Issue{{Severity: Suggestion, Message: "no item seed for claim(s) " + strings.Join(missing, ", ")}}
 }
 
 func checkSeeds(d *Doc, matterIDs map[string]bool, page map[string]string, pageOK bool) []Issue {

@@ -16,16 +16,23 @@ owns the sequence.
 
 ## The brief
 
-You do not start from the wiki page. You start from an immutable, versioned brief with these
-fields:
+You do not start from the wiki page. You start from an immutable, versioned brief
+(`schema_version: "2"`). Propose it from the corpus with
+`sdt material brief propose <concept> <material-id> <revision>`, review the preview, then keep it
+with `--write`, or edit it and pass it to `sdt material brief create`. Its fields:
 
 - **Reader**: either an exact recipient profile id and revision, or the material-specific
   knowledge, terminology, register, examples and accessibility needs. A profile is optional for
   an occasional brief.
 - **Outcome**: what the reader will be able to decide, explain or do after the material.
 - **Content scope**: the claims and objectives that belong in this material.
-- **Sources**: version-bound claims, objectives, lesson and reviewed cases. Record the claim
-  digest or source revision used; do not rely on a mutable path alone.
+- **Sources**: version-bound claims, objectives, lesson and teaching cases
+  (`cases/<unit>#<case-id>`). Record the digest or source revision used; do not rely on a
+  mutable path alone. Every claim in scope has a `mechanism` or `counter_case` source.
+- **Explanations**: the reason behind each claim.
+- **Exercise data**: per exercise its data, its expected answer and, in `source`, the case they
+  come from. A brief with no case source, for a concept whose package gave none, carries an
+  invented exercise with no `source`, and its teaching example says what mechanism it preserves.
 - **Forms**: one or more forms chosen to serve the outcome.
 - **Length**: an explicit word range and any other material-specific limits.
 - **Overrides**: each profile override names its field, value and reason.

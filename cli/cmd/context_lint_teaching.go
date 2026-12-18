@@ -38,33 +38,33 @@ func lintTeaching(path, content, kind string) []ctxLintIssue {
 
 // teachingLintEnv answers the corpus questions a teaching document raises from the
 // working tree: the claims of a wiki page and the cases of a case document.
-type teachingLintEnv struct{}
+type teachingLintEnv struct{ root string }
 
 // corpusID reports whether id is a corpus id that is safe to join into a path.
 func corpusID(id string) bool {
 	return practiceConceptRe.MatchString(id) && !strings.Contains(id, "..")
 }
 
-func (teachingLintEnv) PageClaims(concept string) (map[string]string, bool) {
+func (e teachingLintEnv) PageClaims(concept string) (map[string]string, bool) {
 	if !corpusID(concept) {
 		return nil, false
 	}
-	data, err := os.ReadFile(filepath.Join(sdtWikiDir, filepath.FromSlash(concept)+sdtMarkdownExt)) //#nosec G304 G703 -- concept matched the corpus-id shape above
+	data, err := os.ReadFile(filepath.Join(e.root, sdtWikiDir, filepath.FromSlash(concept)+sdtMarkdownExt)) //#nosec G304 G703 -- concept matched the corpus-id shape above
 	if err != nil {
 		return nil, false
 	}
 	return contextteaching.ClaimDigests(documentBody(string(data))), true
 }
 
-func (teachingLintEnv) CaseIDs(caseDoc string) (map[string]bool, bool) {
+func (e teachingLintEnv) CaseDoc(caseDoc string) (string, bool) {
 	if !corpusID(caseDoc) || !strings.HasPrefix(caseDoc, contextteaching.CasesPrefix) {
-		return nil, false
+		return "", false
 	}
-	data, err := os.ReadFile(filepath.Join(sdtTeachingDir, filepath.FromSlash(caseDoc)+sdtMarkdownExt)) //#nosec G304 G703 -- caseDoc matched the corpus-id shape above
+	data, err := os.ReadFile(filepath.Join(e.root, sdtTeachingDir, filepath.FromSlash(caseDoc)+sdtMarkdownExt)) //#nosec G304 G703 -- caseDoc matched the corpus-id shape above
 	if err != nil {
-		return nil, false
+		return "", false
 	}
-	return contextteaching.CaseIDs(string(data)), true
+	return string(data), true
 }
 
 var _ contextteaching.Env = teachingLintEnv{}

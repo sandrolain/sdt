@@ -25,7 +25,7 @@ import (
 
 var contextTeachingCmd = &cobra.Command{
 	Use:   ctxTypeTeaching,
-	Short: "Teaching package operations (claims)",
+	Short: "Teaching package operations (claims, promote)",
 }
 
 // teachingClaimChange is one claim whose page digest differs from the recorded one.

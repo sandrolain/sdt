@@ -113,7 +113,7 @@ func TestLintTeachingReadsTheCorpus(t *testing.T) {
 
 	digest := contextwikiClaimDigestForTest(t, "context/wiki/architecture/x.md", "c-aaaaaaaa")
 	pkg := func(recorded string) string {
-		return "---\nkind: teaching\nid: architecture/x\nconcept: architecture/x\nstatus: active\nprivacy: none\nmatter: present\nclaims: {c-aaaaaaaa: " + recorded + "}\n---\n\n## Matter\n\n| id | kind | claim | span | datum |\n|---|---|---|---|---|\n| m1 | case | c-aaaaaaaa | " + teachingTestSpan + " | case: cases/unit#split — shows: the split |\n| m2 | pitfall | c-aaaaaaaa | " + teachingTestSpan + " | a widened boundary |\n"
+		return "---\nkind: teaching\nid: architecture/x\nconcept: architecture/x\nstatus: active\nprivacy: none\nmatter: present\nclaims: {c-aaaaaaaa: " + recorded + "}\n---\n\n## Matter\n\n| id | kind | claim | span | datum |\n|---|---|---|---|---|\n| m1 | case | c-aaaaaaaa | " + teachingTestSpan + " | case: cases/unit#split — shows: the split |\n| m2 | pitfall | c-aaaaaaaa | " + teachingTestSpan + " | a widened boundary |\n\n## Item seeds\n\n| id | claim | type | prompt | expected | rubric | distractor | rooted_in |\n|---|---|---|---|---|---|---|---|\n| s1 | c-aaaaaaaa | apply | What now? | Split. | says split | Merge. | m2 |\n"
 	}
 
 	if got := lintTeaching("p", pkg(digest), ctxTypeTeaching); len(got) != 0 {
@@ -142,8 +142,8 @@ func TestTeachingLintEnvRefusesPathEscapes(t *testing.T) {
 		}
 	}
 	for _, id := range []string{"cases/../x", "architecture/x", "../cases/x"} {
-		if _, ok := env.CaseIDs(id); ok {
-			t.Errorf("CaseIDs(%q) should refuse", id)
+		if _, ok := env.CaseDoc(id); ok {
+			t.Errorf("CaseDoc(%q) should refuse", id)
 		}
 	}
 }

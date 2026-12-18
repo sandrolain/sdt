@@ -38,8 +38,12 @@ only.
   `concept`, `summary`, `status`, timestamps, `project` and wiki links/sources.
   Lesson status is lifecycle; `sdt learn check` judges teachability.
 - **A lesson is not a page.** No claim is introduced here. Every item names the
-  claim it rests on (`<page-id>#claim-N`) and every example names the span it was
-  re-expressed from.
+  claim it rests on (`<page-id>#c-<id>`) and every example names the case it
+  comes from.
+- **Start from the matter.** `sdt learn lesson <concept>` returns the concept's
+  teaching package (`instructions/teaching.md`): its rows, item seeds and cases,
+  and the claims that moved since extraction. Refresh a stale package before
+  building on it.
 
 ## Sections, in this order and no others
 
@@ -47,16 +51,23 @@ only.
 
 - **Prerequisites** — what to learn first and why. This curricular order differs
   from logical `relations.depends_on`.
-- **Worked example** — one solved example with `source_span` in
-  `refs/<file>@<sha>:<start>-<end>` (line offsets). Cite and re-express; do not
-  paste the source. Numbers omitted from the page may appear here. Quote only one
-  short clause when exact wording matters, with its span (user decision,
-  2026-10-28).
+- **Worked example** — one case of the concept's package, solved. Cite it on its
+  own line, `case: cases/<unit>#<case-id>`, then tell it for the learner: the
+  decision, what is known, the steps and the answer. The case carries the source
+  span, so the lesson repeats none.
   Show each step's answer in the form that step requests. For example, solve a
   comparison step that asks for a table with a table, unless the prompt allows
   another form.
-- **Transfer** — one unseen case without its solution. Items and keys stay in the
+- **Transfer** — a **different** case of the package, unseen and without its
+  solution or epilogue, cited the same way. Items and keys stay in the
   assessment, not the learner-facing page.
+
+**When the package has no unused case** (`matter: none`, or fewer cases than the
+two sections need), invent the example and say so on its own line:
+`invented: <the mechanism it preserves>`. An invented example rests on the page's
+claims and adds no fact to them; its numbers are stated and recomputable. A
+concept with no package keeps a re-expressed example that names its source as
+`source_span`, `refs/<file>@<sha>:<start>-<end>`. Never paste the source.
 
 ## The assessment document
 

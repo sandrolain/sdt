@@ -21,7 +21,13 @@ import (
 // ctxLessonSections is the ordered section list a lesson body carries, and no
 // other: this slice is the contract. The items live in the concept's assessment
 // document, so `## Assess` is no longer a lesson section.
-var ctxLessonSections = []string{"Prerequisites", "Worked example", "Transfer"}
+var ctxLessonSections = []string{"Prerequisites", lessonWorkedSection, lessonTransferSection}
+
+// The two teaching sections of a lesson.
+const (
+	lessonWorkedSection   = "Worked example"
+	lessonTransferSection = "Transfer"
+)
 
 // ctxAssessmentSections is the ordered section list an assessment body carries:
 // one section, the item table.

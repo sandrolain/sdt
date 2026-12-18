@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/sandrolain/sdt/internal/contextteaching"
 	"github.com/sandrolain/sdt/internal/contextwiki"
 	"github.com/sandrolain/sdt/internal/learn"
 )
@@ -111,8 +112,11 @@ type learnLessonBundle struct {
 	Transfer      string               `json:"transfer,omitempty" yaml:"transfer,omitempty"`
 	Material      *learnLessonMaterial `json:"material,omitempty" yaml:"material,omitempty"`
 	Practice      []learnPracticeNote  `json:"practice,omitempty" yaml:"practice,omitempty"`
-	Missing       []string             `json:"missing,omitempty" yaml:"missing,omitempty"`
-	_             struct{}             `json:"-" yaml:"-"`
+	// Matter is the concept's teaching package. It carries answer keys, so a
+	// learner surface drops it.
+	Matter  *contextteaching.View `json:"matter,omitempty" yaml:"matter,omitempty"`
+	Missing []string              `json:"missing,omitempty" yaml:"missing,omitempty"`
+	_       struct{}              `json:"-" yaml:"-"`
 }
 
 // learnLessonMaterial is the study artefact beside a lesson, when one exists.
@@ -286,7 +290,9 @@ func learnBundleOf(bld *contextwiki.Builder, p *contextwiki.Page) (learnLessonBu
 	}
 	data, err := os.ReadFile(learnLessonPath(p.ID)) //#nosec G304 -- path from the resolved concept id
 	if err != nil {
-		return learnLessonBundle{Concept: p.ID, Title: p.Title, Prerequisites: learnPrerequisites(bld, p), Material: material, Practice: learnPracticeOf(p.ID), Missing: []string{fmt.Sprintf("no lesson document at %s", learnLessonPath(p.ID))}}, nil
+		b := learnLessonBundle{Concept: p.ID, Title: p.Title, Prerequisites: learnPrerequisites(bld, p), Material: material, Practice: learnPracticeOf(p.ID), Missing: []string{fmt.Sprintf("no lesson document at %s", learnLessonPath(p.ID))}}
+		b.addMatter()
+		return b, nil
 	}
 	lessonContent := string(data)
 	meta := learningMetadataFrom(lessonContent)
@@ -303,12 +309,12 @@ func learnBundleOf(bld *contextwiki.Builder, p *contextwiki.Page) (learnLessonBu
 	}
 	body := documentBody(lessonContent)
 	_, sections := markdownSections(body)
-	example := sections["Worked example"]
+	example := sections[lessonWorkedSection]
 	b.Example = learnWorkedExample{
 		SourceSpan: ctxLessonSpanRegexp.FindString(example),
 		Text:       strings.TrimSpace(example),
 	}
-	b.Transfer = strings.TrimSpace(sections["Transfer"])
+	b.Transfer = strings.TrimSpace(sections[lessonTransferSection])
 	b.Claims = learnLessonClaimsOf(p)
 	// The items are the concept's bank, not the lesson's: the lesson is what a
 	// learner reads, the bank is what a grader may see.
@@ -319,6 +325,10 @@ func learnBundleOf(bld *contextwiki.Builder, p *contextwiki.Page) (learnLessonBu
 		b.Missing = append(b.Missing, fmt.Sprintf("no assessment document at %s (the item bank of %q)", learnAssessmentPath(p.ID), p.ID))
 	case len(b.Items) == 0:
 		b.Missing = append(b.Missing, "the Items table has no readable item")
+	}
+	b.addMatter()
+	if span := lessonCaseSpan(example, b.Matter); span != "" {
+		b.Example.SourceSpan = span
 	}
 	return b, nil
 }
@@ -345,6 +355,7 @@ func (b learnLessonBundle) text() string {
 			it.Type, it.Prompt, it.ID, it.Objective, it.Grading, it.Provenance, it.Frozen)
 		fmt.Fprintf(&out, "        expected: %s\n", it.Expected)
 	}
+	matterText(&out, b.Matter)
 	for _, m := range b.Missing {
 		fmt.Fprintf(&out, "  missing: %s\n", m)
 	}

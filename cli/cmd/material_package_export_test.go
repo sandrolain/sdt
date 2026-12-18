@@ -60,12 +60,12 @@ func TestPackageLinkedAssetsRejectsMissingAndPrivateAssets(t *testing.T) {
 }
 
 func TestPackageMarkdownRemovesSourceSpanAuthoringLine(t *testing.T) {
-	data := []byte("---\nkind: lesson\ntitle: Example\nsummary: Portable\nproject: private\n---\n\nBody text.\n\n`source_span`: refs/converted/source.md@abc:1-2\n")
+	data := []byte("---\nkind: lesson\ntitle: Example\nsummary: Portable\nproject: private\n---\n\nBody text.\n\n`source_span`: refs/converted/source.md@abc:1-2\n- case: `cases/ch01#first`\n")
 	got, err := packageMarkdown(data, "lesson", []string{"title", "summary"}, "", nil, "courses/lessons/example.md", map[string]packageMember{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(got), "refs/") || strings.Contains(string(got), "source_span") || strings.Contains(string(got), "project:") {
+	if strings.Contains(string(got), "refs/") || strings.Contains(string(got), "cases/") || strings.Contains(string(got), "source_span") || strings.Contains(string(got), "project:") {
 		t.Fatalf("package retained private or authoring content: %s", got)
 	}
 }

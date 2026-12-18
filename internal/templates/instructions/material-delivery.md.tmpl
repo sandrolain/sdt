@@ -16,13 +16,12 @@ the review notes, keep it to one per section, and let the critic check it.
 An exercise is solvable from the page alone. Every number, name and role it uses is in its prompt
 or in the brief's `exercise_data`, and the prompt never contains the expected answer.
 
-From brief revision 3 the brief also cites, for each claim of the content scope, a `mechanism` or
-`counter_case` source (the claim's own field in the wiki page), and for each exercise a `case`
-source: the data and the expected answer live in the practice note's `## Exercise data`, not in the
-prompt. `sdt material brief check` verifies the pinned digests against the live corpus.
-`sdt material brief bind` and the package export refuse a guide whose `Esercizio` section holds the
-expected answer or a figure the data does not give; `sdt material brief exercise-check` reports the
-same findings.
+The brief cites, for each claim of the content scope, a `mechanism` or `counter_case` source (the
+claim's own field in the wiki page), and for each exercise a teaching `case`: the data and the
+expected answer live in the case, not in the prompt. `sdt material brief check` verifies the pinned
+digests against the live corpus. `sdt material brief bind` and the package export refuse a guide
+whose `Esercizio` section holds the expected answer or a figure the data does not give;
+`sdt material brief exercise-check` reports the same findings.
 
 ## The binder
 

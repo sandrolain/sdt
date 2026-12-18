@@ -220,7 +220,8 @@ func TestLearnLessonDropsTheGradingKey(t *testing.T) {
 			"key_hash":"deadbeef","hash":"1234567890ab"}],
 			"transfer":"a case",
 			"material":{"path":"context/renders/materials/s/x.it.md","title":"X — guida","lang":"it"},
-			"practice":[{"path":"context/learning/practice/p.practice.md","title":"P","cases":[{"title":"A case","text":"the situation"}]}]}`, nil
+			"practice":[{"path":"context/learning/practice/p.practice.md","title":"P","cases":[{"title":"A case","text":"the situation"}]}],
+			"matter":{"seeds":[{"id":"s1","expected":"the seed key"}],"cases":[{"expected":"the case key"}]}}`, nil
 	})
 	rec := httptest.NewRecorder()
 	s.handleLearnLesson(rec, httptest.NewRequest(http.MethodGet, "/api/learn/lesson?concept=architecture/x", nil))
@@ -228,7 +229,7 @@ func TestLearnLessonDropsTheGradingKey(t *testing.T) {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
 	}
 	body := rec.Body.String()
-	for _, leaked := range []string{"the key", "rubric", "distractor", "key_hash", "deadbeef"} {
+	for _, leaked := range []string{"the key", "the seed key", "the case key", "rubric", "distractor", "key_hash", "deadbeef"} {
 		if strings.Contains(body, leaked) {
 			t.Errorf("the answer leaked %q: %s", leaked, body)
 		}

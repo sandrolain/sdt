@@ -7,7 +7,7 @@ import (
 
 type fakeEnv struct {
 	pages map[string]map[string]string
-	cases map[string]map[string]bool
+	cases map[string][]string
 }
 
 func (f fakeEnv) PageClaims(c string) (map[string]string, bool) {
@@ -15,9 +15,13 @@ func (f fakeEnv) PageClaims(c string) (map[string]string, bool) {
 	return v, ok
 }
 
-func (f fakeEnv) CaseIDs(c string) (map[string]bool, bool) {
-	v, ok := f.cases[c]
-	return v, ok
+func (f fakeEnv) CaseDoc(c string) (string, bool) {
+	ids, ok := f.cases[c]
+	body := "---\nid: " + c + "\n---\n\n## Cases\n"
+	for _, id := range ids {
+		body += "\n### " + id + "\n"
+	}
+	return body, ok
 }
 
 const goodSpan = "refs/converted/book-aaaa1111.md@1a2b3c4d:100-140"
@@ -25,7 +29,7 @@ const goodSpan = "refs/converted/book-aaaa1111.md@1a2b3c4d:100-140"
 func env() fakeEnv {
 	return fakeEnv{
 		pages: map[string]map[string]string{"architecture/aggregate": {"c-aaaaaaaa": "d1", "c-bbbbbbbb": "d2"}},
-		cases: map[string]map[string]bool{"cases/ddd-ch04": {"clinic-split": true}},
+		cases: map[string][]string{"cases/ddd-ch04": {"clinic-split"}},
 	}
 }
 
@@ -55,7 +59,7 @@ func check(t *testing.T, content string) []Issue {
 }
 
 func TestValidPackageHasNoFindings(t *testing.T) {
-	if got := check(t, pkg("", goodMatter, goodSeed)); len(got) != 0 {
+	if got := warnings(check(t, pkg("", goodMatter, goodSeed))); len(got) != 0 {
 		t.Fatalf("a valid package should pass:\n%s", messages(got))
 	}
 }
@@ -101,7 +105,7 @@ func TestPackageDefects(t *testing.T) {
 
 func TestMatterNoneWithNoRowsIsValid(t *testing.T) {
 	c := strings.Replace(pkg("", "", ""), "matter: present", "matter: none", 1)
-	if got := check(t, c); len(got) != 0 {
+	if got := warnings(check(t, c)); len(got) != 0 {
 		t.Fatalf("matter none with an empty table is valid:\n%s", messages(got))
 	}
 }
@@ -243,4 +247,35 @@ func TestSeedWithoutDistractorNeedsNoRoot(t *testing.T) {
 	if issues := Check(doc("wrong model"), nil); len(issues) != 1 {
 		t.Errorf("a distractor with no root raised %v", issues)
 	}
+}
+
+func TestActivePackageNamesUnseededClaims(t *testing.T) {
+	c := pkg("", goodMatter, "")
+	d, err := Parse(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []Issue
+	for _, i := range Check(d, env()) {
+		if strings.Contains(i.Message, "no item seed for claim") {
+			got = append(got, i)
+		}
+	}
+	if len(got) != 1 || got[0].Severity != Suggestion {
+		t.Fatalf("want one suggestion, got %v", got)
+	}
+	draft := strings.Replace(c, "status: active", "status: draft", 1)
+	if m := messages(check(t, draft)); strings.Contains(m, "no item seed") {
+		t.Errorf("a draft is not judged: %s", m)
+	}
+}
+
+func warnings(all []Issue) []Issue {
+	var out []Issue
+	for _, i := range all {
+		if i.Severity == Warning {
+			out = append(out, i)
+		}
+	}
+	return out
 }

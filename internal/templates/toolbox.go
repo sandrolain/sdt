@@ -153,6 +153,13 @@ func ToolboxRows() []ToolboxRow {
 			Replaces:  "hand-copying",
 		},
 		{
+			Operation: "seed promotion",
+			Display:   "`sdt context teaching promote <concept>`",
+			Command:   toolboxCmdContext,
+			Path:      []string{toolboxCmdContext, "teaching", "promote"},
+			Replaces:  "hand-written rows",
+		},
+		{
 			Operation:  toolboxCmdContracts,
 			Display:    "`sdtagent contracts list`",
 			Executable: toolboxExecutableAgent,
@@ -295,7 +302,7 @@ func ToolboxRows() []ToolboxRow {
 		},
 		{
 			Operation: "briefs",
-			Display:   "`sdt material brief create|check|bind <material-id> <revision>`",
+			Display:   "`sdt material brief create|check|bind|propose`",
 			Command:   toolboxCmdMaterial,
 			Path:      []string{toolboxCmdMaterial, "brief"},
 			Replaces:  "YAML edits",

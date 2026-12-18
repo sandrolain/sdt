@@ -13,6 +13,7 @@ import (
 	"github.com/goccy/go-yaml"
 	"github.com/spf13/cobra"
 
+	"github.com/sandrolain/sdt/internal/contextteaching"
 	"github.com/sandrolain/sdt/internal/contextwiki"
 	"github.com/sandrolain/sdt/internal/contextwrite"
 	"github.com/sandrolain/sdt/internal/materialbrief"
@@ -184,7 +185,7 @@ var materialBriefBindCmd = &cobra.Command{
 	},
 }
 
-// materialBriefLookups gives materialbrief.VerifySources the live wiki and the practice notes.
+// materialBriefLookups gives materialbrief.VerifySources the live wiki and teaching cases.
 func materialBriefLookups(root string) materialbrief.Lookups {
 	wiki, _, err := contextwiki.LoadWiki(filepath.Join(root, filepath.FromSlash(sdtWikiDir)))
 	return materialbrief.Lookups{
@@ -203,16 +204,9 @@ func materialBriefLookups(root string) materialbrief.Lookups {
 			}
 			return materialbrief.ClaimFields{}, false
 		},
-		Practice: func(ref string) (string, error) {
-			name, ok := strings.CutPrefix(ref, "practice/")
-			if !ok || name == "" || strings.ContainsAny(name, "/\\") || strings.Contains(name, "..") {
-				return "", fmt.Errorf("case source %q is not a practice note reference", ref)
-			}
-			data, readErr := os.ReadFile(filepath.Join(root, "context", "learning", "practice", name+".practice.md")) //#nosec G304 -- name is validated above
-			if readErr != nil {
-				return "", fmt.Errorf("read practice note %s: %w", ref, readErr)
-			}
-			return string(data), nil
+		Case: func(ref string) (materialbrief.CaseFields, bool) {
+			c, ok := contextteaching.LookupCase(ref, teachingLintEnv{root: root})
+			return materialbrief.CaseFields{Digest: c.Digest, Data: c.Data, Expected: c.Expected}, ok
 		},
 	}
 }
@@ -287,11 +281,9 @@ func bindMaterialBrief(materialID, revision string) error {
 	if err != nil {
 		return fmt.Errorf("read material %s: %w", materialID, err)
 	}
-	if brief.GatesExercise() {
-		if text := sectionOf(string(guideBytes), materialbrief.ExerciseSection); strings.TrimSpace(text) != "" {
-			if findings := brief.ExerciseFindings(text); len(findings) > 0 {
-				return fmt.Errorf("the exercise of %s goes beyond the data of brief %s@%s: %s", materialID, brief.ID, brief.Revision, strings.Join(findings, "; "))
-			}
+	if text := sectionOf(string(guideBytes), materialbrief.ExerciseSection); strings.TrimSpace(text) != "" {
+		if findings := brief.ExerciseFindings(text); len(findings) > 0 {
+			return fmt.Errorf("the exercise of %s goes beyond the data of brief %s@%s: %s", materialID, brief.ID, brief.Revision, strings.Join(findings, "; "))
 		}
 	}
 	first, _, _ := strings.Cut(string(guideBytes), "\n")

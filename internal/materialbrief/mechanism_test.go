@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-const revisionThreeBrief = `schema_version: "1"
+const caseBrief = `schema_version: "2"
 id: software-architect/subdomain.it
-revision: "3"
+revision: "1"
 title: Il subdominio
 outcome: Classificare un'area di attività.
 content_scope:
@@ -32,7 +32,7 @@ sources:
     ref: architecture/subdomain#c-anvok9wq
     version: bbbbbbbbbbbb
   - kind: case
-    ref: practice/subdomain-distillation#exercise-1
+    ref: cases/subdomain#distillation
     version: cccccccccccc
 overrides: []
 teaching_examples:
@@ -43,24 +43,24 @@ explanations:
     reason: il mercato paga la differenza.
 exercise_data:
   - exercise: calcolo dei tempi di consegna
-    source: practice/subdomain-distillation#exercise-1
+    source: cases/subdomain#distillation
     data:
       - costruirlo in casa costa circa 40.000 euro l'anno
       - un servizio di tracciamento pronto costa 3.000 euro l'anno
     expected: subdominio generico, da acquistare
 `
 
-func decodeThree(t *testing.T, mutate func(string) string) error {
+func decodeCase(t *testing.T, mutate func(string) string) error {
 	t.Helper()
-	_, err := Decode([]byte(mutate(revisionThreeBrief)), "software-architect/subdomain.it", "3")
+	_, err := Decode([]byte(mutate(caseBrief)), "software-architect/subdomain.it", "1")
 	return err
 }
 
-func TestRevisionThreeReachesAMechanismOrCounterCaseForEveryScopeClaim(t *testing.T) {
-	if err := decodeThree(t, func(s string) string { return s }); err != nil {
-		t.Fatalf("a complete revision 3 must decode: %v", err)
+func TestBriefReachesAMechanismOrCounterCaseForEveryScopeClaim(t *testing.T) {
+	if err := decodeCase(t, func(s string) string { return s }); err != nil {
+		t.Fatalf("a complete brief must decode: %v", err)
 	}
-	err := decodeThree(t, func(s string) string {
+	err := decodeCase(t, func(s string) string {
 		return strings.Replace(s, "  - kind: counter_case\n    ref: architecture/subdomain#c-anvok9wq\n    version: bbbbbbbbbbbb\n", "", 1)
 	})
 	if err == nil || !strings.Contains(err.Error(), "c-anvok9wq has no mechanism or counter_case source") {
@@ -68,30 +68,45 @@ func TestRevisionThreeReachesAMechanismOrCounterCaseForEveryScopeClaim(t *testin
 	}
 }
 
-func TestRevisionThreeRequiresACaseSourceForEveryExercise(t *testing.T) {
-	err := decodeThree(t, func(s string) string {
-		return strings.Replace(s, "    source: practice/subdomain-distillation#exercise-1\n", "", 1)
+func TestBriefRequiresACaseSourceForEveryExercise(t *testing.T) {
+	err := decodeCase(t, func(s string) string {
+		return strings.Replace(s, "    source: cases/subdomain#distillation\n", "", 1)
 	})
 	if err == nil || !strings.Contains(err.Error(), "must name the case it draws on") {
 		t.Fatalf("an exercise without a source must be refused, got %v", err)
 	}
-	err = decodeThree(t, func(s string) string {
-		return strings.Replace(s, "    source: practice/subdomain-distillation#exercise-1\n", "    source: practice/other#case-9\n", 1)
+	err = decodeCase(t, func(s string) string {
+		return strings.Replace(s, "    source: cases/subdomain#distillation\n", "    source: cases/other#nine\n", 1)
 	})
 	if err == nil || !strings.Contains(err.Error(), "is not a case source of the brief") {
 		t.Fatalf("a source that is not declared as a case must be refused, got %v", err)
 	}
 }
 
-// Revisions 1 and 2 are immutable once cited: the new rule must not reach back to them.
-func TestRevisionTwoIsNotHeldToTheMechanismRule(t *testing.T) {
-	err := decodeThree(t, func(s string) string {
-		s = strings.Replace(s, `revision: "3"`, `revision: "2"`, 1)
-		s = strings.Replace(s, "  - kind: mechanism\n    ref: architecture/subdomain#c-4b67mngu\n    version: aaaaaaaaaaaa\n", "", 1)
-		return strings.Replace(s, "    source: practice/subdomain-distillation#exercise-1\n", "", 1)
+// A concept whose source gave no case has no case source to cite: its exercise is
+// invented, and it names no source.
+func TestBriefAllowsAnInventedExerciseOnlyWithoutCases(t *testing.T) {
+	err := decodeCase(t, func(s string) string {
+		s = strings.Replace(s, "  - kind: case\n    ref: cases/subdomain#distillation\n    version: cccccccccccc\n", "", 1)
+		return strings.Replace(s, "    source: cases/subdomain#distillation\n", "", 1)
 	})
-	if err != nil && !strings.Contains(err.Error(), "does not match requested revision") {
-		t.Fatalf("revision 2 must stay valid without mechanism sources: %v", err)
+	if err != nil {
+		t.Fatalf("an invented exercise in a brief with no case must decode: %v", err)
+	}
+}
+
+func TestBriefRequiresTeachingBasisAtEveryRevision(t *testing.T) {
+	for _, field := range []string{"explanations:", "exercise_data:"} {
+		err := decodeCase(t, func(s string) string {
+			i := strings.Index(s, field)
+			if field == "explanations:" {
+				return s[:i] + s[strings.Index(s, "exercise_data:"):]
+			}
+			return s[:i]
+		})
+		if err == nil || !strings.Contains(err.Error(), "requires "+strings.TrimSuffix(field, ":")) {
+			t.Errorf("%s err = %v", field, err)
+		}
 	}
 }
 
@@ -138,35 +153,23 @@ func TestExerciseFindingsNeedsExerciseData(t *testing.T) {
 	}
 }
 
-const practiceNote = `---
-kind: practice
----
-## Cases
-
-### A case
-text
-
-## Exercise data
-
-### calcolo dei tempi di consegna {#exercise-1}
-
-- data: costruirlo in casa costa circa 40.000 euro l'anno
-- data: un servizio di tracciamento pronto costa 3.000 euro l'anno
-- expected: subdominio generico, da acquistare
-`
+const (
+	liveData     = "costruirlo in casa costa circa 40.000 euro l'anno"
+	liveExpected = "subdominio generico, da acquistare"
+)
 
 func briefWithCaseVersion(t *testing.T, version string) Brief {
 	t.Helper()
-	b, err := Decode([]byte(strings.Replace(revisionThreeBrief, "version: cccccccccccc", "version: "+version, 1)), "software-architect/subdomain.it", "3")
+	b, err := Decode([]byte(strings.Replace(caseBrief, "version: cccccccccccc", "version: "+version, 1)), "software-architect/subdomain.it", "1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.ExerciseData[0].Data = []string{"costruirlo in casa costa circa 40.000 euro l'anno", "un servizio di tracciamento pronto costa 3.000 euro l'anno"}
-	b.ExerciseData[0].Expected = "subdominio generico, da acquistare"
+	b.ExerciseData[0].Data = []string{liveData}
+	b.ExerciseData[0].Expected = liveExpected
 	return b
 }
 
-func lookupsFor(note string) Lookups {
+func lookups() Lookups {
 	return Lookups{
 		Claim: func(page, id string) (ClaimFields, bool) {
 			switch id {
@@ -177,31 +180,24 @@ func lookupsFor(note string) Lookups {
 			}
 			return ClaimFields{}, false
 		},
-		Practice: func(string) (string, error) { return note, nil },
-	}
-}
-
-func TestParseExerciseCasesReadsDataAndExpected(t *testing.T) {
-	cases := ParseExerciseCases(practiceNote)
-	if len(cases) != 1 || cases[0].ID != "exercise-1" || len(cases[0].Data) != 2 || !strings.HasPrefix(cases[0].Expected, "subdominio") {
-		t.Fatalf("cases = %+v", cases)
-	}
-	if len(ParseExerciseCases("## Cases\n\n### A case\n")) != 0 {
-		t.Fatal("a note with no Exercise data section has no cases")
+		Case: func(ref string) (CaseFields, bool) {
+			if ref != "cases/subdomain#distillation" {
+				return CaseFields{}, false
+			}
+			return CaseFields{Digest: "cccccccccccc", Data: liveData, Expected: liveExpected}, true
+		},
 	}
 }
 
 func TestVerifySourcesAcceptsALiveBrief(t *testing.T) {
-	digest := ParseExerciseCases(practiceNote)[0].Digest()
-	if got := briefWithCaseVersion(t, digest).VerifySources(lookupsFor(practiceNote)); len(got) != 0 {
+	if got := briefWithCaseVersion(t, "cccccccccccc").VerifySources(lookups()); len(got) != 0 {
 		t.Fatalf("a brief pinned to live sources must pass, got %v", got)
 	}
 }
 
 func TestVerifySourcesReportsStaleFieldsAndCases(t *testing.T) {
-	digest := ParseExerciseCases(practiceNote)[0].Digest()
-	b := briefWithCaseVersion(t, digest)
-	l := lookupsFor(practiceNote)
+	b := briefWithCaseVersion(t, "cccccccccccc")
+	l := lookups()
 	l.Claim = func(page, id string) (ClaimFields, bool) {
 		if id == "c-4b67mngu" {
 			return ClaimFields{Digest: "49f0468d7e25", MechanismDigest: "zzzzzzzzzzzz"}, true // field reworded
@@ -214,24 +210,22 @@ func TestVerifySourcesReportsStaleFieldsAndCases(t *testing.T) {
 			t.Errorf("expected %q in:\n%s", want, got)
 		}
 	}
-	stale := briefWithCaseVersion(t, "000000000000").VerifySources(lookupsFor(practiceNote))
-	if !strings.Contains(strings.Join(stale, "\n"), "case practice/subdomain-distillation#exercise-1 is stale") {
+	stale := strings.Join(briefWithCaseVersion(t, "000000000000").VerifySources(lookups()), "\n")
+	if !strings.Contains(stale, "case source cases/subdomain#distillation is stale") {
 		t.Errorf("a case pinned to another version must be reported, got %v", stale)
+	}
+	l = lookups()
+	l.Case = func(string) (CaseFields, bool) { return CaseFields{}, false }
+	if got := strings.Join(b.VerifySources(l), "\n"); !strings.Contains(got, "no longer resolves to a case") {
+		t.Errorf("a gone case must be reported, got %v", got)
 	}
 }
 
 func TestVerifySourcesDetectsDataThatDriftedFromTheCase(t *testing.T) {
-	b := briefWithCaseVersion(t, ParseExerciseCases(practiceNote)[0].Digest())
+	b := briefWithCaseVersion(t, "cccccccccccc")
 	b.ExerciseData[0].Expected = "subdominio core"
-	got := strings.Join(b.VerifySources(lookupsFor(practiceNote)), "\n")
+	got := strings.Join(b.VerifySources(lookups()), "\n")
 	if !strings.Contains(got, "differ from the recorded case") {
 		t.Fatalf("drifted expected answer must be reported, got:\n%s", got)
-	}
-}
-
-func TestVerifySourcesSkipsEarlierRevisions(t *testing.T) {
-	b := Brief{Revision: "2", Sources: []Source{{Kind: SourceClaim, Ref: "a#c-aaaaaaaa", Version: "x"}}}
-	if got := b.VerifySources(Lookups{}); got != nil {
-		t.Fatalf("revision 2 is not verified against the corpus, got %v", got)
 	}
 }

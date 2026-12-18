@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sandrolain/sdt/internal/contextteaching"
 	"github.com/sandrolain/sdt/internal/materialbrief"
 	"github.com/sandrolain/sdt/internal/metacomp"
 )
@@ -24,7 +25,7 @@ example_contexts: [product teams]
 accessibility_needs: []
 `
 
-const briefFixture = `schema_version: "1"
+const briefFixture = `schema_version: "2"
 id: software-architect/architecture/four-key-metrics.it
 revision: "1"
 title: Four key metrics for a delivery decision
@@ -46,6 +47,13 @@ sources:
     version: sha256:abc
 overrides: []
 teaching_examples: []
+explanations:
+  - claim: architecture/four-key-metrics#c-1
+    reason: the window sets the noise.
+exercise_data:
+  - exercise: window choice
+    data: [seven deployments in a week]
+    expected: the weekly window
 `
 
 func TestMaterialVersionedProfileAndBriefCommands(t *testing.T) {
@@ -76,7 +84,11 @@ func TestMaterialVersionedProfileAndBriefCommands(t *testing.T) {
 	if out := string(execute(t, materialProfileCheckCmd, nil, "software-architect", "1")); !strings.Contains(out, "valid recipient profile software-architect@1") {
 		t.Fatalf("profile check output = %q", out)
 	}
-	briefOut := string(execute(t, materialBriefCreateCmd, []byte(briefFixture), "software-architect/architecture/four-key-metrics.it", "1"))
+	// `check` resolves every claim source against the live page.
+	page := "---\nkind: wiki\n---\n\n## Claims\n\n1. {#claim-1} <!-- c-aaaaaaaa --> Four metrics.\n"
+	writeLearningDoc(t, "context/wiki/architecture/four-key-metrics.md", page)
+	fixture := strings.NewReplacer("#c-1\n    version: 6e03516d0162", "#c-aaaaaaaa\n    version: "+contextteaching.ClaimDigests(documentBody(page))["c-aaaaaaaa"]).Replace(briefFixture)
+	briefOut := string(execute(t, materialBriefCreateCmd, []byte(fixture), "software-architect/architecture/four-key-metrics.it", "1"))
 	if !strings.Contains(briefOut, "created material brief software-architect/architecture/four-key-metrics.it@1") {
 		t.Fatalf("brief create output = %q", briefOut)
 	}
@@ -142,7 +154,7 @@ func TestMaterialBriefBindPreservesReviewCompanion(t *testing.T) {
 	}
 }
 
-const exerciseBriefFixture = `schema_version: "1"
+const exerciseBriefFixture = `schema_version: "2"
 id: architect/alpha.it
 revision: "3"
 title: Alpha guide
@@ -161,7 +173,7 @@ sources:
     ref: architecture/alpha#c-aaaaaaaa
     version: 111111111111
   - kind: case
-    ref: practice/alpha#exercise-1
+    ref: cases/alpha#times
     version: 222222222222
 overrides: []
 teaching_examples: []
@@ -170,7 +182,7 @@ explanations:
     reason: because of the mechanism.
 exercise_data:
   - exercise: delivery times
-    source: practice/alpha#exercise-1
+    source: cases/alpha#times
     data:
       - building it costs about 40.000 euros a year
     expected: generic subdomain
@@ -195,9 +207,9 @@ func TestMaterialBriefExerciseCheckReadsTheGuideSection(t *testing.T) {
 	})
 }
 
-// TestMaterialExerciseBlockGatesRevisionThreeAndUp: delivery refuses a guide whose exercise holds the
-// expected answer or a figure the brief's data does not give, and leaves earlier revisions alone.
-func TestMaterialExerciseBlockGatesRevisionThreeAndUp(t *testing.T) {
+// TestMaterialExerciseBlock: delivery refuses a guide whose exercise holds the
+// expected answer or a figure the brief's data does not give.
+func TestMaterialExerciseBlock(t *testing.T) {
 	dir := t.TempDir()
 	write := func(body string) materialFile {
 		p := filepath.Join(dir, "guide.md")
@@ -223,9 +235,5 @@ func TestMaterialExerciseBlockGatesRevisionThreeAndUp(t *testing.T) {
 	}
 	if got := materialExerciseBlock(brief, write("## Altro\n\ntesto\n")); !strings.Contains(got, "no Esercizio section") {
 		t.Fatalf("a guide with no exercise section must block, got %q", got)
-	}
-	brief.Revision = "2"
-	if got := materialExerciseBlock(brief, invented); got != "" {
-		t.Fatalf("revision 2 predates the rule, got %q", got)
 	}
 }
