@@ -10,6 +10,7 @@ package distill
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -74,6 +75,9 @@ type Stats struct {
 	Headings23 int `json:"section_headings" yaml:"section_headings"`
 	// Lines counts the artifact body (frontmatter excluded).
 	Lines int `json:"lines" yaml:"lines"`
+	// Chapterless reports a source with no structural chapter, whose front and
+	// back matter is told by heading title alone.
+	Chapterless bool `json:"chapterless,omitempty" yaml:"chapterless,omitempty"`
 	// ByLevel counts outside-fence headings per level.
 	ByLevel map[int]int `json:"by_level" yaml:"by_level"`
 }
@@ -183,8 +187,84 @@ func Parse(source string, opt Options) ([]Unit, Stats) {
 		}
 	}
 	stats.Lines = BodyLines(source)
-	markNavigation(units)
+	stats.Chapterless = chapterless(sections, opt)
+	markMatter(units, source, stats.Chapterless, opt.FrontBack)
 	return units, stats
+}
+
+// markMatter settles the navigation flags, by position in a chaptered source
+// and by title alone in a chapterless one.
+func markMatter(units []Unit, source string, byTitle bool, frontBack *regexp.Regexp) {
+	if byTitle {
+		if hasDocumentTitle(units) {
+			settleDocumentTitle(units, source)
+			units = units[1:]
+		}
+		classifyByTitle(units, frontBack)
+		return
+	}
+	markNavigation(units)
+}
+
+// chapterless reports whether no heading, at any level, is a structural
+// chapter: a container that is not itself front or back matter.
+func chapterless(sections []mdstruct.Section, opt Options) bool {
+	return !slices.ContainsFunc(sections, func(s mdstruct.Section) bool {
+		return s.Level > 0 && opt.Containers.MatchString(s.Heading) && !opt.FrontBack.MatchString(s.Heading)
+	})
+}
+
+// hasDocumentTitle reports a first heading that is the only one of level 1, so
+// it names the whole document. One titled as a container is matter, not a name.
+func hasDocumentTitle(units []Unit) bool {
+	return len(units) > 1 && units[0].Level == 1 && units[0].Kind != UnitContainer &&
+		!slices.ContainsFunc(units[1:], func(u Unit) bool { return u.Level == 1 })
+}
+
+// settleDocumentTitle cuts the title unit down to the prose it has of its own.
+// Without any it is front matter with nothing to owe; with some it is a
+// section, whatever the title says. Either way the title says nothing about what is below it.
+func settleDocumentTitle(units []Unit, source string) {
+	title := &units[0]
+	title.End = units[1].Line - 1
+	own := strings.Split(source, "\n")[title.Line:title.End]
+	title.Kind = UnitSection
+	if strings.TrimSpace(strings.Join(own, "")) == "" {
+		title.Kind = UnitFrontBack
+	}
+}
+
+// classifyByTitle classifies a chapterless source, where position says nothing:
+// a unit is front or back matter, or navigation, by its own title or that of a
+// heading above it. A heading's reach ends at the next one of its level or
+// higher.
+func classifyByTitle(units []Unit, frontBack *regexp.Regexp) {
+	var above []Unit
+	for i := range units {
+		u := &units[i]
+		for len(above) > 0 && above[len(above)-1].Level >= u.Level {
+			above = above[:len(above)-1]
+		}
+		matter := frontBack.MatchString(u.Title)
+		navigation := navigationHeading.MatchString(u.Title)
+		chapter := ""
+		for _, a := range above {
+			matter = matter || frontBack.MatchString(a.Title)
+			navigation = navigation || a.Navigation
+			if a.Kind == UnitContainer {
+				chapter = a.Title
+			}
+		}
+		u.Navigation = navigation
+		if u.Kind != UnitContainer {
+			u.Chapter = chapter
+			u.Kind = UnitSection
+			if matter {
+				u.Kind = UnitFrontBack
+			}
+		}
+		above = append(above, *u)
+	}
 }
 
 // markNavigation flags the units that are navigation by their own title or by

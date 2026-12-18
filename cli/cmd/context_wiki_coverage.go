@@ -55,7 +55,10 @@ pages by default, or --from), and each unit is classified:
   GAP   none are cited
 
 The disposition already written in the page's ## Structure list is kept; a unit
-without one gets "gap" when GAP. --receipt prints the routing block and the
+without one gets "gap" when GAP, and front or back matter gets
+"not-conceptual". Front and back matter is what precedes the first Part or
+Chapter heading or is titled as such; a source with no Part or Chapter heading
+goes by title alone, its document title saying nothing of the sections below, and a section it marks not-conceptual is warned about. --receipt prints the routing block and the
 coverage line an ingestion receipt quotes. --write regenerates the frontmatter
 coverage block and the ## Structure section; it is the only mutating mode and it
 preserves every byte outside those two regions.
@@ -178,6 +181,9 @@ func buildCoverageReport(cmd *cobra.Command, pageRef, artifactRef string) (wikiC
 	}
 	units = distill.Classify(units, ranges, string(source))
 	units = applyDefaultDispositions(units)
+	if stats.Chapterless {
+		warnStoredNotConceptual(units)
+	}
 	rows := matterRows(relArtifact)
 	units = distill.ApplyMatter(units, rows)
 	counts := distill.Count(units)
@@ -417,6 +423,17 @@ func applyDefaultDispositions(units []distill.Unit) []distill.Unit {
 		}
 	}
 	return units
+}
+
+// warnStoredNotConceptual names the content sections of a chapterless source
+// that are marked not-conceptual. A default once written by --write reads like
+// a hand-written mark, so the page is left to its reader.
+func warnStoredNotConceptual(units []distill.Unit) {
+	for _, u := range units {
+		if u.Kind == distill.UnitSection && u.Disposition == distill.DispositionNotConceptual {
+			fmt.Fprintf(os.Stderr, "warning: L%d %q is marked not-conceptual in a source without chapters; check it still holds\n", u.Line, u.Title)
+		}
+	}
 }
 
 // citationsOutsideUnits reports citations whose span touches no unit, the sign
