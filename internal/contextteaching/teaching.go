@@ -409,7 +409,8 @@ func checkSeeds(d *Doc, matterIDs map[string]bool, page map[string]string, pageO
 		if expected != "" && strings.EqualFold(expected, distractor) {
 			add(Warning, "seed %q uses its expected answer as the distractor", label)
 		}
-		if rooted != CounterCase && !matterIDs[rooted] {
+		// A seed with no distractor has nothing to root: the lesson supplies one.
+		if (distractor != "" || rooted != "") && rooted != CounterCase && !matterIDs[rooted] {
 			add(Warning, "seed %q is rooted in %q: neither a matter row of this package nor `counter_case`", label, rooted)
 		}
 	}
@@ -511,6 +512,32 @@ func ClaimDigests(body string) map[string]string {
 	for _, c := range contextwiki.Claims(body) {
 		if c.ID != "" {
 			out[c.ID] = c.Digest
+		}
+	}
+	return out
+}
+
+// MatterRow is the part of a package's `## Matter` row a coverage audit reads.
+type MatterRow struct {
+	Kind string
+	Span string
+}
+
+// MatterRows returns the rows of a package's `## Matter` table, or nothing when
+// the document is not a readable package.
+func MatterRows(content string) []MatterRow {
+	d, err := Parse(content)
+	if err != nil || d.IsCases {
+		return nil
+	}
+	header, rows := table(d.sections["Matter"])
+	if !sameColumns(header, MatterColumns) {
+		return nil
+	}
+	var out []MatterRow
+	for _, r := range rows {
+		if len(r) == len(MatterColumns) {
+			out = append(out, MatterRow{Kind: r[1], Span: r[3]})
 		}
 	}
 	return out

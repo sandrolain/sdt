@@ -646,3 +646,26 @@ body
 		t.Fatalf("inline relations were not read: %v", p.Relations)
 	}
 }
+
+func TestMatterBlock(t *testing.T) {
+	keys := []string{"case", "undeclared"}
+	got, present, err := MatterBlock("---\nid: a\nmatter:\n  case: 2\n  undeclared: 0\ntags: []\n---\n", keys)
+	if err != nil || !present || got["case"] != 2 || got["undeclared"] != 0 {
+		t.Fatalf("block = %v, %v, %v", got, present, err)
+	}
+	if _, present, _ := MatterBlock("id: a\n", keys); present {
+		t.Error("a page without the key reported a block")
+	}
+	for _, bad := range []string{
+		"matter: none\n",
+		"matter:\n  case: 1\n",
+		"matter:\n  case: -1\n  undeclared: 0\n",
+		"matter:\n  case: 1\n  case: 1\n  undeclared: 0\n",
+		"matter:\n  other: 1\n",
+		"matter:\n  case\n",
+	} {
+		if _, present, err := MatterBlock(bad, keys); !present || err == nil {
+			t.Errorf("MatterBlock(%q) accepted", bad)
+		}
+	}
+}

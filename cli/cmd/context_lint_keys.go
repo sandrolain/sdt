@@ -54,6 +54,8 @@ var ctxDeclaredKeys = map[string]bool{
 	// the claim digests it was extracted against, so a rewritten claim marks it
 	// stale (`teaching.md`).
 	"matter": true, "claims": true,
+	// A teaching document and a practice note declare what may travel.
+	"privacy": true, "privacy_clearance": true,
 	// Index/viewer generated markers.
 	"_generated": true, "position": true, "order": true,
 	// Document-type-specific fields used by existing templates/docs.

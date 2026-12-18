@@ -48,12 +48,13 @@ them), `concept`, `matter` (`present` or `none`), `claims` and `privacy`.
   tables stay empty. It is a decision, not an omission: an `active` package that is empty
   without it is a finding. A `draft` may be empty.
 - **`claims`** maps each claim id the package was extracted against to its digest at that
-  time, e.g. `claims: {c-ab12cd34: 3f9a1c0e72bd}`. The digest is the one the page's claim has
-  now: read it from `sdt learn lesson <concept> --format json` (each claim's `digest`) and
-  copy it. The map holds the stable `c-` ids only, never the positional `{#claim-N}`. When the page's claim changes, the package is **stale**: a lint warning, never a
-  block. Re-read the claim, then refresh the digest only after the matter still fits. A claim deleted
-from the page leaves its id in `claims` as a finding: remove the entry and every row that rested
-on it.
+  time, e.g. `claims: {c-ab12cd34: "3f9a1c0e72bd"}`. Never copy a digest by hand: `sdt context
+  teaching claims <concept>` compares the map with the page, and `--write` records the claims it
+  lacks. The map holds the stable `c-` ids only, never the positional `{#claim-N}`. When the
+  page's claim changes, the package is **stale**: a lint warning, never a block. Re-read the
+  claim, and only after the matter still fits run `--write --claim <id>`; the verb never
+  replaces a changed digest on its own. A claim deleted from the page leaves its id in `claims`
+  as a finding: remove the entry and every row that rested on it.
 - **`privacy`** is `none` (no personal data, nothing real), `personal` or `real`; the last two
   need `privacy_clearance: {status: cleared, basis: "<short review basis>"}`. An `active`
   document declares it.
@@ -90,7 +91,8 @@ one-line rule for grading a free answer (what a correct answer must contain), an
 the text of a real wrong model, taken from a pitfall or from the claim's own counter-case and
 never equal to `expected`. `rooted_in` names that origin: a matter row id of this package, or
 `counter_case` when the claim has one. A claim whose counter-case is `n/a` has no
-`counter_case` root; root its seed in a pitfall row, or leave the distractor to the lesson.
+`counter_case` root; root its seed in a pitfall row, or leave `distractor` and
+`rooted_in` both empty for the lesson to supply.
 
 ## The case document
 

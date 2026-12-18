@@ -146,6 +146,13 @@ func ToolboxRows() []ToolboxRow {
 			Replaces:    "directory listing",
 		},
 		{
+			Operation: "claim digests",
+			Display:   "`sdt context teaching claims <concept>`",
+			Command:   toolboxCmdContext,
+			Path:      []string{toolboxCmdContext, "teaching", "claims"},
+			Replaces:  "hand-copying",
+		},
+		{
 			Operation:  toolboxCmdContracts,
 			Display:    "`sdtagent contracts list`",
 			Executable: toolboxExecutableAgent,

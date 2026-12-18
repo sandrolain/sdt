@@ -34,8 +34,8 @@ func TestKnowledgeRootInventory(t *testing.T) {
 		got = append(got, command.Name())
 	}
 	slices.Sort(got)
-	if !slices.Equal(got, []string{"ingest", "wiki"}) {
-		t.Fatalf("context commands = %v, want ingest and wiki", got)
+	if !slices.Equal(got, []string{"ingest", "teaching", "wiki"}) {
+		t.Fatalf("context commands = %v, want ingest, teaching and wiki", got)
 	}
 
 	research, _, err := root.Find([]string{"research"})

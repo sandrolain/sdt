@@ -12,7 +12,8 @@ skill.
 
 ## Run card
 
-scope → list/plan → convert/distil → `validate` (proposed)
+scope → list/plan → convert → read once (pages **and** matter) → write pages →
+cases and packages → `teaching claims` → `validate` (proposed)
 → `inventory`/`coverage`/`audit` → review → `archive`.
 
 ## Files & lifecycle
@@ -21,6 +22,7 @@ scope → list/plan → convert/distil → `validate` (proposed)
 |---|---|---|---|---|
 | `context/ingestion/` | raw source awaiting distillation | user (manual) | `reference` | `pending` |
 | `context/wiki/` | knowledge-graph pages | agent | `wiki` | `active`/`draft`/`archived` |
+| `context/teaching/` | teaching packages and case documents | agent | `teaching` | `active`/`draft`/`archived` |
 | `context/.refs/ingestion/` | archived, immutable ingestion sources | agent (after approval) | `reference` | `archived` |
 
 > Marker enforcement: `sdt context wiki lint` checks `ingestion/` markdown
@@ -86,19 +88,32 @@ are always skipped.
    `book-scale` source
    goes through `context/instructions/distillation.md` — its tiered batches, the
    extraction ledger and the fold-in merge — **before** any fact reaches a page.
-5. Read each source and split it into atomic facts (distillation rules below).
+5. Read each source **once** and take both halves in that reading: atomic claims
+   with mechanism and counter-case, and the matter a concept is taught from, in the
+   packet shape of `context/instructions/distillation.md` (*Worker contract*), sub-agents
+   or not. Reconcile across sections only after all of them are covered.
 6. Match existing `wiki/` nodes by `title`/`id`/`tags`/`aliases`: **reuse** a
    same-slug + same-concept node (append/update in place, never duplicate),
    or create a new one.
-7. Write or update distilled `wiki/` pages per the schema, the six invariants
-   and the concept budget — but only where the source adds durable synthesis
+7. Write or update distilled `wiki/` pages per `wiki.md` (*Wiki page schema* and
+   *Writing a page from a source*) — but only where the source adds durable synthesis
    (the **compilation-value gate** below). On a book-scale source, `sdt context
    wiki coverage --write` regenerates the index page's coverage block and
    `## Structure` from the pages' citations.
 8. Wire `relations` + `tags`; every claim cites its source. Repair the inventory
    with `inventory --write --sync-index` (inline stays declared); `wiki claims`
    flags broad claims.
-8a. **Propose the validation lane** (*The validation lane*): compute the
+8a. **Write the matter** (`context/instructions/teaching.md`), after the pages
+    (`sdt context edit` mints the claim ids the rows point at): the case documents,
+    then one package per `concept` or `pattern` page, `matter: none` where the source
+    gave it nothing, with its item seeds; then `sdt context teaching claims <concept>
+    --write`. Rows from a second source join the same package, each with its own span;
+    independent sources follow the confidence rule, contradicting rows keep both sides
+    (`conflicts_with`), and a case from one source is never merged with another's.
+8b. **Count the matter** on a book-scale source: `sdt context wiki coverage <index-page>
+    --artifact <artifact> --write --matter <file>`, where the file maps `L<n>` to `none`
+    or to `{kinds: [...], dropped: {<kind>: <reason>}}`. Then `sdt context lint`.
+8c. **Propose the validation lane** (*The validation lane*): compute the
    shortlist with `sdt context wiki claims --validate`, present it as a table and
    take **one** confirmation for the set. Nothing leaves the process before that
    answer; this confirmation selects validation work, not routine wiki updates.
@@ -253,116 +268,10 @@ on its own. The age the lane prints is what makes that ageing visible; `valid_un
 stays for a claim whose end date is genuinely known, and is not the staleness
 mechanism.
 
-**Empirical claims inherit their sample's scope:** record what was measured, on
-what sample, under which conditions; a benchmark number is a *vehicle* unless it
-is part of the claim. Opinion enters as a **conditional recommendation** ("prefer
-X when Y"), never as a fact.
-
-## Wiki page schema
-
-**Frontmatter** (the machine reading surface):
-
-| Field | Required | Notes |
-|---|---|---|
-| `kind` | yes | `wiki` |
-| `id` | yes | relative subpath of the file (`wiki/backend/auth.md` → `backend/auth`; flat `wiki/<slug>.md` → `<slug>`) |
-| `title` | yes | unique across all `wiki/` pages (ambiguity = lint error) |
-| `aliases` | no | the concept's other names, one per item, compared case-insensitively — only names a source states; a name belongs to one page (a collision is a lint error) |
-| `type` | yes | `concept` · `entity` · `decision` · `pattern` · `module` (meaning: see wiki.md) |
-| `status` | yes | `draft` · `active` · `archived` |
-| `summary` | yes | 1-2 lines: wiki list, search and lint read it |
-| `relations` | yes | ordered map: closed verbs → `[[id\|label]]` |
-| `tags` | yes | hierarchical (`backend/performance`) |
-| `sources` | yes | `refs/` files this page cites |
-| `verified` | no | `false` for unverified/imported claims |
-| `supersedes` | no | node id replaced by this page |
-| `transformation` | when abstracting | the generalisation note: the level chosen and the substitution performed (prose, not lint-enforced) |
-| `confidence` | no | `high` · `medium` · `low` — graded confidence for a single claim, distinct from `verified` and from the document-level `maturity` |
-| `validity` | no | `stable` · `evolving` · `dated` — intrinsic time-sensitivity |
-
-
-| `valid_until` | no | date, used with `validity: evolving` |
-| `maturity` | no | `wip` · `provisional` · `established` · `canonical` · `superseded` · `retired` — cross-kind trust ladder, orthogonal to `status`; `established`/`canonical` want `warrant`, `superseded` wants `superseded_by` |
-| `warrant` | no | one compressed line of the evidence that earned a promotion |
-| `superseded_by` | no | node id that replaced this page, required by `maturity: superseded` |
-| `verified_at` | no | RFC3339 date of the last re-check of the claims against their sources |
-| `verified_against` | no | the locator checked (clone sha, URL, doc path); pairs with `verified_at`, neither alone |
-| `coverage` | no | **the source's index page only**, for a book-scale source: the countable coverage record (`units`, `ok`, `part`, `gap`, `no_op`) — see `wiki.md`, *The coverage record* |
-
-**Subdirectories** (optional, one level by default): `wiki/<context>/<slug>.md`
-groups pages by context label — the subdir name is a kebab-case context
-label (`backend`, `infra`, `product`). `sdt context wiki lint` scans
-recursively; a page's `id` must equal its relative subpath (`backend/auth`),
-global `title` uniqueness and `[[id|label]]`/`[[verb::title]]` resolution
-still apply across subdirs. Flat `wiki/<slug>.md` pages (`id: <slug>`) are a
-valid special case and stay as-is.
-
-**Body** (the human reading surface):
-
-Page anatomy is **adaptive**: the body takes the form that best fits the
-material (prose, procedure, comparison, timeline). `## Summary` / `## Claims` /
-`## Notes` are the **default**, not a required template. What the tooling reads
-is not the headings but the parts: claim anchors, citations and the typed links,
-plus the 1-2 line frontmatter `summary`.
-
-- `## Summary` — a 3-10 line TL;DR in the KB's own words; the human reading
-  surface (frontmatter `summary` stays 1-2 lines: wiki list, search and
-  lint read it).
-- `## Claims` — numbered, **atomic** assertions; each is one fact, each cites
-  its source inline `(refs/<file>@<sha>:<lines>)`, each carries an anchor
-  `{#claim-<n>}` so other pages can supersede/refine a single claim without
-  editing it.
-- `## Notes` — rationale, trade-offs, open points, and the **contraindication**:
-  where the concept does **not** apply (if the source does not say, write
-  "not stated in the source" — never invent one); opinion kept separate from
-  facts. Notes content varies by `type`.
-
-**Dual readability:** the human path is `Summary` + claims-as-bullets + terse
-markdown structure; the agent/machine path is the frontmatter (`relations`/
-`tags`), claim anchors, typed wiki-links, and markdown-ld — the surface that
-lint parses and `export` uses. A page must stay readable on its own, and its
-claim anchors and citations survive whatever body shape it takes. Pages written
-before this default was settled may stay as-is until touched.
-
-**Typed wiki-links** (Obsidian syntax): body `[[verb::title]]`, relations
-`[[id|label]]`. `verb` is always one of the closed vocabulary below; titles
-must resolve uniquely.
-
-**markdown-ld** (optional): a JSON-LD block for machine-readable typing, used
-only where it adds real value (schema.org export, external/real entities).
-When present `wiki lint` validates JSON well-formedness and
-`name` ↔ `title`.
-
-**Relation vocabulary — closed set** (extending it is a schema change; a verb
-outside the set fails lint):
-
-| verb | semantics (this node → target) |
-|---|---|
-| `supersedes` | replaces target node/claim; reverse derived |
-| `depends_on` | requires target as prerequisite |
-| `refers_to` | points to a referenced concept/entity (default body verb) |
-| `refines` | narrows/corrects target (claim-level via `#claim-n`) |
-| `implements` | realizes a spec/decision/record |
-| `conflicts_with` | stated contradiction (triggers verification) |
-| `part_of` | component of target |
-| `contains` | target is part of this node (mirror of `part_of`) |
-| `specializes` | this node is a special case of target |
-| `generalizes` | target is a special case of this node (mirror of `specializes`) |
-
-`part_of`/`contains` and `specializes`/`generalizes` are bi-directional pairs;
-other edges keep one canonical direction (reverse forms derived, never written).
-
-**Concept budget** (invariant 6, kept schema-versioned): a page targets **one
-concept**. `wiki lint` raises a WARNING on pages exceeding ~120 lines or ~20
-claims as a **split signal**: the page likely spans several distinct concepts
-or incomparable material — split it into child/sibling nodes wired via
-`part_of`/`depends_on`/`refers_to`.
-
 ## Distillation rules
 
-**Page anatomy** is the adaptive body above (frontmatter + the default
-`## Summary` / `## Claims` / `## Notes`, or whatever shape the material takes);
-the page must be **knowledge, not a copy**.
+The page itself — schema, atomicity, generality and the not-a-copy invariants — is
+`context/instructions/wiki.md` (*Wiki page schema*, *Writing a page from a source*).
 
 - **A declared `book-scale` source** follows
   `context/instructions/distillation.md` (book-scale distillation and its
@@ -385,76 +294,19 @@ the page must be **knowledge, not a copy**.
   lower them for very short books. Recording the two counts is what makes a
   declaration checkable; `single-pass` is not a licence to skip the rest of this
   file.
-- **Keep the mechanism, and do not invent.** A rule without its *why* is neither
-  reusable nor verifiable: state why it works, not only that it does. Add no
-  knowledge of your own — if the source does not cover something, say so. When a
-  level, a confidence or a merge is uncertain, choose the more prudent option and
-  record the doubt in `transformation` or the receipt.
-
-**A case is not a claim.** When a concept needs a case to become concrete, capture it in a
-`practice` note beside its lesson (`instructions/practice.md`): one protagonist, one decision,
-the surface changed and the span cited. The wiki keeps the knowledge; the case lives there. A
-source with no case leaves the concept without practice — say so in the receipt, do not invent
-one.
+**A case is not a claim.** A source's case is transformed at extraction into a teaching case
+document, and the packages that use it point at it (`context/instructions/teaching.md`). The wiki
+keeps the knowledge. A source with no case declares none — never invent one as the source's.
 
 **A gap fill is cited, not invented.** The rule above still holds: report what
 the source does not cover. A concept it presupposes may be filled, under the
 three conditions in *The validation lane* — because the fill is another source's
 claim, never this file's knowledge.
 
-**The six "not-a-copy" invariants:**
-
-1. **Re-express, never quote.** Own wording; quote only when a downstream
-   consumer depends on the exact value, naming the dependent. Delete editorial
-   residue from the body — provenance words ("the author", "as argued", "in this
-   chapter", "as seen above", "see figure 3"), inclusive "we", tone/rhetorical
-   formulas ("it is essential to remember that"), the language or library name
-   used as implicit subject or as if it were the rule, and the author's
-   storytelling or metaphors. A residual phrase is a copy, not knowledge.
-2. **Cite, don't paste.** Every claim cites its source; a page must be
-   re-derivable from `refs/` + git history. Un-expressible nuggets stay in
-   `refs/` and are cited, not pasted.
-3. **One fact, one claim.** Atomicity enables dedup, per-claim refine/
-   supersede, and lint checks; the same fact never lives in two nodes.
-4. **Shape, not value.** Describe structures/concepts/decisions; live values
-   stay in frontmatter or repo files, referenced by pointer.
-5. **Pointer, not copy, across nodes.** Cross-references go through
-   `relations` + typed wiki-links; never restate another node's content.
-6. **One concept, one page.** Exhaustive for its concept, never spanning many
-   distinct concepts — split instead (see concept budget).
-
-**Atomicity tests** (before accepting a candidate): the title holds a
-conjunction ("X and Y") → probably two concepts (unless intrinsically
-inseparable); two different questions are needed → split; a competent reader who
-did not read the source still understands it → otherwise it is incomplete or
-depends on a concept to extract separately; the candidate is "the summary of the
-chapter" → it is a container, extract the concepts inside it.
-
-**Generality level & the counter-case** (decided per claim):
-
-- State each claim at a **generality level** — `general` (holds across
-  languages/frameworks), `class` (holds for a family), `specific` (holds for one
-  concrete case) — and apply the **substitution test**: change the language or
-  framework mentally; if the claim stays true it is general, otherwise lower the
-  level.
-- A `general` or `class` claim must name a case where it does **not** apply (its
-  counter-case). If, after rephrasing, you can no longer say in which case it
-  does not apply, the claim was over-generalised — split it (a specific case plus
-  its general form, wired with `specializes`/`generalizes`) or drop the
-  generalisation. The counter-case is load-bearing: a real boundary, never
-  trivia.
-- **Mechanism and counter-case are written on the claim**, as indented `mechanism:` and
-  `counter_case:` lines under it, each cited or `n/a — <reason>` (`wiki.md`, *Claim
-  fields*). The matter a concept is taught from — examples, cases, pitfalls, item seeds —
-  is extracted in the same reading, re-expressed, into its teaching package
-  (`context/instructions/teaching.md`).
-- Record the **transformation note** (the `note_generalizzazione` equivalent) in
-  frontmatter — `transformation: <level; the substitution performed>` — never in
-  the body.
-
 **Transformation algorithm** (per source):
 
-1. Read source in full; split into atomic facts.
+1. Read source in full; split into atomic facts and, in the same reading, the matter
+   (transformed as it is taken).
 2. Group facts into candidate nodes by concept/entity/decision; split any
    candidate spanning several distinct concepts (pre-wire child relations).
 3. Match existing `wiki/` nodes by `title`/`id`/`tags`/`aliases`; reuse, split or create.
@@ -532,6 +384,7 @@ lines: <n>
 coverage_units: <n>        # levels 1-3, the coverage denominator
 coverage: ok=<n> part=<n> gap=<n> no_op=<n>
 concepts: candidates=<n> paged=<n> merged=<n> inline=<n> declined=<n> pending=<n>
+matter: example=<n> case=<n> analogy=<n> alternative=<n> pitfall=<n> exercise=<n> figure=<n> gloss=<n> dropped=<n> undeclared=<n> unpackaged=<n>
 summary_check: pass|fail (pages: <ids>)
 validation: none|partial|complete|declined (claims: <n>, gap-filled: <n>, no-source: <n>)
 ```
@@ -541,9 +394,10 @@ levels 1-3 coverage denominator. Both are measured on the converted artifact,
 never counted by hand; `sdt doc2md` and `sdt context wiki coverage --receipt`
 print them.
 
-A `book-scale` source **owes** `coverage_units`, `coverage` and `concepts`; a
-route without them is an **incomplete** receipt. A `single-pass` source may
-omit those lines. The `coverage:` and `concepts:` lines repeat the index page's
+A `book-scale` source **owes** `coverage_units`, `coverage`, `concepts` and
+`matter`; a route without them is an **incomplete** receipt, and so is one with
+`undeclared` or `unpackaged` above zero. A `single-pass` source may
+omit those lines. The `coverage:`, `concepts:` and `matter:` lines repeat the index page's
 blocks (`wiki.md`, *The coverage record*); the counters come from the checked
 inventory note, never typed by hand.
 

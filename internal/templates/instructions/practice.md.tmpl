@@ -10,7 +10,7 @@ no digest, and the fact check never reads it as evidence; it cites the span it w
 from and says how.
 
 Read it with `instructions/lesson.md` (the teaching composition it feeds) and
-`instructions/ingestion.md` (where it is written). A note serves one or more concepts, and a
+`instructions/teaching.md` (where a source's cases are written now). A note serves one or more concepts, and a
 concept may have several notes.
 
 ## What it is
@@ -18,8 +18,9 @@ concept may have several notes.
 - **A case bank, not a page.** One to six cases; each case shows a mechanism in a situation.
 - **It names the concepts it serves.** `concepts:` lists the wiki ids; a note used by two
   lessons is written once. There is no per-concept file.
-- **It is written at ingestion**, because that is where the source is read and the
-  transformation is decided.
+- **Extraction no longer writes one.** A source's cases go to a teaching case document at
+  ingestion (`instructions/teaching.md`); this kind stays readable for the notes that exist
+  and for the tooling that reads them.
 - **Its frontmatter declares privacy** when it may travel in a package:
   `privacy: none|personal|real`. `personal` and `real` require
   `privacy_clearance: {status: cleared, basis: "short review basis"}`. An absent or incomplete

@@ -24,6 +24,7 @@ Choose the verb; if unavailable, name the host tool. Host utilities (encoding, h
 | census | `sdtx census --file <transcript.jsonl>` | manual transcript counting |
 | listing | `sdt ls --stat` | `ls -la` |
 | ingestion | `sdt context ingest list` | directory listing |
+| claim digests | `sdt context teaching claims <concept>` | hand-copying |
 | contracts | `sdtagent contracts list` | guesswork |
 | glob paths | `sdt find <glob>` | `find` |
 | file search | `sdt grep <p> [--path <f>]` | recursive grep |

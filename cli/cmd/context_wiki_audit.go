@@ -231,6 +231,11 @@ func lintReceiptBlock(path string, receiptNo int, block string) []receiptFinding
 	}
 	checkReceiptLine(block, "coverage:", "coverage", []string{"ok=", "part=", "gap=", "no_op="}, bookScale, add)
 	checkReceiptLine(block, "concepts:", "concepts", []string{"candidates=", "paged=", "merged=", "inline=", "declined=", "pending="}, bookScale, add)
+	matterTokens := []string{matterKeyUnpackaged + "="}
+	for _, k := range matterBlockKeys() {
+		matterTokens = append(matterTokens, k+"=")
+	}
+	checkReceiptLine(block, "matter:", "matter", matterTokens, bookScale, add)
 	// The four judgement lines are optional: absent means the reviewer did not
 	// record that judgement, and this lint checks shape, never the judgement
 	// itself. A line that is present must use the closed vocabulary, so a receipt

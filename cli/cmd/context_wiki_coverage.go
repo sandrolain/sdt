@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -25,15 +26,19 @@ import (
 
 // wikiCoverageReport is the machine view of one coverage run.
 type wikiCoverageReport struct {
-	Page      string                `json:"page" yaml:"page"`
-	Artifact  string                `json:"artifact" yaml:"artifact"`
-	Pages     []string              `json:"pages" yaml:"pages"`
-	Route     string                `json:"route" yaml:"route"`
-	Stats     distill.Stats         `json:"stats" yaml:"stats"`
-	Counts    distill.Counts        `json:"coverage" yaml:"coverage"`
-	Concepts  *contextwiki.Concepts `json:"concepts,omitempty" yaml:"concepts,omitempty"`
-	Units     []distill.Unit        `json:"units" yaml:"units"`
-	OutOfSpan []distill.Range       `json:"out_of_span,omitempty" yaml:"out_of_span,omitempty"`
+	Page     string                `json:"page" yaml:"page"`
+	Artifact string                `json:"artifact" yaml:"artifact"`
+	Pages    []string              `json:"pages" yaml:"pages"`
+	Route    string                `json:"route" yaml:"route"`
+	Stats    distill.Stats         `json:"stats" yaml:"stats"`
+	Counts   distill.Counts        `json:"coverage" yaml:"coverage"`
+	Concepts *contextwiki.Concepts `json:"concepts,omitempty" yaml:"concepts,omitempty"`
+	Units    []distill.Unit        `json:"units" yaml:"units"`
+	Matter   distill.MatterCounts  `json:"matter" yaml:"matter"`
+	// Unpackaged lists the concept and pattern pages citing the artifact that
+	// have no teaching package.
+	Unpackaged []string        `json:"unpackaged,omitempty" yaml:"unpackaged,omitempty"`
+	OutOfSpan  []distill.Range `json:"out_of_span,omitempty" yaml:"out_of_span,omitempty"`
 }
 
 var contextWikiCoverageCmd = &cobra.Command{
@@ -62,9 +67,11 @@ Examples:
 	Args: cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
 		artifactRef := getStringFlag(cmd, "artifact", true)
-		if getStringFlag(cmd, "dispositions", false) != "" && !getBoolFlag(cmd, "write", false) {
-			exitWithError(cmd, fmt.Errorf("--dispositions applies to the regenerated table: pass --write (optionally with --dry-run)"))
-			return
+		for _, flag := range []string{"dispositions", coverageMatter} {
+			if getStringFlag(cmd, flag, false) != "" && !getBoolFlag(cmd, "write", false) {
+				exitWithError(cmd, fmt.Errorf("--%s applies to the regenerated table: pass --write (optionally with --dry-run)", flag))
+				return
+			}
 		}
 		report, pagePath, pageContent, err := buildCoverageReport(cmd, args[0], artifactRef)
 		if err != nil {
@@ -81,6 +88,10 @@ Examples:
 			if !dryRun {
 				outputString(cmd, fmt.Sprintf("coverage updated: %s\n", report.Page))
 			}
+		}
+
+		for _, page := range report.Unpackaged {
+			fmt.Fprintf(os.Stderr, "warning: %s has no teaching package\n", page)
 		}
 
 		if getBoolFlag(cmd, "receipt", false) {
@@ -103,6 +114,7 @@ Examples:
 				outputString(cmd, fmt.Sprintf("concepts: %d/%d paged, %d merged, %d inline, %d declined, %d pending\n",
 					c.Paged, c.Candidates, c.Merged, c.Inline, c.Declined, c.Pending))
 			}
+			outputString(cmd, matterLine(report)+"\n")
 			for _, u := range report.Units {
 				if u.Kind == distill.UnitContainer {
 					continue
@@ -142,6 +154,14 @@ func buildCoverageReport(cmd *cobra.Command, pageRef, artifactRef string) (wikiC
 	}
 
 	units, stats := distill.Parse(string(source), distill.Options{})
+	declared := readStructureMatter(pageContent)
+	declarations, err := readMatterMap(cmd, units)
+	if err != nil {
+		return wikiCoverageReport{}, "", nil, err
+	}
+	for line, m := range declarations {
+		declared[line] = m
+	}
 	dispositions := readStructureDispositions(pageContent)
 	overrides, err := readDispositionMap(cmd, units)
 	if err != nil {
@@ -154,9 +174,12 @@ func buildCoverageReport(cmd *cobra.Command, pageRef, artifactRef string) (wikiC
 		if d, ok := dispositions[units[i].Line]; ok {
 			units[i].Disposition = d
 		}
+		units[i].Matter = declared[units[i].Line]
 	}
 	units = distill.Classify(units, ranges, string(source))
 	units = applyDefaultDispositions(units)
+	rows := matterRows(relArtifact)
+	units = distill.ApplyMatter(units, rows)
 	counts := distill.Count(units)
 	outOfSpan := citationsOutsideUnits(ranges, units)
 	for _, c := range outOfSpan {
@@ -178,6 +201,9 @@ func buildCoverageReport(cmd *cobra.Command, pageRef, artifactRef string) (wikiC
 		Concepts:  concepts,
 		Units:     units,
 		OutOfSpan: outOfSpan,
+
+		Matter:     distill.CountMatter(units, rows),
+		Unpackaged: unpackagedPages(pageIDs),
 	}
 	return report, pagePath, pageContent, nil
 }
@@ -251,17 +277,39 @@ func resolveWikiPage(ref string) (string, error) {
 	return "", fmt.Errorf("wiki page %q not found under %s/", ref, sdtWikiDir)
 }
 
-// readStructureDispositions reads `- L<n> · title · STATE · disposition` lines.
+// readStructureDispositions reads the disposition cell of every `## Structure` row.
 func readStructureDispositions(content []byte) map[int]string {
 	out := map[int]string{}
+	for _, row := range structureRows(content) {
+		out[row.line] = row.disposition
+	}
+	return out
+}
+
+// readStructureMatter reads the matter cell of every `## Structure` row.
+func readStructureMatter(content []byte) map[int]distill.Matter {
+	out := map[int]distill.Matter{}
+	for _, row := range structureRows(content) {
+		out[row.line] = distill.ParseMatter(row.matter)
+	}
+	return out
+}
+
+type structureRow struct {
+	line                       int
+	state, disposition, matter string
+}
+
+// structureRows reads `- L<n> · title · STATE · disposition · matter` lines.
+func structureRows(content []byte) []structureRow {
+	var out []structureRow
 	_, body := contextwiki.SplitFrontmatter(string(content))
 	for _, line := range strings.Split(body, "\n") {
 		if !strings.HasPrefix(line, "- L") {
 			continue
 		}
-		lineNo, _, disposition, ok := parseStructureLine(line)
-		if ok {
-			out[lineNo] = disposition
+		if row, ok := parseStructureLine(line); ok {
+			out = append(out, row)
 		}
 	}
 	return out
@@ -320,23 +368,32 @@ func parseDispositionLine(key string) (int, error) {
 	return n, nil
 }
 
+// structureStates are the classifications a row can carry; they tell a row with
+// a matter cell from one written without it.
+var structureStates = []string{distill.StateOK, distill.StatePart, distill.StateGap, "CLOSED"}
+
 // parseStructureLine parses one `## Structure` row from the right, so a title
-// containing the separator survives.
-func parseStructureLine(line string) (lineNo int, state, disposition string, ok bool) {
-	rest := strings.TrimPrefix(line, "- L")
-	parts := strings.Split(rest, " · ")
+// containing the separator survives. A row without the matter cell reads as
+// undeclared.
+func parseStructureLine(line string) (structureRow, bool) {
+	parts := strings.Split(strings.TrimPrefix(line, "- L"), " · ")
+	row := structureRow{}
+	if len(parts) >= 5 && slices.Contains(structureStates, parts[len(parts)-3]) {
+		row.matter = parts[len(parts)-1]
+		parts = parts[:len(parts)-1]
+	}
 	if len(parts) < 4 {
-		return 0, "", "", false
+		return structureRow{}, false
 	}
-	if _, err := fmt.Sscanf(parts[0], "%d", &lineNo); err != nil {
-		return 0, "", "", false
+	if _, err := fmt.Sscanf(parts[0], "%d", &row.line); err != nil {
+		return structureRow{}, false
 	}
-	disposition = parts[len(parts)-1]
-	state = parts[len(parts)-2]
-	if disposition == "—" {
-		disposition = ""
+	row.disposition = parts[len(parts)-1]
+	row.state = parts[len(parts)-2]
+	if row.disposition == "—" {
+		row.disposition = ""
 	}
-	return lineNo, state, disposition, true
+	return row, true
 }
 
 // applyDefaultDispositions fills the disposition a page did not write: GAP/PART
@@ -402,7 +459,7 @@ func receiptBlock(r wikiCoverageReport) string {
 			r.Concepts.Candidates, r.Concepts.Paged, r.Concepts.Merged, r.Concepts.Inline,
 			r.Concepts.Declined, r.Concepts.Pending)
 	}
-	return out
+	return out + matterLine(r) + "\n"
 }
 
 // displayState is the human classification: a GAP unit that the page has
@@ -487,6 +544,15 @@ func writeCoverage(path string, content []byte, report wikiCoverageReport, dryRu
 			return err
 		}
 	}
+	matterValue := matterBlockValue(report.Matter)
+	withMatter, perr := frontmatter.Parse("---\n" + newYAML + "\n---\n")
+	if perr != nil {
+		return fmt.Errorf("stage coverage block of %s: %w", path, perr)
+	}
+	newYAML, err = withMatter.Set(coverageMatter, matterValue, []string{"coverage"})
+	if err != nil {
+		return err
+	}
 	updated := block.ReplaceBody(string(content), newYAML)
 	fm, body := contextwiki.SplitFrontmatter(updated)
 	body = replaceStructure(body, report.Units)
@@ -496,7 +562,7 @@ func writeCoverage(path string, content []byte, report wikiCoverageReport, dryRu
 			extra = fmt.Sprintf("concepts:\n  from: %s\n  candidates: %d\n  paged: %d\n  merged: %d\n  inline: %d\n  declined: %d\n  pending: %d\n",
 				c.From, c.Candidates, c.Paged, c.Merged, c.Inline, c.Declined, c.Pending)
 		}
-		if _, werr := fmt.Fprintf(os.Stdout, "--- coverage ---\ncoverage:\n%s\n%s--- structure ---\n%s", strings.TrimPrefix(value, "  "), extra, structureSection(report.Units)); werr != nil {
+		if _, werr := fmt.Fprintf(os.Stdout, "--- coverage ---\ncoverage:\n%s\n%smatter:\n%s\n--- structure ---\n%s", strings.TrimPrefix(value, "  "), extra, matterValue, structureSection(report.Units)); werr != nil {
 			return werr
 		}
 		return nil
@@ -543,8 +609,8 @@ func replaceStructure(body string, units []distill.Unit) string {
 func structureSection(units []distill.Unit) string {
 	var b strings.Builder
 	b.WriteString("## Structure\n\n")
-	b.WriteString("One line per unit: artifact span · title · classification · disposition.\n")
-	b.WriteString("Classification: OK = fully cited, PART = partly cited, GAP = open, CLOSED = no-op/not-conceptual.\n")
+	b.WriteString("One line per unit: artifact span · title · classification · disposition · matter.\n")
+	b.WriteString("Classification: OK = fully cited, PART = partly cited or matter missing, GAP = open, CLOSED = no-op/not-conceptual.\n")
 	chapter := ""
 	for _, u := range units {
 		if u.Kind == distill.UnitContainer {
@@ -556,7 +622,7 @@ func structureSection(units []distill.Unit) string {
 		if disposition == "" {
 			disposition = "—"
 		}
-		fmt.Fprintf(&b, "- L%d · %s · %s · %s\n", u.Line, u.Title, displayState(u), disposition)
+		fmt.Fprintf(&b, "- L%d · %s · %s · %s · %s\n", u.Line, u.Title, displayState(u), disposition, u.Matter)
 	}
 	return b.String()
 }
@@ -565,6 +631,7 @@ func init() {
 	contextWikiCoverageCmd.Flags().String("artifact", "", "Converted artifact the page represents (required)")
 	contextWikiCoverageCmd.Flags().String("inventory", "", "Concept-inventory note to derive the concepts block from (default: the page's recorded from)")
 	contextWikiCoverageCmd.Flags().StringArray("from", nil, "Page carrying the citations (repeatable; default: every wiki page citing the artifact)")
+	contextWikiCoverageCmd.Flags().String(coverageMatter, "", "With --write, a YAML map of L<n>: none or {kinds: [...], dropped: {kind: reason}} declaring each unit's teaching matter")
 	contextWikiCoverageCmd.Flags().Bool("receipt", false, "Print the ingestion receipt's routing block")
 	contextWikiCoverageCmd.Flags().Bool("write", false, "Regenerate the coverage block and ## Structure")
 	contextWikiCoverageCmd.Flags().Bool("dry-run", false, "With --write, print the result without writing")

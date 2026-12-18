@@ -86,7 +86,7 @@ func cloneKnowledgeCommand(source *cobra.Command, allowed map[string]bool) *cobr
 	clone.Flags().AddFlagSet(source.LocalNonPersistentFlags())
 	clone.PersistentFlags().AddFlagSet(source.PersistentFlags())
 	for _, child := range source.Commands() {
-		if source == contextCmd && child.Name() != "wiki" && child.Name() != "ingest" {
+		if source == contextCmd && child != contextIngestCmd && child.Name() != ctxTypeWiki && child.Name() != ctxTypeTeaching {
 			continue
 		}
 		if allowed != nil && !allowed[child.Name()] {

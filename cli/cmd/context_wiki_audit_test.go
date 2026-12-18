@@ -64,6 +64,7 @@ lines: 26
 coverage_units: 5
 coverage: ok=1 part=1 gap=1 no_op=2
 concepts: candidates=4 paged=2 merged=0 inline=2 declined=0 pending=0
+matter: example=0 case=0 analogy=0 alternative=0 pitfall=0 exercise=0 figure=0 gloss=0 dropped=0 undeclared=0 unpackaged=0
 ` + "```" + `
 `
 

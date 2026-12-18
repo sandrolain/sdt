@@ -215,3 +215,32 @@ func TestClaimDigests(t *testing.T) {
 		t.Errorf("ClaimDigests = %v, want only the stamped claim", got)
 	}
 }
+
+func TestMatterRows(t *testing.T) {
+	doc := "---\nid: a\n---\n\n## Matter\n\n| id | kind | claim | span | datum |\n|---|---|---|---|---|\n| m1 | case |  | refs/x.md@abcdef:1-2 | d |\n| short |\n"
+	rows := MatterRows(doc)
+	if len(rows) != 1 || rows[0] != (MatterRow{Kind: "case", Span: "refs/x.md@abcdef:1-2"}) {
+		t.Errorf("rows = %+v", rows)
+	}
+	for _, other := range []string{"no frontmatter", "---\nid: cases/u\n---\n", "---\nid: a\n---\n\n## Matter\n\n| x |\n"} {
+		if got := MatterRows(other); got != nil {
+			t.Errorf("MatterRows(%q) = %+v, want nil", other, got)
+		}
+	}
+}
+
+func TestSeedWithoutDistractorNeedsNoRoot(t *testing.T) {
+	doc := func(distractor string) *Doc {
+		d, err := Parse("---\nid: a\nconcept: a\nstatus: draft\nmatter: none\n---\n\n## Matter\n\n| id | kind | claim | span | datum |\n|---|---|---|---|---|\n\n## Item seeds\n\n| id | claim | type | prompt | expected | rubric | distractor | rooted_in |\n|---|---|---|---|---|---|---|---|\n| s1 | c-aaaaaaaa | recall | p | e | r | " + distractor + " |  |\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	if issues := Check(doc(""), nil); len(issues) != 0 {
+		t.Errorf("an empty distractor and root raised %v", issues)
+	}
+	if issues := Check(doc("wrong model"), nil); len(issues) != 1 {
+		t.Errorf("a distractor with no root raised %v", issues)
+	}
+}

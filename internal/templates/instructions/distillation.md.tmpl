@@ -104,12 +104,36 @@ Each distilled section is the fold-in unit and follows one output shape:
 
 ## Worker contract
 
+One reading of a section yields both halves of a concept: what is true and why (the
+wiki page) and what makes it concrete (the teaching package). A second read to recover
+the matter is a defect in the run.
+
 When the extraction is split across sub-agents, a worker is **read-only**: it
-must not write corpus files, reserve addresses or edit ledgers. It returns a
-typed **draft packet** — `proposals[]` (each a candidate section with its source
-citation and evidence kind) plus a `partial` block (`status` / `reason` /
-`completed` / `remaining`) when it could not finish. The orchestrator owns the
-write, the merge and the closeout.
+must not write corpus files, reserve addresses or edit ledgers. It returns one typed
+**draft packet** per section; the orchestrator owns the write, the merge and the
+closeout. A `single-pass` run has no worker: the orchestrator fills the same shape.
+
+| Field | Holds |
+|---|---|
+| `section` | the unit's first line and title, as `sdt context wiki units` prints them |
+| `concepts[]` | `title`, `type`, `claims[]` (`key`, text, span, generality, `mechanism` and `counter_case`, each cited or `n/a — <reason>`), `terms[]`, candidate relations |
+| `matter[]` | `kind`, the claim `key` it serves or none, span, datum |
+| `cases[]` | the fields of a case document (`teaching.md`, *The case document*) |
+| `seeds[]` | the `## Item seeds` columns, `claim` naming a claim `key`; at least one per claim |
+| `declaration` | what the unit holds: `none`, or `kinds[]` and `dropped` (kind → reason) |
+| `partial` | `status`, `reason`, `completed`, `remaining`, when it could not finish |
+
+A claim `key` is local to the packet: stable claim ids are minted when the page is
+written, and the orchestrator maps one to the other.
+
+- **The worker transforms with the source in view.** A packet carries re-expressed
+  text and span pointers, never the source's wording: a quotation that enters a packet
+  has already left the source. Claims follow `wiki.md` (*Writing a page from a
+  source*); matter, cases and seeds follow `teaching.md`.
+- **Absence is a decision.** A section with no teaching matter declares `none`; a
+  matter kind the section holds and the run leaves out is `dropped` with its reason. A
+  section is never silent about its matter.
+- **Item seeds are written while the claim is fresh**, one or more per claim.
 
 ## Budget the depth
 
@@ -182,20 +206,20 @@ the verify-step vocabulary (**passed** / **expected** / **inferred**) and
 
   Every non-`OK` unit carries a **disposition**: `gap` (content still owed),
   `no-op` (the compilation-value gate found nothing durable) or `not-conceptual`
-  (navigation, front/back matter, case-study narrative). Beside it, a unit that
-  carries teaching matter records its `matter`: which of `example`, `case`,
-  `analogy`, `alternative`, `pitfall` or `exercise` it holds, and whether it
-  carries a `figure`; where each goes — a practice case, the lesson, an
-  assessment item, a redrawn figure — and `dropped: <reason>` for the rest. A
-  figure is not a kind of matter: it is the shape the matter takes, re-expressed
-  in the medium its content calls for, and the original stays author-facing. A
-  kind with no disposition is an unanswered question, like a unit with none, and
-  **any `gap` refuses completion** — never ship a partial as whole. The counts go into the
+  (navigation, front/back matter, case-study narrative). **Any `gap` refuses
+  completion** — never ship a partial as whole. The counts go into the
   destination's coverage record (`wiki.md`, *The coverage record*);
   `sdt context wiki coverage --write` regenerates it from the citations. What
   the audit cannot see: it measures coverage, not comprehension — a unit can be `OK`
   and still be badly explained, and that is the page contract's job, not this
   count's.
+- **Matter is declared per unit and counted from the packages.** Every unit except
+  front and back matter declares what it holds: `none`, or kinds from the closed
+  vocabulary — `example`, `case`, `analogy`, `alternative`, `pitfall`, `exercise`,
+  `figure`, `gloss` (`teaching.md`) — plus the kinds it drops, each with a reason. A
+  `not-conceptual` case-study unit declares too: its narrative is where cases live. A
+  declared kind that no package row covers in that unit leaves the unit `PART`, never
+  `OK` or closed. An undeclared unit refuses completion, as a `gap` does.
 - **Cross-ref integrity** — every `depends_on` has its reciprocal `required_by`
   (and vice versa); a dangling reference is fixed or explicitly listed.
 - **Stale-index rule** — generate the core index **last**, scanning the files on

@@ -51,6 +51,12 @@ type Unit struct {
 	// State and Disposition are filled by Classify.
 	State       string `json:"state,omitempty" yaml:"state,omitempty"`
 	Disposition string `json:"disposition,omitempty" yaml:"disposition,omitempty"`
+	// Navigation marks front and back matter by its own title or its chapter's:
+	// it holds nothing to teach. Unlike Kind it never covers a case study, or a
+	// section that merely precedes the first container.
+	Navigation bool `json:"navigation,omitempty" yaml:"navigation,omitempty"`
+	// Matter is the unit's teaching-matter declaration.
+	Matter Matter `json:"matter" yaml:"matter"`
 	// Chapter is the container title this unit sits under ("" before the first
 	// container).
 	Chapter string `json:"chapter,omitempty" yaml:"chapter,omitempty"`
@@ -90,6 +96,9 @@ var DefaultContainers = regexp.MustCompile(`^(Part\s+[IVXLC]+.*|Chapter\s+\d+.*|
 
 // DefaultFrontBack marks front/back matter and case-study narrative.
 var DefaultFrontBack = regexp.MustCompile(`^(Index\b|Preface\b|Foreword\b|Acknowledgments\b|About the Authors\b|Colophon\b|Revision History\b|Praise for\b|Dedication\b|Case Study\b|Sysops Squad Saga\b)`)
+
+// navigationHeading is the part of DefaultFrontBack that carries no content.
+var navigationHeading = regexp.MustCompile(`^(Index\b|Preface\b|Foreword\b|Acknowledgments\b|About the Authors\b|Colophon\b|Revision History\b|Praise for\b|Dedication\b)`)
 
 var rawHeading = regexp.MustCompile(`^#{1,6}\s`)
 
@@ -174,7 +183,24 @@ func Parse(source string, opt Options) ([]Unit, Stats) {
 		}
 	}
 	stats.Lines = BodyLines(source)
+	markNavigation(units)
 	return units, stats
+}
+
+// markNavigation flags the units that are navigation by their own title or by
+// their container's.
+func markNavigation(units []Unit) {
+	chapter := false
+	for i := range units {
+		u := &units[i]
+		own := navigationHeading.MatchString(u.Title)
+		if u.Kind == UnitContainer {
+			chapter = own
+			u.Navigation = own
+			continue
+		}
+		u.Navigation = own || chapter
+	}
 }
 
 // Range is a cited span, inclusive and 1-based.

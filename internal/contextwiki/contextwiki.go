@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -832,6 +833,58 @@ func (c *Concepts) set(key string, n int) error {
 		return fmt.Errorf("unknown concepts key %q (want from, %s)", key, strings.Join(ConceptKeys, ", "))
 	}
 	return nil
+}
+
+// MatterBlock reads the `matter:` block a book-scale source's index page
+// declares beside `coverage:`: one non-negative count per key, every key exactly
+// once. present and err behave as in CoverageBlock.
+func MatterBlock(fm string, keys []string) (map[string]int, bool, error) {
+	lines := strings.Split(strings.TrimPrefix(fm, fmStart), "\n")
+	for i, line := range lines {
+		if strings.TrimSpace(line) == "" || line[0] == ' ' || line[0] == '\t' {
+			continue
+		}
+		key, val, ok := strings.Cut(line, ":")
+		if !ok || strings.TrimSpace(key) != "matter" {
+			continue
+		}
+		if strings.TrimSpace(val) != "" {
+			return nil, true, fmt.Errorf("`matter` must be a block of keys, got the inline value %q", strings.TrimSpace(val))
+		}
+		counts, err := parseCountBlock("matter", keys, lines[i+1:])
+		return counts, true, err
+	}
+	return nil, false, nil
+}
+
+// parseCountBlock reads indented `key: count` lines up to the next top-level key.
+func parseCountBlock(name string, keys, lines []string) (map[string]int, error) {
+	out := map[string]int{}
+	for _, line := range lines {
+		sub := strings.TrimSpace(line)
+		if sub == "" {
+			continue
+		}
+		if line[0] != ' ' && line[0] != '\t' {
+			break
+		}
+		k, v, ok := strings.Cut(sub, ":")
+		k = strings.TrimSpace(k)
+		if _, seen := out[k]; !ok || seen || !slices.Contains(keys, k) {
+			return nil, fmt.Errorf("%s entry %q is not a new key of %s", name, sub, strings.Join(keys, ", "))
+		}
+		n, err := strconv.Atoi(trimYAMLQuotes(strings.TrimSpace(v)))
+		if err != nil || n < 0 {
+			return nil, fmt.Errorf("%s %s must be a non-negative integer, got %q", name, k, strings.TrimSpace(v))
+		}
+		out[k] = n
+	}
+	for _, k := range keys {
+		if _, ok := out[k]; !ok {
+			return nil, fmt.Errorf("%s block is missing %s", name, k)
+		}
+	}
+	return out, nil
 }
 
 // parseCoverageBlock reads the indented `key: value` lines that follow a

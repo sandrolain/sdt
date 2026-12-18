@@ -2433,7 +2433,6 @@ func TestAgentSlidesTemplatesCoherence(t *testing.T) {
 			"Marpit 3.2.x",
 			"release-candidate",
 			"suffix modifier on an existing document kind",
-			"ingestion.md",
 			"No duplication",
 			"context/instructions/slides.md",
 			"context/instructions/wiki.md",

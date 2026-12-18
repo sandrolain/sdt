@@ -67,6 +67,7 @@ func lintWikiLint() []ctxLintIssue {
 	lintWikiBudget(b, bld.Pages)
 	lintWikiDepth(b, bld.Pages)
 	lintWikiCoverage(b, bld.Pages)
+	lintWikiMatter(b, bld.Pages)
 	lintWikiConcepts(b, bld.Pages)
 	lintWikiMarkdownLD(b, bld.Pages)
 	lintWikiMarkers(b)

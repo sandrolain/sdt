@@ -352,23 +352,23 @@ func roleCoreRegion(content, slug string) (string, bool) {
 // backtickRe captures the content of one `backticked` span.
 var backtickRe = regexp.MustCompile("`([^`]+)`")
 
-// TestIngestionVocabularyMatchesRegistry pins the ingestion module's `type`
+// TestIngestionVocabularyMatchesRegistry pins the wiki module's `type`
 // field row and its relation-verb table to the Go registries that
 // `sdt context wiki lint` enforces, so a value added to one surface and not the
 // other fails here instead of shipping a page the schema rejects. The donor
 // this rule came from shipped exactly this drift — four declarations whose
 // union held twelve values and whose intersection held two — undetected.
 func TestIngestionVocabularyMatchesRegistry(t *testing.T) {
-	rendered, err := Render("instructions/ingestion.md.tmpl", nil, nil)
+	rendered, err := Render("instructions/wiki.md.tmpl", nil, nil)
 	if err != nil {
-		t.Fatalf("render ingestion.md.tmpl: %v", err)
+		t.Fatalf("render wiki.md.tmpl: %v", err)
 	}
 
 	if got := rowTokens(t, rendered, "type", 2); !sameTokenSet(got, contextwiki.Types) {
-		t.Errorf("ingestion `type` row = %v, contextwiki.Types = %v", got, contextwiki.Types)
+		t.Errorf("wiki `type` row = %v, contextwiki.Types = %v", got, contextwiki.Types)
 	}
 	if got := verbTableTokens(t, rendered); !sameTokenSet(got, contextwiki.Verbs) {
-		t.Errorf("ingestion relation verbs = %v, contextwiki.Verbs = %v", got, contextwiki.Verbs)
+		t.Errorf("wiki relation verbs = %v, contextwiki.Verbs = %v", got, contextwiki.Verbs)
 	}
 }
 
@@ -543,7 +543,7 @@ func firstBodyH1(content string) (int, string) {
 // The owner is asserted by name because ownership is the claim: moving the home is
 // a decision, and a test that merely counted would let the home move silently.
 func TestAClosedVocabularyIsDeclaredOnce(t *testing.T) {
-	const owner = "instructions/ingestion.md.tmpl"
+	const owner = "instructions/wiki.md.tmpl"
 	vocabulary := []string{
 		"supersedes", "depends_on", "refers_to", "refines",
 		"implements", "conflicts_with", "part_of", "contains",
