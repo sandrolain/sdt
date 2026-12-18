@@ -20,9 +20,10 @@ reading of the source.
   claim to teach from, so it has no package.
 - **Re-expressed, never copied.** The source may be protected, so nothing in a package or a
   case document is the source's text. An example, case, analogy or figure is rebuilt on a
-  **new surface** — at least two of names, numbers and setting change — with the mechanism
+  **new surface** — names, numbers and setting change, and so do the order of events, the items of
+  any list and the roles of the people — with the mechanism
   preserved. A case whose surface keeps everything but the wording is a paraphrase, not a
-  transformation. The `span` column is a **pointer** (`refs/<file>@<sha>:<a>-<b>`), never a
+  transformation. Keeping the source's sequence or list under new names is a paraphrase. The `span` column is a **pointer** (`refs/<file>@<sha>:<a>-<b>`), never a
   quotation.
 - **Invented data.** An exercise's data is invented and recomputable: the document states the
   data and the expected result, and anyone can recompute it without the source.
@@ -100,15 +101,21 @@ never equal to `expected`. `rooted_in` names that origin: a matter row id of thi
 `- field: text` lines:
 
 - `mechanism preserved` — the sentence a reader should be able to say afterwards.
-- `changed` — what moved: it names at least two of *names*, *numbers*, *setting*.
+- `changed` — what is new against the source: *names*, *numbers* and *setting*, and also the order
+  of events, the items of any list and the roles of the people. A case built from a skeleton says
+  they were invented without the source.
 - `span` — where the source's case sits, as a pointer.
 - `decision` — who faces what, and the choice in front of them.
 - `information` — what the protagonist knows, incomplete by design.
 - `stop` — where the case ends, written as a sentence naming the moment before the answer.
-- `epilogue` — optional: the outcome the source gives. It is a baseline for discussion and
-  never the verdict.
+- `epilogue` — optional and invented on the case's own surface, never the outcome the source
+  gives. It is a baseline for discussion and never the verdict.
 - `data` and `expected` — optional, and only together: an exercise case carries both, any other
   carries neither.
+
+A case id names the new surface, never anything of the source. A source's analogy or metaphor is
+not carried over: invent a different image, or write no `analogy` row. Every number in a row,
+seed or epilogue is chosen anew, worked results included.
 
 The file name is the source unit (a chapter or section) in slug form, `cases/<unit>`; a package
 points at a case with `cases/<unit>#<case-id>`. A case that needs a fact the source does not
@@ -116,14 +123,34 @@ carry is dropped from the document; the concept's package then simply does not r
 
 A case is decision-forcing and short.
 
+## Writing a case in two passes
+
+A writer with the source in view carries its order, lists and roles into a new surface, so a case
+is written by two agents.
+
+1. **The extractor, with the source**, writes a **skeleton** for each case: a local key, the
+   mechanism, the two defensible choices and the tension between them, what the decider cannot
+   know yet, where the case stops, and the span. A skeleton carries nothing of the source's
+   surface: no names, numbers, setting, industry, product, roles, order of events or list of
+   items ("several independent hurdles", never which), and none of its phrases or images.
+2. **The case writer, without the source**, sees the skeletons and this format and nothing else.
+   It invents the whole surface, varying it across cases, keeps the mechanism, the tension, the
+   missing information and the stop, and copies the span. It fills `changed`, and writes no
+   sentence that answers the case.
+
+The case writer is a sub-agent or a fresh context that has not read the source. When neither can
+be started, write no case and record the kind as dropped. A skeleton is working matter: it lives
+under `context/.tmp/`, never in the corpus.
+
 ## Review, because the lint cannot see wording
 
 The lint checks shape and pointers. It cannot tell a re-expression from a quotation, so two
 reviews carry that judgement:
 
 1. **A reviewer with the source** reads every case document against its span and answers:
-   does any phrase, name, number set or sequence survive from the source? Does the mechanism
-   survive? A copied surface fails the case.
+   does any phrase, name, number set or sequence survive from the source? Is the mechanism the
+   source's, and does the span support it? Is it a decision someone could argue either way? A
+   copied surface, a distorted mechanism or a choice with one side fails the case.
 2. **A reader without the source** reads a package and its page and answers: can the concept
    be applied from these alone? Does any matter row depend on a book the reader has not read?
    This is the check that matter is decontextualised.

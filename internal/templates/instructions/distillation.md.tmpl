@@ -118,7 +118,7 @@ closeout. A `single-pass` run has no worker: the orchestrator fills the same sha
 | `section` | the unit's first line and title, as `sdt context wiki units` prints them |
 | `concepts[]` | `title`, `type`, `claims[]` (`key`, text, span, generality, `mechanism` and `counter_case`, each cited or `n/a — <reason>`), `terms[]`, candidate relations |
 | `matter[]` | `kind`, the claim `key` it serves or none, span, datum |
-| `cases[]` | the fields of a case document (`teaching.md`, *The case document*) |
+| `cases[]` | one skeleton per case (`teaching.md`, *Writing a case in two passes*); the case writer, not the worker, turns it into a case |
 | `seeds[]` | the `## Item seeds` columns, `claim` naming a claim `key`; at least one per claim |
 | `declaration` | what the unit holds: `none`, or `kinds[]` and `dropped` (kind → reason) |
 | `partial` | `status`, `reason`, `completed`, `remaining`, when it could not finish |
@@ -126,6 +126,8 @@ closeout. A `single-pass` run has no worker: the orchestrator fills the same sha
 A claim `key` is local to the packet: stable claim ids are minted when the page is
 written, and the orchestrator maps one to the other.
 
+- **A case leaves the worker as a skeleton.** The orchestrator hands the skeletons to a case
+  writer that has not read the source, and maps each local key to the case id the writer chose.
 - **The worker transforms with the source in view.** A packet carries re-expressed
   text and span pointers, never the source's wording: a quotation that enters a packet
   has already left the source. Claims follow `wiki.md` (*Writing a page from a

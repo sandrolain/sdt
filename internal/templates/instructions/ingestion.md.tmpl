@@ -13,7 +13,7 @@ skill.
 ## Run card
 
 scope → list/plan → convert → read once (pages **and** matter) → write pages →
-cases and packages → `teaching claims` → `validate` (proposed)
+cases (from skeletons, without the source) and packages → `teaching claims` → `validate` (proposed)
 → `inventory`/`coverage`/`audit` → review → `archive`.
 
 ## Files & lifecycle
@@ -104,7 +104,8 @@ are always skipped.
    with `inventory --write --sync-index` (inline stays declared); `wiki claims`
    flags broad claims.
 8a. **Write the matter** (`context/instructions/teaching.md`), after the pages
-    (`sdt context edit` mints the claim ids the rows point at): the case documents,
+    (`sdt context edit` mints the claim ids the rows point at): the case documents, written from
+    the extraction's skeletons by a writer without the source (*Writing a case in two passes*),
     then one package per `concept` or `pattern` page, `matter: none` where the source
     gave it nothing, with its item seeds; then `sdt context teaching claims <concept>
     --write`. Rows from a second source join the same package, each with its own span;
@@ -117,6 +118,9 @@ are always skipped.
    shortlist with `sdt context wiki claims --validate`, present it as a table and
    take **one** confirmation for the set. Nothing leaves the process before that
    answer; this confirmation selects validation work, not routine wiki updates.
+8d. **Reread against the source** before any review: every page, package and case against its
+    cited span, rewriting each run of wording that matches the source. A citation covers the
+    sentences that support the claim, never a heading alone.
 9. Persist the scope with `ingest plan ... --write`, apply the pertinent wiki
    updates authorized by the ingestion request, then show the result. Consult
    before changing established meaning or resolving a substantive contradiction.
