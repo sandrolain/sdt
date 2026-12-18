@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/goccy/go-yaml"
@@ -160,7 +161,9 @@ counters:
   reader_check: pass|fail (concepts: <ids>)
   source_review: pass|fail (cases: <refs>)
 
-A book-scale source owes both review lines; a single-pass one may omit them.
+A book-scale source owes both review lines. A single-pass one may omit them,
+except source_review when its matter: line counts a case; without that line
+the cases cannot be seen.
 
 A missing line is a finding and exits 1. The command reads the note; it never
 writes it.`,
@@ -248,7 +251,7 @@ func lintReceiptBlock(path string, receiptNo int, block string) []receiptFinding
 	checkReceiptVerdict(block, "fidelity:", []string{receiptVerdictPass, receiptVerdictFail}, add)
 	checkReceiptVerdict(block, "scaffolding:", []string{receiptVerdictPass, receiptVerdictFail}, add)
 	checkReviewLine(block, receiptReaderCheck, "concepts", bookScale, add)
-	checkReviewLine(block, receiptSourceReview, "cases", bookScale, add)
+	checkReviewLine(block, receiptSourceReview, "cases", bookScale || receiptHasCases(block), add)
 	checkReceiptVerdict(block, "validation:", []string{validationNone, validationPartial, validationComplete, validationDeclined}, add)
 	return findings
 }
@@ -260,10 +263,21 @@ const (
 	receiptSourceReview = "source_review:"
 )
 
-// checkReviewLine validates one review line: `pass|fail (<what>: …)`. A
-// book-scale source owes it, so `pending` is a finding there; a single-pass one
-// may omit it or leave it pending. The verdict itself is the reviewer's: a `fail`
-// has a valid shape.
+// receiptHasCases reports whether the block's matter line counts at least one
+// case, which makes the source-aware review owed whatever the route.
+func receiptHasCases(block string) bool {
+	for _, field := range strings.Fields(receiptLine(block, "matter:")) {
+		if n, ok := strings.CutPrefix(field, "case="); ok {
+			count, err := strconv.Atoi(n)
+			return err == nil && count > 0
+		}
+	}
+	return false
+}
+
+// checkReviewLine validates one review line: `pass|fail (<what>: …)`. Where the
+// review is owed, `pending` is a finding; elsewhere the line may be omitted or
+// left pending. The verdict itself is the reviewer's: a `fail` has a valid shape.
 func checkReviewLine(block, key, what string, owed bool, add func(string)) {
 	label := strings.TrimSuffix(key, ":")
 	line := strings.TrimSpace(receiptLine(block, key))

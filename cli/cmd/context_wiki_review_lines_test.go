@@ -20,6 +20,11 @@ func TestReceiptLintReviewLines(t *testing.T) {
 		{"vocabulary", singleHead + "reader_check: mostly (concepts: a)\n", `reader_check "mostly" is not one of`},
 		{"detail", singleHead + "reader_check: pass\nsource_review: pass (concepts: a)\n", "reader_check names no `(concepts: …)`|source_review names no `(cases: …)`"},
 		{"empty", singleHead + "source_review:\n", "missing source_review"},
+		{"single-pass with a case owes the source review", singleHead + "matter: example=1 case=2\n", "missing source_review"},
+		{"single-pass with a case leaves it pending", singleHead + "matter: example=0 case=1\nsource_review: pending\n", "source_review is pending"},
+		{"single-pass with a case and a review", singleHead + "matter: case=1\nsource_review: pass (cases: cases/u#one)\n", ""},
+		{"single-pass without cases", singleHead + "matter: example=2 case=0\n", ""},
+		{"single-pass with a case still may skip the reader", singleHead + "matter: case=1\nreader_check: pending\nsource_review: pass (cases: cases/u#one)\n", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
