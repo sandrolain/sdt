@@ -476,7 +476,8 @@ func receiptBlock(r wikiCoverageReport) string {
 			r.Concepts.Candidates, r.Concepts.Paged, r.Concepts.Merged, r.Concepts.Inline,
 			r.Concepts.Declined, r.Concepts.Pending)
 	}
-	return out + matterLine(r) + "\n"
+	return out + matterLine(r) + "\n" + receiptReaderCheck + " " + receiptVerdictPending + "\n" +
+		receiptSourceReview + " " + receiptVerdictPending + "\n"
 }
 
 // displayState is the human classification: a GAP unit that the page has

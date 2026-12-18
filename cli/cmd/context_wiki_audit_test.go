@@ -85,7 +85,8 @@ func TestWikiReceiptLintAcceptsGeneratedAudit(t *testing.T) {
 		"sources/book", "--artifact", "refs/converted/book-abcdef123456.md",
 		"--inventory", "notes/book-inventory.md"))
 	writeCtxDoc(t, "context/notes/generated-receipt.md",
-		"---\nkind: notes\nsummary: generated receipt\n---\n\n## Receipt\n\n```text\n"+receipt+"```\n")
+		"---\nkind: notes\nsummary: generated receipt\n---\n\n## Receipt\n\n```text\n"+
+			strings.NewReplacer("reader_check: pending", "reader_check: pass (concepts: a)", "source_review: pending", "source_review: pass (cases: none)").Replace(receipt)+"```\n")
 	out := string(execute(t, contextWikiReceiptLintCmd, nil, "notes/generated-receipt.md"))
 	if !strings.Contains(out, "receipt: clean") {
 		t.Fatalf("generated receipt did not pass lint:\n%s", out)

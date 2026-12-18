@@ -157,6 +157,10 @@ counters:
   coverage_units: <n>
   coverage: ok=<n> part=<n> gap=<n> no_op=<n>
   concepts: candidates=<n> paged=<n> merged=<n> inline=<n> declined=<n> pending=<n>
+  reader_check: pass|fail (concepts: <ids>)
+  source_review: pass|fail (cases: <refs>)
+
+A book-scale source owes both review lines; a single-pass one may omit them.
 
 A missing line is a finding and exits 1. The command reads the note; it never
 writes it.`,
@@ -243,8 +247,41 @@ func lintReceiptBlock(path string, receiptNo int, block string) []receiptFinding
 	checkReceiptVerdict(block, "route_verdict:", []string{routeVerdictOK, routeVerdictUnder, routeVerdictOver, receiptVerdictPending}, add)
 	checkReceiptVerdict(block, "fidelity:", []string{receiptVerdictPass, receiptVerdictFail}, add)
 	checkReceiptVerdict(block, "scaffolding:", []string{receiptVerdictPass, receiptVerdictFail}, add)
+	checkReviewLine(block, receiptReaderCheck, "concepts", bookScale, add)
+	checkReviewLine(block, receiptSourceReview, "cases", bookScale, add)
 	checkReceiptVerdict(block, "validation:", []string{validationNone, validationPartial, validationComplete, validationDeclined}, add)
 	return findings
+}
+
+// The two reviews an ingestion records before archive (ingestion.md): a reader
+// without the source, then a reviewer with it.
+const (
+	receiptReaderCheck  = "reader_check:"
+	receiptSourceReview = "source_review:"
+)
+
+// checkReviewLine validates one review line: `pass|fail (<what>: …)`. A
+// book-scale source owes it, so `pending` is a finding there; a single-pass one
+// may omit it or leave it pending. The verdict itself is the reviewer's: a `fail`
+// has a valid shape.
+func checkReviewLine(block, key, what string, owed bool, add func(string)) {
+	label := strings.TrimSuffix(key, ":")
+	line := strings.TrimSpace(receiptLine(block, key))
+	fields := strings.Fields(strings.TrimPrefix(line, key))
+	switch {
+	case len(fields) == 0:
+		if owed || line != "" {
+			add("missing " + label)
+		}
+	case fields[0] == receiptVerdictPending:
+		if owed {
+			add(label + " is pending: the review is owed before archive")
+		}
+	case fields[0] != receiptVerdictPass && fields[0] != receiptVerdictFail:
+		add(fmt.Sprintf("%s %q is not one of %s, %s", label, fields[0], receiptVerdictPass, receiptVerdictFail))
+	case !strings.Contains(line, "("+what+":"):
+		add(fmt.Sprintf("%s names no `(%s: …)`", label, what))
+	}
 }
 
 // The receipt judgements use a closed vocabulary each: a routing verdict answers

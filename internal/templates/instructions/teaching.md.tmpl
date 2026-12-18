@@ -128,7 +128,16 @@ reviews carry that judgement:
    be applied from these alone? Does any matter row depend on a book the reader has not read?
    This is the check that matter is decontextualised.
 
-A failing case is rewritten, not patched. Record each verdict where the plan or task puts its
+The two readers are never the author, nor each other.
+
+- **Reader without the source** (a subagent given only the pages and packages): for each sampled
+  concept it answers 2–3 questions that ask to apply it, and names what it could not answer from
+  what it was given. An unanswerable question fails the concept.
+- **Reviewer with the source**: every case document, and a sample of claims against their spans.
+
+A failing case is rewritten, not patched, and reviewed again. In an ingestion the verdicts go in
+the receipt as `reader_check` and `source_review` (`instructions/ingestion.md`), and a `fail`
+blocks the archive approval request; elsewhere record them where the plan or task puts its
 review.
 
 ## Lifecycle

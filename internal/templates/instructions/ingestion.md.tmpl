@@ -120,6 +120,12 @@ are always skipped.
 9. Persist the scope with `ingest plan ... --write`, apply the pertinent wiki
    updates authorized by the ingestion request, then show the result. Consult
    before changing established meaning or resolving a substantive contradiction.
+9a. **Two reviews before asking to archive** (*Review*, `instructions/teaching.md`).
+    A subagent **without** the source answers 2–3 questions per sampled concept from
+    page and package; a second reviewer **with** the source reads every case and a
+    sample of claims. Record both in the receipt. A `fail` blocks the archive
+    approval request until the page or package is rewritten and reviewed again.
+    Owed by a book-scale source, optional for a single-pass one.
 10. Archive only the sources the user explicitly authorizes with `sdt context ingest archive
     <source>` (hash check, destination collision guard and a
     `<complete-filename>.meta.yaml` companion), append a `worklog/` entry, run
@@ -386,6 +392,8 @@ coverage: ok=<n> part=<n> gap=<n> no_op=<n>
 concepts: candidates=<n> paged=<n> merged=<n> inline=<n> declined=<n> pending=<n>
 matter: example=<n> case=<n> analogy=<n> alternative=<n> pitfall=<n> exercise=<n> figure=<n> gloss=<n> dropped=<n> undeclared=<n> unpackaged=<n>
 summary_check: pass|fail (pages: <ids>)
+reader_check: pass|fail (concepts: <ids>)
+source_review: pass|fail (cases: <refs>)
 validation: none|partial|complete|declined (claims: <n>, gap-filled: <n>, no-source: <n>)
 ```
 
@@ -394,8 +402,8 @@ levels 1-3 coverage denominator. Both are measured on the converted artifact,
 never counted by hand; `sdt doc2md` and `sdt context wiki coverage --receipt`
 print them.
 
-A `book-scale` source **owes** `coverage_units`, `coverage`, `concepts` and
-`matter`; a route without them is an **incomplete** receipt, and so is one with
+A `book-scale` source **owes** `coverage_units`, `coverage`, `concepts`,
+`matter`, `reader_check` and `source_review`; a route without them is an **incomplete** receipt, and so is one with
 `undeclared` or `unpackaged` above zero. A `single-pass` source may
 omit those lines. The `coverage:`, `concepts:` and `matter:` lines repeat the index page's
 blocks (`wiki.md`, *The coverage record*); the counters come from the checked
@@ -410,6 +418,10 @@ the reviewer states what the page claims and why it matters **without opening
 the source**: a summary that only names the topic fails, and the summary or the
 prose is rewritten until the sentence is possible. The failing page ids stay in
 the line so the review is visible after the fact; no tool reads comprehension.
+
+`reader_check:` and `source_review:` record the two reviews of step 9a. The audit
+writes them as `pending`; the reviewers replace it with a verdict and the concepts
+or cases they read (`(cases: none)` when the source gave none).
 
 Four judgement lines sit beside it, all optional and all the reviewer's:
 `fidelity: pass|fail (claims: <page>#<id> …)` names the claims the cited span
