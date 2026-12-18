@@ -2564,6 +2564,8 @@ func TestAgentWorklogCloseoutTemplateCoherence(t *testing.T) {
 // TestAgentPlanTemplateCoherence guards the plan contract: global final checks
 // belong in Completion criteria, while focused checks stay with their phases.
 func TestAgentPlanTemplateCoherence(t *testing.T) {
+	// Flattened: the contract is asserted, not the line wrapping.
+	flat := strings.Join(strings.Fields(instrPlanTemplate), " ")
 	for _, want := range []string{
 		`title: "Plan Documents"`,
 		"authoritative list of global exit conditions",
@@ -2571,13 +2573,14 @@ func TestAgentPlanTemplateCoherence(t *testing.T) {
 		"Keep implementation and focused checks in",
 		"For rendered surfaces, Completion criteria",
 		"**analysis objectives**",
-		"may use a compact",
-		"A single file is not sufficient by itself",
-		"predictable multi-file rename",
+		"## Analysis gate (skip criteria)",
+		"only when all four criteria hold",
+		"`analysis skipped`",
+		"Any doubt means analysis.",
 		"uncertain migration needs analysis",
 		"instructions/tasks.md",
 	} {
-		if !strings.Contains(instrPlanTemplate, want) {
+		if !strings.Contains(flat, want) {
 			t.Errorf("expected %q in plan template:\n%s", want, instrPlanTemplate)
 		}
 	}

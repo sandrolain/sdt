@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { kindLabel } from "../lib/kinds";
@@ -156,7 +156,10 @@ describe("corpus views", () => {
   it("dashboard renders the document total", async () => {
     mockFetch();
     renderView(<DashboardView />);
-    expect(await screen.findByText("2")).toBeTruthy();
+    // Scoped to the Documents widget: the mock dates age past the 90-day
+    // staleness threshold, so the Stale widget can show the same number.
+    const heading = await screen.findByRole("heading", { name: "Documents" });
+    expect(within(heading.closest("section")!).getByText("2")).toBeTruthy();
     expect(screen.getByText("Recent activity")).toBeTruthy();
   });
 

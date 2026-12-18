@@ -1104,7 +1104,8 @@ func TestWikiLintClaimLineage(t *testing.T) {
 			page := firstPageFixture("lin", "Lineage Page")
 			page = strings.Replace(page, "---\n", "---\n"+tc.lineage, 1)
 			writeCtxDoc(t, "context/wiki/lin.md", page+
-				"## Claims\n\n1. a {#claim-1} <!-- c-aaaaaaaa --> (refs/spec.md@a:1)\n")
+				"## Claims\n\n1. a {#claim-1} <!-- c-aaaaaaaa --> (refs/spec.md@a:1)\n"+
+				"   - mechanism: n/a — fixture.\n   - counter_case: n/a — fixture.\n")
 			if tc.want == "" {
 				out := string(execute(t, contextWikiLintCmd, nil))
 				if strings.Contains(out, "claim_lineage") {

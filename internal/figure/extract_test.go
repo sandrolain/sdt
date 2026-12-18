@@ -404,6 +404,20 @@ func TestNormMirrorsTheScript(t *testing.T) {
 
 // ── golden (c4) ──────────────────────────────────────────────────────────────
 
+// currentRefsDir rewrites the two source paths of a pilot manifest written
+// before context/refs/ was renamed to context/.refs/.
+func currentRefsDir(manifest any) {
+	fields, ok := manifest.(map[string]any)
+	if !ok {
+		return
+	}
+	for _, key := range []string{"source", "converted"} {
+		if path, ok := fields[key].(string); ok {
+			fields[key] = strings.Replace(path, "context/refs/", "context/.refs/", 1)
+		}
+	}
+}
+
 // TestGoldenReextractManifestFieldIdentical re-runs the extraction of the two
 // already-extracted books into context/.tmp/figure-golden/ and asserts the
 // manifest is field-identical to the manifest the pilot left behind.
@@ -418,7 +432,7 @@ func TestGoldenReextractManifestFieldIdentical(t *testing.T) {
 	}
 	for _, id := range []string{"learningdomain-drivendesign", "softwarearchitecturemetrics"} {
 		t.Run(id, func(t *testing.T) {
-		epub := filepath.Join(root, "context", ".refs", id+".epub")
+			epub := filepath.Join(root, "context", ".refs", id+".epub")
 			previousPath := filepath.Join(root, "context", "assets", "figures", id, "manifest.json")
 			for _, p := range []string{epub, previousPath} {
 				if _, err := os.Stat(p); err != nil {
@@ -465,6 +479,7 @@ func TestGoldenReextractManifestFieldIdentical(t *testing.T) {
 			if err := json.Unmarshal(fresh, &got); err != nil {
 				t.Fatalf("fresh manifest unreadable: %v", err)
 			}
+			currentRefsDir(want)
 			if !reflect.DeepEqual(want, got) {
 				t.Errorf("manifest is not field-identical to the pilot's")
 			}
