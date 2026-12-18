@@ -17,10 +17,12 @@ An exercise is solvable from the page alone. Every number, name and role it uses
 or in the brief's `exercise_data`, and the prompt never contains the expected answer.
 
 The brief cites, for each claim of the content scope, a `mechanism` or `counter_case` source (the
-claim's own field in the wiki page), and for each exercise a teaching `case`: the data and the
-expected answer live in the case, not in the prompt. `sdt material brief check` verifies the pinned
+claim's own field in the wiki page), and for each exercise a teaching `case`. The exercise's data and
+expected answer are recorded in `exercise_data`; when its `source` names a case they equal that
+case's `data` and `expected`. Only a concept whose package gave no case carries an invented
+exercise with no `source`. `sdt material brief check` verifies the pinned
 digests against the live corpus. `sdt material brief bind` and the package export refuse a guide
-whose `Esercizio` section holds the expected answer or a figure the data does not give;
+whose `Esercizio` section (that literal heading, in every language) holds the expected answer or a figure the data does not give;
 `sdt material brief exercise-check` reports the same findings.
 
 ## The binder

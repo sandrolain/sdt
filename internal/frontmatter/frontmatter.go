@@ -375,12 +375,13 @@ func topLevelKey(line string) (string, bool) {
 }
 
 // keyLine produces the replacement lines for a key: the value verbatim when it
-// holds no newline, else the key line plus its indented continuation lines.
+// holds no newline, else the key line plus its indented continuation lines. A
+// value that starts indented is a block, however many lines it has.
 func keyLine(key, value string) []string {
 	if value == "" {
 		return []string{key + ":"}
 	}
-	if !strings.Contains(value, "\n") {
+	if !strings.Contains(value, "\n") && !strings.HasPrefix(value, " ") {
 		return []string{key + ": " + value}
 	}
 	parts := strings.Split(value, "\n")
