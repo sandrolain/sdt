@@ -24,7 +24,8 @@ reading of the source.
   any list and the roles of the people — with the mechanism
   preserved. A case whose surface keeps everything but the wording is a paraphrase, not a
   transformation. Keeping the source's sequence or list under new names is a paraphrase. The `span` column is a **pointer** (`refs/<file>@<sha>:<a>-<b>`), never a
-  quotation.
+  quotation. Unavoidable wording (`wiki.md`, *Writing a page from a source*) is not a copy:
+  the aim is no copy, not the absence of every shared word.
 - **Invented data.** An exercise's data is invented and recomputable: the document states the
   data and the expected result, and anyone can recompute it without the source.
 - **One place per fact.** A concept's matter lives in its package; a case several concepts
@@ -148,7 +149,8 @@ The lint checks shape and pointers. It cannot tell a re-expression from a quotat
 reviews carry that judgement:
 
 1. **A reviewer with the source** reads every case document against its span and answers:
-   does any phrase, name, number set or sequence survive from the source? Is the mechanism the
+   does any phrase, name, number set or sequence survive from the source, unavoidable wording
+   apart? Is the mechanism the
    source's, and does the span support it? Is it a decision someone could argue either way? A
    copied surface, a distorted mechanism or a choice with one side fails the case.
 2. **A reader without the source** reads a package and its page and answers: can the concept
@@ -162,7 +164,13 @@ The two readers are never the author, nor each other.
   what it was given. An unanswerable question fails the concept.
 - **Reviewer with the source**: every case document, and a sample of claims against their spans.
 
-A failing case is rewritten, not patched, and reviewed again. In an ingestion the verdicts go in
+A failing case is rewritten, not patched, and reviewed again.
+
+**No review is a dead end.** What still matches after one rewrite, and cannot be changed without
+losing or distorting the meaning, is recorded as an **exception**: the text, where it is and why
+it has to stay. A recorded exception does not fail the verdict. A finding that is avoidable, or
+that concerns an unsupported claim or a distorted mechanism, is not an exception: fix it, or drop
+the claim, row or case and say so. In an ingestion the verdicts go in
 the receipt as `reader_check` and `source_review` (`instructions/ingestion.md`), and a `fail`
 blocks the archive approval request; elsewhere record them where the plan or task puts its
 review. A single-pass source that writes a case owes the source-aware review.
