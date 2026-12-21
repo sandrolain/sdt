@@ -105,6 +105,10 @@ type contextNewResult struct {
 	Project    string                `json:"project,omitempty" yaml:"project,omitempty"`
 	Status     string                `json:"status" yaml:"status"`
 	Validation *ctxReindexLintReport `json:"validation,omitempty" yaml:"validation,omitempty"`
+	// DryRun and Content are set only by --dry-run: nothing was written, Status
+	// is what a real run would report and Content is the file it would hold.
+	DryRun  bool   `json:"dryRun,omitempty" yaml:"dryRun,omitempty"`
+	Content string `json:"content,omitempty" yaml:"content,omitempty"`
 }
 
 func outputContextNew(cmd *cobra.Command, res contextNewResult) {
@@ -119,6 +123,9 @@ func outputContextNew(cmd *cobra.Command, res contextNewResult) {
 		outputBytes(cmd, out)
 	default:
 		outputString(cmd, res.Path+"\n")
+		if res.DryRun {
+			outputString(cmd, res.Content)
+		}
 		if res.Validation != nil {
 			outputContextReindexLint(cmd, *res.Validation)
 		}
@@ -417,6 +424,9 @@ notes/worklog entry;
 --note-type sets the notes subtype (e.g. ` + "`dead-end`" + `). The
 command prints the created file path (--format text|json|yaml). Use
 --reindex-lint to regenerate the index and lint after the file is written.
+--dry-run runs the same validation and prints the path followed by the file
+content without writing anything; ` + "`uid`" + ` and ` + "`created`" + ` are assigned again
+on the real run.
 
 Examples:
   sdt context new --type worklog --title "review deps" --input "reviewed deps"
@@ -658,6 +668,22 @@ Examples:
 		// address its items by id from the start (F4).
 		if typ == ctxTypePlan {
 			content, _ = stampChecklistIDs(content)
+		}
+
+		// Everything above only reads: a dry run stops before the first write,
+		// which also skips the TODO handoff, the parent link, --edit and
+		// --reindex-lint.
+		if getBoolFlag(cmd, "dry-run", false) {
+			outputContextNew(cmd, contextNewResult{
+				Path:    path,
+				Type:    typ,
+				Created: created,
+				Project: project,
+				Status:  status,
+				DryRun:  true,
+				Content: content,
+			})
+			return
 		}
 
 		var writeErr error

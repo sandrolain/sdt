@@ -3,6 +3,8 @@
 package cmd
 
 import (
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 )
@@ -76,5 +78,35 @@ func TestContextPathPreservesDocumentSuffix(t *testing.T) {
 		"--type", "notes", "--slug", "deck.slide")))
 	if !strings.HasSuffix(out, "-deck.slide.md") {
 		t.Errorf("context path wrote %q, want a -deck.slide.md suffix", out)
+	}
+}
+
+// TestNewDryRunWritesNothing pins --dry-run without --batch: it reports the path
+// and content it would write and leaves the tree as it found it.
+func TestNewDryRunWritesNothing(t *testing.T) {
+	runInTempDir(t)
+
+	out := string(execute(t, contextNewCmd, nil, "--type", "notes", "--slug", "probe", "--summary", "s", "--dry-run"))
+	path, content, ok := strings.Cut(out, "\n")
+	if !ok || !strings.HasSuffix(path, "-probe.md") {
+		t.Fatalf("no path line in output: %q", out)
+	}
+	if !strings.HasPrefix(content, "---\n") || !strings.Contains(content, "kind: notes\n") {
+		t.Errorf("dry run did not print the frontmatter: %q", content)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("dry run wrote %s (stat err %v)", path, err)
+	}
+	if _, err := os.Stat(sdtWorkDir); !os.IsNotExist(err) {
+		t.Errorf("dry run created %s (stat err %v)", sdtWorkDir, err)
+	}
+
+	out = string(execute(t, contextNewCmd, nil, "--type", "notes", "--slug", "probe", "--summary", "s", "--dry-run", "--format", "json"))
+	var res contextNewResult
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatalf("unmarshal %q: %v", out, err)
+	}
+	if !res.DryRun || res.Path != path || res.Content == "" {
+		t.Errorf("dry-run result = %+v", res)
 	}
 }
