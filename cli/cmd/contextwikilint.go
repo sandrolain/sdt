@@ -137,6 +137,7 @@ func lintWikiSchema(b *wikiIssueBuilder, pages []*contextwiki.Page) {
 		// pages are outside the corpus-wide lint, so the check runs here too).
 		b.issues = append(b.issues, lintCitationText(p.Path, p.Body)...)
 		lintWikiSpans(b, p.Path, p.Body)
+		lintWikiQuotations(b, p.Path, p.Body)
 		for _, t := range p.Tags {
 			if !contextwiki.CleanTag(t) {
 				b.add(p.Path, ctxLintWarning, "malformed tag %q (use lowercase a-z 0-9 - /)", t)

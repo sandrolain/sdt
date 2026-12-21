@@ -27,6 +27,11 @@ func lintTeaching(path, content, kind string) []ctxLintIssue {
 		return []ctxLintIssue{{Path: path, Priority: ctxLintWarning, Message: "teaching document is unreadable: " + err.Error()}}
 	}
 	var issues []ctxLintIssue
+	if doc.IsCases {
+		if msg := caseQuotationIssue(content); msg != "" {
+			issues = append(issues, ctxLintIssue{Path: path, Priority: ctxLintWarning, Message: msg})
+		}
+	}
 	for _, f := range contextteaching.Check(doc, teachingLintEnv{}) {
 		prio := ctxLintWarning
 		if f.Severity == contextteaching.Suggestion {
