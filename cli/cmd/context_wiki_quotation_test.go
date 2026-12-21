@@ -38,6 +38,13 @@ func TestQuotationFindings(t *testing.T) {
 		{"span without lines", row("c-aaaaaaaa", "\"A system is\"", "A", "refs/x.md@abcdef12", "r"), quotationRead, "span"},
 		{"source unreadable", row("c-aaaaaaaa", "\"A system is\"", "A", "refs/y.md@abcdef12:3-4", "r"), quotationRead, "cannot be read"},
 		{"wrong column count", quotationHeader + "| c-aaaaaaaa | \"A system is\" |\n", quotationRead, "needs 5"},
+		{"empty quote", row("c-aaaaaaaa", "\"\"", "A", "refs/x.md@abcdef12:3-4", "r"), quotationRead, "is empty"},
+		{"blank quote cell", row("c-aaaaaaaa", " ", "A", "refs/x.md@abcdef12:3-4", "r"), quotationRead, "is empty"},
+		{"starts inside a word", row("c-aaaaaaaa", "\"trong as its weakest\"", "A", "refs/x.md@abcdef12:3-4", "r"), quotationRead, "not found"},
+		{"ends inside a word", row("c-aaaaaaaa", "\"as strong as its weak\"", "A", "refs/x.md@abcdef12:3-4", "r"), quotationRead, "not found"},
+		{"no quotation marks", row("c-aaaaaaaa", "A system is", "A", "refs/x.md@abcdef12:3-4", "r"), quotationRead, "quotation marks"},
+		{"one quotation mark", row("c-aaaaaaaa", "\"A system is", "A", "refs/x.md@abcdef12:3-4", "r"), quotationRead, "quotation marks"},
+		{"punctuation after the words", row("c-aaaaaaaa", "\"its weakest link\"", "A", "refs/x.md@abcdef12:3-4", "r"), quotationRead, ""},
 		{"third row", row("c-aaaaaaaa", "\"A system is\"", "A", "refs/x.md@abcdef12:3-4", "r") + "| c-aaaaaaaa | \"only as strong\" | A | refs/x.md@abcdef12:3-4 | r |\n| c-aaaaaaaa | \"weakest link\" | A | refs/x.md@abcdef12:3-4 | r |\n", quotationRead, "at most 2"},
 		{"table ends at the next section", row("c-aaaaaaaa", "\"A system is\"", "A", "refs/x.md@abcdef12:3-4", "r") + "\n## Other\n\n| a | b |\n|---|---|\n| 1 | 2 |\n", quotationRead, ""},
 	}
@@ -51,6 +58,18 @@ func TestQuotationFindings(t *testing.T) {
 				t.Errorf("got %v, want one finding containing %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestContainsWholeWords(t *testing.T) {
+	const text = "we don't ship well-known bugs - ever"
+	for quote, want := range map[string]bool{
+		"don't ship": true, "well-known bugs": true, "bugs - ever": true,
+		"we don": false, "t ship": false, "ship well": false, "known bugs": false,
+	} {
+		if got := containsWholeWords(text, quote); got != want {
+			t.Errorf("containsWholeWords(%q) = %v, want %v", quote, got, want)
+		}
 	}
 }
 

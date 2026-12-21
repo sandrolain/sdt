@@ -15,11 +15,10 @@ import (
 // Whether a reason holds, and whether the same words appear outside the table, are
 // left to the reviewer (instructions/teaching.md).
 const (
-	quotationHeading   = "## Quotations"
-	quotationMaxWords  = 25
-	quotationMaxRows   = 2
-	quotationColumns   = 5
-	quotationQuoteMark = "\"“”«»‘’'"
+	quotationHeading  = "## Quotations"
+	quotationMaxWords = 25
+	quotationMaxRows  = 2
+	quotationColumns  = 5
 )
 
 var quotationReplacer = strings.NewReplacer("“", `"`, "”", `"`, "‘", "'", "’", "'")
@@ -60,9 +59,49 @@ func quotationHeaderOrRule(cells []string) bool {
 	return true
 }
 
+// quotationText normalises curly marks and spacing, so only the words are compared.
 func quotationText(s string) string {
-	s = strings.Trim(strings.TrimSpace(quotationReplacer.Replace(s)), quotationQuoteMark)
-	return strings.Join(strings.FieldsFunc(s, unicode.IsSpace), " ")
+	return strings.Join(strings.Fields(quotationReplacer.Replace(s)), " ")
+}
+
+// quotationMarked returns the text between the marks that enclose a quote cell.
+func quotationMarked(cell string) (string, bool) {
+	s := quotationText(cell)
+	for _, pair := range [][2]string{{`"`, `"`}, {"'", "'"}, {"«", "»"}} {
+		if len(s) >= len(pair[0])+len(pair[1]) && strings.HasPrefix(s, pair[0]) && strings.HasSuffix(s, pair[1]) {
+			return strings.TrimSpace(s[len(pair[0]) : len(s)-len(pair[1])]), true
+		}
+	}
+	return s, false
+}
+
+// containsWholeWords reports whether quote occurs in text without cutting a word
+// at either end.
+func containsWholeWords(text, quote string) bool {
+	t, q := []rune(text), []rune(quote)
+	for i := 0; i+len(q) <= len(t); i++ {
+		end := i + len(q)
+		if string(t[i:end]) == quote && !insideWord(t, i) && !insideWord(t, end) {
+			return true
+		}
+	}
+	return false
+}
+
+// insideWord reports whether cutting t before index i would split a word; an
+// apostrophe or hyphen between two letters belongs to the word.
+func insideWord(t []rune, i int) bool {
+	if i <= 0 || i >= len(t) {
+		return false
+	}
+	wordRune := func(k int) bool {
+		if k < 0 || k >= len(t) {
+			return false
+		}
+		return unicode.IsLetter(t[k]) || unicode.IsDigit(t[k])
+	}
+	joiner := func(k int) bool { return (t[k] == '\'' || t[k] == '-') && wordRune(k-1) && wordRune(k+1) }
+	return (wordRune(i-1) || joiner(i-1)) && (wordRune(i) || joiner(i))
 }
 
 // quotationFindings checks the `## Quotations` table of a wiki page; claimIDs are
@@ -82,7 +121,8 @@ func quotationFindings(body string, claimIDs map[string]bool, read func(ref stri
 			out = append(out, fmt.Sprintf("quotation %d has %d columns, the table needs %d (claim, quote, author, span, why)", n, len(r), quotationColumns))
 			continue
 		}
-		claim, quote, author, span, why := r[0], quotationText(r[1]), r[2], r[3], r[4]
+		claim, author, span, why := r[0], r[2], r[3], r[4]
+		quote, marked := quotationMarked(r[1])
 		if !claimIDs[claim] {
 			out = append(out, fmt.Sprintf("quotation %d names claim %s, which the page does not carry", n, claim))
 		}
@@ -94,6 +134,14 @@ func quotationFindings(body string, claimIDs map[string]bool, read func(ref stri
 		}
 		if w := len(strings.Fields(quote)); w > quotationMaxWords {
 			out = append(out, fmt.Sprintf("quotation %d runs to %d words, at most %d", n, w, quotationMaxWords))
+		}
+		switch {
+		case quote == "":
+			out = append(out, fmt.Sprintf("quotation %d is empty", n))
+			continue
+		case !marked:
+			out = append(out, fmt.Sprintf("quotation %d is not in quotation marks", n))
+			continue
 		}
 		if msg := quotationInSpan(n, quote, span, read); msg != "" {
 			out = append(out, msg)
@@ -120,7 +168,7 @@ func quotationInSpan(n int, quote, span string, read func(string) ([]string, boo
 	if !ok || first < 1 || last < first || last > len(lines) {
 		return fmt.Sprintf("quotation %d: cited lines %s:%d-%d cannot be read", n, m[1], first, last)
 	}
-	if !strings.Contains(quotationText(strings.Join(lines[first-1:last], " ")), quote) {
+	if !containsWholeWords(quotationText(strings.Join(lines[first-1:last], " ")), quote) {
 		return fmt.Sprintf("quotation %d: the text was not found in the cited lines %s:%d-%d", n, m[1], first, last)
 	}
 	return ""
