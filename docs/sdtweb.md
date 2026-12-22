@@ -54,6 +54,12 @@ results preserve successful files and receipts, report failed entries, and exit
 3. Exit 0 means every requested operation succeeded; exit 1 means none
 produced a usable result or the command could not run.
 
+Running a capture again into the same `--output` directory refreshes its pages.
+Linked documents are named by the server, so they never replace different
+content: an identical file is reused, otherwise a numeric suffix is added
+(`report-2.pdf`). Two outputs of one run never share a page name, and a symlink
+inside the output directory is never written through.
+
 Capture uses a public-web policy by default: it accepts HTTP(S), rejects
 non-public destinations, checks resolved addresses when connecting, pins the
 connection to a validated address, and rechecks redirects. Recursive crawl also

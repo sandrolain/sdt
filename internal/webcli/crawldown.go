@@ -228,12 +228,23 @@ func validateCaptureOutput(outFile, outDir string, urlCount int) error {
 	return nil
 }
 
-func captureURLs(cmd *cobra.Command, urls []string, outFile, outDir string, timeout, maxBytes, concurrency int, downloadDocs, noFrontmatter, noTitle bool, userAgent string, allowPrivate bool, renderer *webcapture.Renderer) ([]captureRecord, int, int) {
-	type result struct {
-		record captureRecord
-		ok     bool
+type captureResult struct {
+	record captureRecord
+	ok     bool
+}
+
+// savePages writes every page before any document, so that a server-named
+// document cannot take the name of a page from the same run.
+func savePages(results []captureResult, urls []string, outFile string, directory *outputDirectory) {
+	for index := range results {
+		if results[index].ok {
+			results[index].record, results[index].ok = savePage(results[index].record, urls[index], index, outFile, directory)
+		}
 	}
-	results := make([]result, len(urls))
+}
+
+func captureURLs(cmd *cobra.Command, urls []string, outFile, outDir string, timeout, maxBytes, concurrency int, downloadDocs, noFrontmatter, noTitle bool, userAgent string, allowPrivate bool, renderer *webcapture.Renderer) ([]captureRecord, int, int) {
+	results := make([]captureResult, len(urls))
 	delay := ignoredFlagError(cmd.Flags().GetInt("delay"))
 	interval := 200 * time.Millisecond
 	if delay > 0 {
@@ -248,7 +259,7 @@ func captureURLs(cmd *cobra.Command, urls []string, outFile, outDir string, time
 			defer workers.Done()
 			for index := range jobs {
 				record, ok := captureOneWithOptions(cmd, urls[index], timeout, maxBytes, pacer, downloadDocs, noFrontmatter, noTitle, userAgent, allowPrivate, renderer)
-				results[index] = result{record: record, ok: ok}
+				results[index] = captureResult{record: record, ok: ok}
 			}
 		}()
 	}
@@ -258,7 +269,7 @@ func captureURLs(cmd *cobra.Command, urls []string, outFile, outDir string, time
 		case jobs <- index:
 		case <-cmd.Context().Done():
 			for remaining := index; remaining < len(urls); remaining++ {
-				results[remaining] = result{record: captureRecord{URL: urls[remaining], Error: "capture failed"}}
+				results[remaining] = captureResult{record: captureRecord{URL: urls[remaining], Error: "capture failed"}}
 			}
 			index = len(urls)
 		}
@@ -269,12 +280,17 @@ func captureURLs(cmd *cobra.Command, urls []string, outFile, outDir string, time
 	close(jobs)
 	workers.Wait()
 
+	directory := newOutputDirectory(outDir)
+	if outFile != "" || outDir != "" {
+		savePages(results, urls, outFile, directory)
+	}
+
 	records := make([]captureRecord, len(urls))
 	successes, failures := 0, 0
 	for index, result := range results {
 		record := result.record
-		if result.ok && (outFile != "" || outDir != "") {
-			record, result.ok = saveCapture(record, urls[index], index, outFile, outDir)
+		if result.ok && outDir != "" {
+			record, result.ok = saveDocuments(record, directory)
 		}
 		if result.ok && (record.refused > 0 || record.captureErrors > 0) {
 			result.ok = false
@@ -293,28 +309,39 @@ func captureURLs(cmd *cobra.Command, urls []string, outFile, outDir string, time
 	return records, successes, failures
 }
 
-func saveCapture(record captureRecord, rawURL string, index int, outFile, outDir string) (captureRecord, bool) {
-	path := outFile
-	if outDir != "" {
-		path = filepath.Join(outDir, captureFilename(rawURL, index))
-	}
-	record, ok := writeCaptureFile(record, path, record.Markdown)
-	record.Markdown = ""
-	if ok {
-		for _, doc := range record.rawDocuments {
-			name := converter.FilenameFromDisposition(doc.Disposition)
-			if name == "" {
-				name = converter.GenerateAssetFilename(doc.URL)
-			}
-			docPath := filepath.Join(outDir, name)
-			if err := os.WriteFile(docPath, doc.Body, 0o600); err != nil {
-				record.Error = "document write failed"
-				return record, false
-			}
-			record.Documents = append(record.Documents, captureDocument{URL: doc.URL, Path: docPath})
+func savePage(record captureRecord, rawURL string, index int, outFile string, directory *outputDirectory) (captureRecord, bool) {
+	var ok bool
+	if directory.path == "" {
+		record, ok = writeCaptureFile(record, outFile, record.Markdown)
+	} else {
+		path := filepath.Join(directory.path, directory.reservePage(captureFilename(rawURL, index)))
+		if err := replaceFile(path, []byte(record.Markdown)); err != nil {
+			record.Error = fmt.Sprintf("write output: %v", err)
+		} else {
+			record.Path, ok = path, true
 		}
 	}
+	record.Markdown = ""
 	return record, ok
+}
+
+func saveDocuments(record captureRecord, directory *outputDirectory) (captureRecord, bool) {
+	for _, doc := range record.rawDocuments {
+		path, err := directory.writeDocument(documentName(doc), doc.Body)
+		if err != nil {
+			record.Error = "document write failed"
+			return record, false
+		}
+		record.Documents = append(record.Documents, captureDocument{URL: doc.URL, Path: path})
+	}
+	return record, true
+}
+
+func documentName(doc crawler.Document) string {
+	if name := converter.FilenameFromDisposition(doc.Disposition); name != "" {
+		return name
+	}
+	return converter.GenerateAssetFilename(doc.URL)
 }
 
 func captureOneWithOptions(cmd *cobra.Command, rawURL string, timeout, maxBytes int, pacer *webcapture.HostPacer, downloadDocs, noFrontmatter, noTitle bool, userAgent string, allowPrivate bool, renderer *webcapture.Renderer) (captureRecord, bool) {
@@ -335,11 +362,12 @@ func captureOneWithOptions(cmd *cobra.Command, rawURL string, timeout, maxBytes 
 type recursiveEntry struct {
 	record   captureRecord
 	markdown string
+	name     string
 	body     []byte
 	document bool
 }
 
-func recursivePageHandler(conv *converter.Converter, noTitle, noFrontmatter bool, outputDir string, mu *sync.Mutex, entries map[string]recursiveEntry, localFiles map[string]string) func(crawler.Page) {
+func recursivePageHandler(conv *converter.Converter, noTitle, noFrontmatter bool, mu *sync.Mutex, entries map[string]recursiveEntry) func(crawler.Page) {
 	return func(page crawler.Page) {
 		markdown, convertErr := conv.Convert(page.Content)
 		if convertErr != nil {
@@ -356,10 +384,8 @@ func recursivePageHandler(conv *converter.Converter, noTitle, noFrontmatter bool
 			}
 			markdown = "---\n" + string(frontmatter) + "---\n\n" + markdown
 		}
-		name := converter.GenerateFilename(page.URL)
 		mu.Lock()
-		entries[page.URL] = recursiveEntry{record: captureRecord{URL: page.URL, Title: page.Title, SavedAt: saved, Kind: "page", Path: filepath.Join(outputDir, name)}, markdown: markdown}
-		localFiles[strings.TrimSuffix(page.URL, "/")] = name
+		entries[page.URL] = recursiveEntry{record: captureRecord{URL: page.URL, Title: page.Title, SavedAt: saved, Kind: "page"}, markdown: markdown}
 		mu.Unlock()
 	}
 }
@@ -420,17 +446,11 @@ func runRecursiveCrawl(cmd *cobra.Command, targetURL, outputDir string) error {
 
 	var mu sync.Mutex
 	entries := make(map[string]recursiveEntry)
-	localFiles := make(map[string]string)
-	crawl.OnPage(recursivePageHandler(conv, noTitle, noFrontmatter, outputDir, &mu, entries, localFiles))
+	crawl.OnPage(recursivePageHandler(conv, noTitle, noFrontmatter, &mu, entries))
 	crawl.OnDocument(func(doc crawler.Document) {
-		name := converter.FilenameFromDisposition(doc.Disposition)
-		if name == "" {
-			name = converter.GenerateAssetFilename(doc.URL)
-		}
 		saved := time.Now().UTC().Format(time.RFC3339)
 		mu.Lock()
-		entries[doc.URL] = recursiveEntry{record: captureRecord{URL: doc.URL, SavedAt: saved, Kind: "document", Path: filepath.Join(outputDir, name)}, body: doc.Body, document: true}
-		localFiles[strings.TrimSuffix(doc.URL, "/")] = name
+		entries[doc.URL] = recursiveEntry{record: captureRecord{URL: doc.URL, SavedAt: saved, Kind: "document"}, name: documentName(doc), body: doc.Body, document: true}
 		mu.Unlock()
 	})
 	if err := crawl.StartContext(cmd.Context()); err != nil {
@@ -442,28 +462,8 @@ func runRecursiveCrawl(cmd *cobra.Command, targetURL, outputDir string) error {
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
-	files := make(map[string]string, len(localFiles))
-	for key, value := range localFiles {
-		files[key] = value
-	}
+	records, failures := writeRecursiveEntries(newOutputDirectory(outputDir), keys, entries)
 	mu.Unlock()
-	records := make([]captureRecord, 0, len(keys))
-	failures := 0
-	for _, key := range keys {
-		item := entries[key]
-		path := item.record.Path
-		var writeErr error
-		if item.document {
-			writeErr = os.WriteFile(path, item.body, 0o600)
-		} else {
-			writeErr = os.WriteFile(path, []byte(converter.ConvertLinksToLocal(item.markdown, item.record.URL, files)), 0o600)
-		}
-		if writeErr != nil {
-			failures++
-			item.record.Error = "write output failed"
-		}
-		records = append(records, item.record)
-	}
 	if err := writeRecursiveOutput(cmd, format, records); err != nil {
 		return err
 	}
@@ -474,6 +474,53 @@ func runRecursiveCrawl(cmd *cobra.Command, targetURL, outputDir string) error {
 		return partialError{err: fmt.Errorf("%d captures written; crawl had failures", len(records)-failures)}
 	}
 	return nil
+}
+
+// writeRecursiveEntries reserves the page names, writes the documents and then
+// the pages, so that links point at the names actually used.
+func writeRecursiveEntries(directory *outputDirectory, keys []string, entries map[string]recursiveEntry) ([]captureRecord, int) {
+	files := make(map[string]string, len(keys))
+	for _, key := range keys {
+		if item := entries[key]; !item.document {
+			item.name = directory.reservePage(converter.GenerateFilename(key))
+			entries[key] = item
+			files[strings.TrimSuffix(key, "/")] = item.name
+		}
+	}
+	failed := make(map[string]bool)
+	for _, key := range keys {
+		if item := entries[key]; item.document {
+			path, err := directory.writeDocument(item.name, item.body)
+			if err != nil {
+				failed[key] = true
+				continue
+			}
+			item.record.Path = path
+			entries[key] = item
+			files[strings.TrimSuffix(key, "/")] = filepath.Base(path)
+		}
+	}
+	for _, key := range keys {
+		if item := entries[key]; !item.document {
+			path := filepath.Join(directory.path, item.name)
+			if err := replaceFile(path, []byte(converter.ConvertLinksToLocal(item.markdown, item.record.URL, files))); err != nil {
+				failed[key] = true
+				continue
+			}
+			item.record.Path = path
+			entries[key] = item
+		}
+	}
+	records := make([]captureRecord, 0, len(keys))
+	for _, key := range keys {
+		record := entries[key].record
+		if failed[key] {
+			record.Path = filepath.Join(directory.path, entries[key].name)
+			record.Error = "write output failed"
+		}
+		records = append(records, record)
+	}
+	return records, len(failed)
 }
 
 func writeRecursiveOutput(cmd *cobra.Command, format string, records []captureRecord) error {
