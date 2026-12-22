@@ -28,6 +28,7 @@ type teachingSeedSkip struct {
 // teachingPromoteReport says which seeds become items.
 type teachingPromoteReport struct {
 	Concept string             `json:"concept" yaml:"concept"`
+	Status  string             `json:"status" yaml:"status"`
 	Added   []string           `json:"added,omitempty" yaml:"added,omitempty"`
 	Skipped []teachingSeedSkip `json:"skipped,omitempty" yaml:"skipped,omitempty"`
 	Written bool               `json:"written" yaml:"written"`
@@ -39,10 +40,13 @@ var contextTeachingPromoteCmd = &cobra.Command{
 	Long: `Turn the item seeds of a teaching package into rows of the concept's
 assessment, with the claim reference, the claim digest and the key digest filled.
 
-Without --write it prints what would be added and changes nothing. A seed is
-skipped when its id is already an item, its claim is gone or has changed since
-extraction, or it has no distractor, prompt or expected answer. Existing rows are
-never changed. The objective and the freeze date are left empty.
+Without --write it prints what would be added and changes nothing. --write needs
+an active package: a draft is refused, as it becomes active only after its
+reviews. A seed is skipped when its id is already an item, its claim is gone, has
+changed since extraction or is not recorded in the package's claims (record it
+with ` + "`sdt context teaching claims <concept> --write`" + `), or it has no
+distractor, prompt or expected answer. Existing rows are never changed. The
+objective and the freeze date are left empty.
 
 Examples:
   sdt context teaching promote architecture/aggregate
@@ -80,10 +84,21 @@ func (r teachingPromoteReport) text() string {
 	if b.Len() == 0 {
 		b.WriteString("the package has no item seed\n")
 	}
+	if r.Status != contextteaching.StatusActive {
+		fmt.Fprintf(&b, "--write needs an active package (status: %s)\n", statusLabel(r.Status))
+	}
 	if r.Written {
 		fmt.Fprintf(&b, "assessment updated: %s\n", r.Concept)
 	}
 	return b.String()
+}
+
+// statusLabel names a document's status for a message.
+func statusLabel(status string) string {
+	if status == "" {
+		return "without a status"
+	}
+	return status
 }
 
 // teachingPromote builds the report and, with write, appends the rows.
@@ -103,6 +118,10 @@ func teachingPromote(concept string, write bool) (teachingPromoteReport, error) 
 	if view == nil {
 		return report, fmt.Errorf("no teaching package for %q", concept)
 	}
+	report.Status = view.Status
+	if write && view.Status != contextteaching.StatusActive {
+		return report, fmt.Errorf("teaching package %s is %s: --write needs an active package, which becomes active after its reviews", concept, statusLabel(view.Status))
+	}
 
 	taken := map[string]bool{}
 	items, _ := learnAssessmentItems(concept)
@@ -111,7 +130,7 @@ func teachingPromote(concept string, write bool) (teachingPromoteReport, error) 
 	}
 	var rows []learnLessonItem
 	for _, seed := range view.Seeds {
-		if reason := seedRefusal(seed, page, taken); reason != "" {
+		if reason := seedRefusal(seed, concept, page, taken); reason != "" {
 			report.Skipped = append(report.Skipped, teachingSeedSkip{ID: seed.ID, Reason: reason})
 			continue
 		}
@@ -137,7 +156,7 @@ func teachingPromote(concept string, write bool) (teachingPromoteReport, error) 
 }
 
 // seedRefusal says why a seed cannot become an item, or "" when it can.
-func seedRefusal(s contextteaching.Seed, page map[string]string, taken map[string]bool) string {
+func seedRefusal(s contextteaching.Seed, concept string, page map[string]string, taken map[string]bool) string {
 	switch {
 	case s.ID == "":
 		return "no id"
@@ -147,6 +166,8 @@ func seedRefusal(s contextteaching.Seed, page map[string]string, taken map[strin
 		return "the page holds no claim " + s.Claim
 	case s.Stale:
 		return "stale: claim " + s.Claim + " changed since extraction"
+	case s.Unrecorded:
+		return "claim " + s.Claim + " is not recorded in claims: run `sdt context teaching claims " + concept + " --write`"
 	case !slices.Contains(contextteaching.SeedTypes, s.Type):
 		return "unknown type " + s.Type
 	case s.Prompt == "" || s.Expected == "":

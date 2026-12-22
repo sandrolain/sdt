@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/sandrolain/sdt/internal/contextteaching"
+	"github.com/sandrolain/sdt/internal/materialbrief"
 )
 
 const proposeID = "architect/alpha.it"
@@ -19,13 +20,13 @@ func writeProposeProject(t *testing.T, matter string) {
 	t.Helper()
 	setupContextProject(t)
 	writeLearningDoc(t, "context/wiki/architecture/alpha.md", proposePage)
-	writeLearningDoc(t, "context/teaching/cases/unit.md", "---\nkind: teaching\nid: cases/unit\n---\n\n## Cases\n\n### split\n\n- mechanism preserved: m\n- data: two teams share 3 tables\n- expected: split the model\n")
+	writeLearningDoc(t, "context/teaching/cases/unit.md", "---\nkind: teaching\nid: cases/unit\nstatus: active\nprivacy: none\n---\n\n## Cases\n\n### split\n\n- mechanism preserved: m\n- data: two teams share 3 tables\n- expected: split the model\n")
 	rows := ""
 	if matter == contextteaching.MatterPresent {
 		rows = "| m1 | case | c-aaaaaaaa | " + teachingTestSpan + " | case: cases/unit#split — shows: a split |\n"
 	}
 	digest := contextteaching.ClaimDigests(documentBody(proposePage))["c-aaaaaaaa"]
-	writeLearningDoc(t, "context/teaching/architecture/alpha.md", "---\nkind: teaching\nid: architecture/alpha\nconcept: architecture/alpha\nmatter: "+matter+"\nclaims: {c-aaaaaaaa: "+digest+"}\n---\n\n## Matter\n\n| id | kind | claim | span | datum |\n|---|---|---|---|---|\n"+rows)
+	writeLearningDoc(t, "context/teaching/architecture/alpha.md", "---\nkind: teaching\nid: architecture/alpha\nconcept: architecture/alpha\nstatus: active\nprivacy: none\nmatter: "+matter+"\nclaims: {c-aaaaaaaa: "+digest+"}\n---\n\n## Matter\n\n| id | kind | claim | span | datum |\n|---|---|---|---|---|\n"+rows)
 	writeLearningDoc(t, learnLessonPath("architecture/alpha"), "---\nkind: lesson\nid: architecture/alpha\nobjectives:\n  - decide where the boundary goes\n---\n\n## Prerequisites\n")
 }
 
@@ -83,12 +84,12 @@ func TestMaterialBriefProposeWithoutCases(t *testing.T) {
 func TestMaterialBriefProposeRefusals(t *testing.T) {
 	writeProposeProject(t, contextteaching.MatterPresent)
 	for _, args := range [][2]string{{"architecture/none", proposeID}, {"../x", proposeID}, {"architecture/alpha", "../x"}} {
-		if _, _, err := proposeMaterialBrief(".", args[0], args[1], "1"); err == nil {
+		if _, _, _, err := proposeMaterialBrief(".", args[0], args[1], "1"); err == nil {
 			t.Errorf("%v must be refused", args)
 		}
 	}
 	writeLearningDoc(t, "context/wiki/architecture/alpha.md", strings.Replace(proposePage, "one model", "one model only", 1))
-	_, stale, err := proposeMaterialBrief(".", "architecture/alpha", proposeID, "1")
+	_, stale, _, err := proposeMaterialBrief(".", "architecture/alpha", proposeID, "1")
 	if err != nil || len(stale) != 1 {
 		t.Fatalf("stale = %v, %v", stale, err)
 	}
@@ -99,4 +100,96 @@ func TestMaterialBriefProposeRefusals(t *testing.T) {
 	shouldExitWithCode(t, 1, func() string {
 		return string(execute(t, materialBriefProposeCmd, nil, "architecture/alpha", proposeID, "1", "--write"))
 	})
+}
+
+func draftTeachingDoc(t *testing.T, path string) {
+	t.Helper()
+	writeLearningDoc(t, path, strings.Replace(mustReadFile(t, path), "status: active", "status: draft", 1))
+}
+
+func TestMaterialBriefRefusesDraftPackage(t *testing.T) {
+	writeProposeProject(t, contextteaching.MatterPresent)
+	draftTeachingDoc(t, "context/teaching/architecture/alpha.md")
+	out := string(execute(t, materialBriefProposeCmd, nil, "architecture/alpha", proposeID, "1"))
+	if !strings.Contains(out, "# not active: architecture/alpha (draft)") {
+		t.Errorf("preview:\n%s", out)
+	}
+	shouldExitWithCode(t, 1, func() string {
+		return string(execute(t, materialBriefProposeCmd, nil, "architecture/alpha", proposeID, "1", "--write"))
+	})
+	briefPath := filepath.Join("context", "learning", "briefs", filepath.FromSlash(proposeID), "1.yaml")
+	if _, err := os.Stat(briefPath); !os.IsNotExist(err) {
+		t.Fatalf("a draft package wrote the brief: %v", err)
+	}
+}
+
+func TestMaterialBriefRefusesDraftCase(t *testing.T) {
+	writeProposeProject(t, contextteaching.MatterPresent)
+	draftTeachingDoc(t, "context/teaching/cases/unit.md")
+	_, _, inactive, err := proposeMaterialBrief(".", "architecture/alpha", proposeID, "1")
+	if err != nil || strings.Join(inactive, ",") != "cases/unit (draft)" {
+		t.Fatalf("inactive = %v, %v", inactive, err)
+	}
+	if err := createProposedBrief(".", materialbrief.Brief{ID: proposeID, Revision: "1"}, nil, inactive); err == nil || !strings.Contains(err.Error(), "cases/unit (draft)") {
+		t.Fatalf("err = %v", err)
+	}
+	out := string(execute(t, materialBriefProposeCmd, nil, "architecture/alpha", proposeID, "1", "--format", "json"))
+	if strings.Contains(out, "# not active") || !strings.HasPrefix(out, "{") {
+		t.Errorf("json preview must stay a pure brief:\n%s", out)
+	}
+	shouldExitWithCode(t, 1, func() string {
+		return string(execute(t, materialBriefProposeCmd, nil, "architecture/alpha", proposeID, "1", "--write"))
+	})
+}
+
+const proposeQuotedPage = proposePage + "\n## Quotations\n\n| claim | quote | author | span | why |\n|---|---|---|---|---|\n| c-aaaaaaaa | \"A boundary keeps one model.\" | Eric Evans | refs/book-aaaa1111.md@1a2b3c4d:10-20 | the wording is the rule |\n| c-bbbbbbbb | \"Not in scope.\" | Eric Evans | refs/book-aaaa1111.md@1a2b3c4d:21-22 | out of scope |\n| c-aaaaaaaa | unmarked | Eric Evans | refs/book-aaaa1111.md@1a2b3c4d:10-20 | malformed |\n"
+
+func TestMaterialBriefProposeCarriesQuotations(t *testing.T) {
+	writeProposeProject(t, contextteaching.MatterPresent)
+	writeLearningDoc(t, "context/wiki/architecture/alpha.md", proposeQuotedPage)
+	out := string(execute(t, materialBriefProposeCmd, nil, "architecture/alpha", proposeID, "1"))
+	for _, want := range []string{"quotations:", `claim: "architecture/alpha#c-aaaaaaaa"`, "quote: A boundary keeps one model.", "author: Eric Evans", "span: refs/book-aaaa1111.md@1a2b3c4d:10-20"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("preview misses %q:\n%s", want, out)
+		}
+	}
+	for _, unwanted := range []string{"Not in scope.", "unmarked", "\"A boundary"} {
+		if strings.Contains(out, unwanted) {
+			t.Errorf("preview must not carry %q:\n%s", unwanted, out)
+		}
+	}
+}
+
+func TestMaterialBriefProposeWithoutQuotationsHasNoKey(t *testing.T) {
+	writeProposeProject(t, contextteaching.MatterPresent)
+	out := string(execute(t, materialBriefProposeCmd, nil, "architecture/alpha", proposeID, "1"))
+	if strings.Contains(out, "quotations") {
+		t.Errorf("a page without the table must give no quotations key:\n%s", out)
+	}
+}
+
+func TestMaterialBriefProposeRefusesQuotationWithoutAuthor(t *testing.T) {
+	writeProposeProject(t, contextteaching.MatterPresent)
+	writeLearningDoc(t, "context/wiki/architecture/alpha.md", strings.Replace(proposeQuotedPage, "Eric Evans", "", 1))
+	shouldExitWithCode(t, 1, func() string {
+		return string(execute(t, materialBriefProposeCmd, nil, "architecture/alpha", proposeID, "1", "--write"))
+	})
+}
+
+func TestMaterialBriefCheckReportsQuotationDrift(t *testing.T) {
+	writeProposeProject(t, contextteaching.MatterPresent)
+	writeLearningDoc(t, "context/wiki/architecture/alpha.md", proposeQuotedPage)
+	execute(t, materialBriefProposeCmd, nil, "architecture/alpha", proposeID, "1", "--write")
+	if out := string(execute(t, materialBriefCheckCmd, nil, proposeID, "1")); !strings.Contains(out, "valid material brief") {
+		t.Fatalf("check = %q", out)
+	}
+	writeLearningDoc(t, "context/wiki/architecture/alpha.md", strings.Replace(proposeQuotedPage, `"A boundary keeps one model." | Eric`, `"A boundary keeps one model here." | Eric`, 1))
+	var out string
+	shouldExitWithCode(t, 1, func() string {
+		out = string(execute(t, materialBriefCheckCmd, nil, proposeID, "1"))
+		return out
+	})
+	if !strings.Contains(out, "quotation architecture/alpha#c-aaaaaaaa is no longer held identically by the page") {
+		t.Errorf("check must report the reworded quotation only:\n%s", out)
+	}
 }

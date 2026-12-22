@@ -138,12 +138,46 @@ func ApplyMatter(units []Unit, rows []MatterRow) []Unit {
 		if !OwesMatter(*u) || len(MissingMatter(*u, rows)) == 0 {
 			continue
 		}
-		if u.State == StateGap && u.Disposition != DispositionNoOp && u.Disposition != DispositionNotConceptual {
+		if u.State == StateGap && !closedDisposition(u.Disposition) {
 			continue
 		}
 		u.State = StatePart
 	}
 	return units
+}
+
+// closedDisposition reports whether a unit is settled without its text: no-op
+// or not-conceptual.
+func closedDisposition(d string) bool {
+	return d == DispositionNoOp || d == DispositionNotConceptual
+}
+
+// OpenUnit is a unit the run still owes: text not yet cited, or declared matter
+// no row covers. Missing names those kinds.
+type OpenUnit struct {
+	Unit    Unit     `json:"unit" yaml:"unit"`
+	Missing []string `json:"missing,omitempty" yaml:"missing,omitempty"`
+}
+
+// OpenUnits lists the units still owed work. A unit is open when it is PART or
+// GAP and not closed, or when it owes matter that no row covers, whatever its
+// state or disposition. Containers are never open.
+func OpenUnits(units []Unit, rows []MatterRow) []OpenUnit {
+	var out []OpenUnit
+	for _, u := range units {
+		if u.Kind == UnitContainer {
+			continue
+		}
+		var missing []string
+		if OwesMatter(u) {
+			missing = MissingMatter(u, rows)
+		}
+		owedText := (u.State == StateGap || u.State == StatePart) && !closedDisposition(u.Disposition)
+		if owedText || len(missing) > 0 {
+			out = append(out, OpenUnit{Unit: u, Missing: missing})
+		}
+	}
+	return out
 }
 
 // MatterCounts is the countable matter record of one source.

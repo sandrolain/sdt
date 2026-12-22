@@ -511,3 +511,68 @@ func TestWikiInventoriableTypeIsConceptOrPattern(t *testing.T) {
 		t.Error("a page without a type must not be inventoriable")
 	}
 }
+
+func TestWikiPromotionRefusedWithOpenPart(t *testing.T) {
+	setupContextProject(t)
+	writeCovRunFixture(t)
+	// Gamma is closed, Beta stays PART with its gap owed: the block says gap 0.
+	writeCtxDoc(t, "dispositions.yaml", "L20: no-op\n")
+	matterRun(t, "--write", "--dispositions", "dispositions.yaml")
+	got, err := promoteIndexPage(string(mustReadFile(t, "context/wiki/sources/book.md")), "sources/book", inventoryCounts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "status: draft") {
+		t.Fatalf("a page with an open PART unit was promoted:\n%s", got)
+	}
+}
+
+func TestWikiPromotionAllowedWhenClosed(t *testing.T) {
+	setupContextProject(t)
+	writeCovRunFixture(t)
+	writeCtxDoc(t, "dispositions.yaml", "L15: no-op\nL20: no-op\n")
+	matterRun(t, "--write", "--dispositions", "dispositions.yaml")
+	got, err := promoteIndexPage(string(mustReadFile(t, "context/wiki/sources/book.md")), "sources/book", inventoryCounts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "status: active") {
+		t.Fatalf("a closed run was not promoted:\n%s", got)
+	}
+}
+
+func TestWikiPromotionFallsBackToStructureRows(t *testing.T) {
+	setupContextProject(t)
+	writeCovRunFixture(t)
+	// No artifact is named, so the PART · gap row of ## Structure keeps the page draft.
+	page := strings.Replace(covRunIndexPage, "relations: {}\n", "relations: {}\ncoverage:\n  units: 5\n  ok: 1\n  part: 1\n  gap: 0\n  no_op: 2\n", 1)
+	page = strings.Replace(page, "sources:\n  - refs/converted/book-abcdef123456.md\n", "", 1)
+	page = strings.Replace(page, "## Structure\n", "## Structure\n\n- L15 · Beta · PART · gap\n", 1)
+	got, err := promoteIndexPage(page, "sources/book", inventoryCounts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "status: draft") {
+		t.Fatalf("a page with a PART · gap row was promoted:\n%s", got)
+	}
+}
+
+func TestWikiPromotionRefusedWithMissingMatter(t *testing.T) {
+	matterFixture(t)
+	matterRun(t, "--write", "--matter", "matter.yaml", "--dispositions", "dispositions.yaml")
+	page := string(mustReadFile(t, "context/wiki/sources/book.md"))
+	page = strings.Replace(page, "sources:\n  - refs/converted/book-abcdef123456.md\n", "sources: [refs/converted/book-abcdef123456.md]\n", 1)
+	// Every PART row is closed on paper; only the missing matter keeps it open.
+	page = strings.ReplaceAll(page, "· PART · gap ·", "· PART · no-op ·")
+	writeCtxDoc(t, "context/wiki/sources/book.md", page)
+	if !strings.Contains(page, "sources: [") || !strings.Contains(page, "gap: 0") {
+		t.Fatalf("fixture does not isolate the missing matter:\n%s", page)
+	}
+	got, err := promoteIndexPage(page, "sources/book", inventoryCounts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "status: draft") {
+		t.Fatalf("a page with missing matter was promoted:\n%s", got)
+	}
+}

@@ -37,6 +37,8 @@ type wikiCoverageReport struct {
 	Concepts *contextwiki.Concepts `json:"concepts,omitempty" yaml:"concepts,omitempty"`
 	Units    []distill.Unit        `json:"units" yaml:"units"`
 	Matter   distill.MatterCounts  `json:"matter" yaml:"matter"`
+	// Open lists the units still owed work; see distill.OpenUnits.
+	Open []distill.OpenUnit `json:"open,omitempty" yaml:"open,omitempty"`
 	// Unpackaged lists the concept and pattern pages citing the artifact that
 	// have no teaching package.
 	Unpackaged []string        `json:"unpackaged,omitempty" yaml:"unpackaged,omitempty"`
@@ -115,6 +117,7 @@ Examples:
 			counts := report.Counts
 			outputString(cmd, fmt.Sprintf("%s  units=%d ok=%d part=%d gap=%d no_op=%d\n",
 				report.Artifact, counts.Units, counts.OK, counts.Part, counts.Gap, counts.NoOp))
+			outputString(cmd, fmt.Sprintf("open: %d\n", len(report.Open)))
 			if c := report.Concepts; c != nil {
 				outputString(cmd, fmt.Sprintf("concepts: %d/%d paged, %d merged, %d inline, %d declined, %d pending\n",
 					c.Paged, c.Candidates, c.Merged, c.Inline, c.Declined, c.Pending))
@@ -146,7 +149,7 @@ func buildCoverageReport(cmd *cobra.Command, pageRef, artifactRef string) (wikiC
 	if err != nil {
 		return wikiCoverageReport{}, "", nil, err
 	}
-	pageContent, err := os.ReadFile(pagePath) //#nosec G304 -- corpus path resolved under context/wiki/
+	pageContent, err := os.ReadFile(pagePath) //#nosec G304 G703 -- corpus path resolved under context/wiki/
 	if err != nil {
 		return wikiCoverageReport{}, "", nil, err
 	}
@@ -211,6 +214,7 @@ func buildCoverageReport(cmd *cobra.Command, pageRef, artifactRef string) (wikiC
 		OutOfSpan: outOfSpan,
 
 		Matter:     distill.CountMatter(units, rows),
+		Open:       distill.OpenUnits(units, rows),
 		Unpackaged: unpackagedPages(pageIDs),
 	}
 	return report, pagePath, pageContent, nil
@@ -273,7 +277,7 @@ func resolveWikiPage(ref string) (string, error) {
 		filepath.Join(sdtWikiDir, clean+".md"),
 	}
 	for _, candidate := range candidates {
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() { //#nosec G703 -- a page the caller names, only probed for existence
 			return candidate, nil
 		}
 	}

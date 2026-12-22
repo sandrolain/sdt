@@ -1,6 +1,9 @@
 package contextteaching
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 type viewEnv struct {
 	claims map[string]string
@@ -114,5 +117,30 @@ func TestCaseDigestMovesWithTheDatum(t *testing.T) {
 	b.Data = "41 bookings"
 	if a.digest() == b.digest() {
 		t.Error("digest did not move")
+	}
+}
+
+func TestResolveCarriesCaseStatusOutsideTheDigest(t *testing.T) {
+	active := resolveView(t, viewPackage, map[string]string{"c-aaaaaaaa": "111111111111", "c-bbbbbbbb": "222222222222"})
+	draftDoc := strings.Replace(viewCaseDoc, "id: cases/ch01\n", "id: cases/ch01\nstatus: draft\n", 1)
+	v, err := Resolve(viewPackage, viewEnv{
+		claims: map[string]string{"c-aaaaaaaa": "111111111111", "c-bbbbbbbb": "222222222222"},
+		docs:   map[string]string{"cases/ch01": draftDoc},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Cases[0].Status != "draft" || active.Cases[0].Status != "" {
+		t.Errorf("case status = %q, want draft", v.Cases[0].Status)
+	}
+	if v.Cases[0].Digest != active.Cases[0].Digest {
+		t.Errorf("status moved the digest: %s vs %s", v.Cases[0].Digest, active.Cases[0].Digest)
+	}
+}
+
+func TestResolveFlagsUnrecordedSeeds(t *testing.T) {
+	v := resolveView(t, strings.Replace(viewPackage, "c-bbbbbbbb: 222222222222}", "}", 1), map[string]string{"c-aaaaaaaa": "111111111111", "c-bbbbbbbb": "222222222222"})
+	if v.Seeds[0].Unrecorded || !v.Seeds[1].Unrecorded {
+		t.Errorf("seeds = %+v", v.Seeds)
 	}
 }

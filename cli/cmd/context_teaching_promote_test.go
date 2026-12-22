@@ -20,7 +20,7 @@ func writePromoteProject(t *testing.T, bankRows string) string {
 	writeLearningDoc(t, "context/wiki/architecture/x.md", promotePage)
 	digests := contextteaching.ClaimDigests(documentBody(promotePage))
 	writeLearningDoc(t, "context/teaching/architecture/x.md",
-		"---\nkind: teaching\nid: architecture/x\nconcept: architecture/x\nmatter: present\nclaims: {c-aaaaaaaa: "+digests["c-aaaaaaaa"]+", c-bbbbbbbb: \"000000000000\"}\n---\n\n"+
+		"---\nkind: teaching\nid: architecture/x\nconcept: architecture/x\nstatus: active\nprivacy: none\nmatter: present\nclaims: {c-aaaaaaaa: "+digests["c-aaaaaaaa"]+", c-bbbbbbbb: \"000000000000\"}\n---\n\n"+
 			"## Item seeds\n\n| id | claim | type | prompt | expected | rubric | distractor | rooted_in |\n|---|---|---|---|---|---|---|---|\n"+
 			"| s1 | c-aaaaaaaa | apply | What now? | Split. | says split | Merge. | counter_case |\n"+
 			"| s2 | c-bbbbbbbb | recall | Name it. | It. | names it | Other. | counter_case |\n"+
@@ -104,5 +104,53 @@ func TestTeachingPromoteCommand(t *testing.T) {
 	out := string(execute(t, contextTeachingPromoteCmd, nil, "architecture/x", "--format", "json"))
 	if !strings.Contains(out, `"added": [`) {
 		t.Errorf("json:\n%s", out)
+	}
+}
+
+func TestTeachingPromoteRefusesDraftWrite(t *testing.T) {
+	bank := writePromoteProject(t, "")
+	pkg := "context/teaching/architecture/x.md"
+	writeLearningDoc(t, pkg, strings.Replace(mustReadFile(t, pkg), "status: active", "status: draft", 1))
+	before := mustReadFile(t, bank)
+	_, err := teachingPromote("architecture/x", true)
+	if err == nil || !strings.Contains(err.Error(), "architecture/x") || !strings.Contains(err.Error(), "draft") {
+		t.Fatalf("err = %v", err)
+	}
+	if mustReadFile(t, bank) != before {
+		t.Error("a draft package wrote the bank")
+	}
+}
+
+func TestTeachingPromotePreviewsDraft(t *testing.T) {
+	writePromoteProject(t, "")
+	pkg := "context/teaching/architecture/x.md"
+	writeLearningDoc(t, pkg, strings.Replace(mustReadFile(t, pkg), "status: active", "status: draft", 1))
+	r := promote(t, false)
+	if r.Status != "draft" || strings.Join(r.Added, ",") != "s1" {
+		t.Fatalf("report = %+v", r)
+	}
+	if text := r.text(); !strings.Contains(text, "--write needs an active package") {
+		t.Errorf("text misses the status line:\n%s", text)
+	}
+	out := string(execute(t, contextTeachingPromoteCmd, nil, "architecture/x", "--format", "json"))
+	if !strings.Contains(out, `"status": "draft"`) {
+		t.Errorf("json:\n%s", out)
+	}
+}
+
+func TestTeachingPromoteSkipsUnrecordedClaim(t *testing.T) {
+	writePromoteProject(t, "")
+	pkg := "context/teaching/architecture/x.md"
+	digest := contextteaching.ClaimDigests(documentBody(promotePage))["c-aaaaaaaa"]
+	writeLearningDoc(t, pkg, strings.Replace(mustReadFile(t, pkg), "c-aaaaaaaa: "+digest+", ", "", 1))
+	r := promote(t, false)
+	if len(r.Added) != 0 {
+		t.Fatalf("report = %+v", r)
+	}
+	want := "sdt context teaching claims architecture/x --write"
+	for _, s := range r.Skipped {
+		if s.ID == "s1" && !strings.Contains(s.Reason, want) {
+			t.Errorf("s1 reason = %q, want it to name %q", s.Reason, want)
+		}
 	}
 }

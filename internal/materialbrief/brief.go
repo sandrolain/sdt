@@ -34,6 +34,7 @@ type Brief struct {
 	// (instructions/material.md, Brief).
 	Explanations []Explanation  `yaml:"explanations" json:"explanations"`
 	ExerciseData []ExerciseData `yaml:"exercise_data" json:"exercise_data"`
+	Quotations   []Quotation    `yaml:"quotations,omitempty" json:"quotations,omitempty"`
 }
 
 // Source kinds a brief may cite. `mechanism` and `counter_case` point at the two optional
@@ -52,6 +53,15 @@ const (
 type Explanation struct {
 	Claim  string `yaml:"claim" json:"claim"`
 	Reason string `yaml:"reason" json:"reason"`
+}
+
+// Quotation is a passage the material may quote from its source: the claim it supports, the
+// text without its quotation marks, and who wrote it and where (the span of the source lines).
+type Quotation struct {
+	Claim  string `yaml:"claim" json:"claim"`
+	Quote  string `yaml:"quote" json:"quote"`
+	Author string `yaml:"author" json:"author"`
+	Span   string `yaml:"span" json:"span"`
 }
 
 // ExerciseData carries every value an exercise uses and the answer it expects.
@@ -168,7 +178,30 @@ func (b Brief) Validate(expectedID, expectedRevision string) error {
 	if err := validateTeachingBasis(b); err != nil {
 		return err
 	}
-	return validateMechanismBasis(b)
+	if err := validateMechanismBasis(b); err != nil {
+		return err
+	}
+	return validateQuotations(b)
+}
+
+// validateQuotations requires every quotation to name a claim source of the brief and to state
+// its quote, author and span.
+func validateQuotations(b Brief) error {
+	claims := map[string]bool{}
+	for _, s := range b.Sources {
+		if s.Kind == SourceClaim {
+			claims[s.Ref] = true
+		}
+	}
+	for i, q := range b.Quotations {
+		if strings.TrimSpace(q.Claim) == "" || strings.TrimSpace(q.Quote) == "" || strings.TrimSpace(q.Author) == "" || strings.TrimSpace(q.Span) == "" {
+			return fmt.Errorf("quotations[%d] must state claim, quote, author and span", i)
+		}
+		if !claims[q.Claim] {
+			return fmt.Errorf("quotations[%d] claim %q is not a claim source of the brief", i, q.Claim)
+		}
+	}
+	return nil
 }
 
 var scopeClaimRegexp = regexp.MustCompile(`^claim (c-[a-z0-9]{8})\b`)

@@ -57,7 +57,9 @@ them), `concept`, `matter` (`present` or `none`), `claims` and `privacy`.
   page's claim changes, the package is **stale**: a lint warning, never a block. Re-read the
   claim, and only after the matter still fits run `--write --claim <id>`; the verb never
   replaces a changed digest on its own. A claim deleted from the page leaves its id in `claims`
-  as a finding: remove the entry and every row that rested on it.
+  as a finding: remove the entry and every row that rested on it. An `active` package whose
+  row or seed rests on a claim the map does not record is a finding, and `promote` skips
+  that seed.
 - **`privacy`** is `none` (no personal data, nothing real), `personal` or `real`; the last two
   need `privacy_clearance: {status: cleared, basis: "<short review basis>"}`. An `active`
   document declares it.
@@ -181,3 +183,7 @@ review. A single-pass source that writes a case owes the source-aware review.
 `draft` while extraction is open; `active` when the package passes lint and the reviews it
 needs; `archived` when its concept is retired. A stale package stays readable. Materials that
 cite its matter go stale with it, which the freshness report shows.
+
+Only an `active` package feeds an assessment or a brief. `sdt context teaching promote --write`
+and `sdt material brief propose --write` refuse a `draft` package, and the brief also refuses a
+`draft` case document. The preview works on a draft.

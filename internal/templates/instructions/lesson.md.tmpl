@@ -78,6 +78,11 @@ The assessment uses `kind: assessment`, id `<concept-id>.assessment`, its
 it with `context new --type assessment --slug <concept-id>`. It may precede a
 lesson: quiz, answer and record can read it, while `learn check` requires a lesson.
 
+Seed the items from the matter: `sdt context teaching promote <concept>` previews the seeds
+as items, and `--write` appends them to the assessment with claim reference and digests
+filled. The author then fills `objective` and `frozen`, which the verb leaves empty. It needs
+an `active` package.
+
 Its only section is `## Items`. `key_hash` is the digest of what decides a verdict
 — `expected`, `rubric`, `grading` and `distractor`; for a choice interaction it
 also includes `interaction`, `options` and `scoring` — never the prompt, so a key

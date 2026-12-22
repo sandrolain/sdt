@@ -199,9 +199,10 @@ the page must be **knowledge, not a copy**.
    reference example. It lives in the page's `## Quotations` table, one row per quotation, with
    the header `| claim | quote | author | span | why |`: the id of the claim it accompanies, the
    text in quotation marks, the author, the span (`refs/<file>@<sha>:<a>-<b>`) and what rewording
-   would lose. The text matches the cited lines exactly, runs to at most 25 words, and a page
-   holds at most two rows. The claim stays understandable in your own words, with the quotation
-   beside it. A case never quotes. A reviewer may refuse a quotation whose reason does not hold.
+   would lose. The words match the cited lines exactly, markdown markup apart; a `|` inside a
+   cell is written `\|`. The text runs to at most 25 words, and a page holds at most two
+   rows. The claim stays understandable in your own words, with the quotation beside it.
+   A case never quotes. A reviewer may refuse a quotation whose reason does not hold.
    Everything else that matches the source is a copy.
 2. **Cite, don't paste.** Every claim cites its source; a page must be
    re-derivable from `refs/` + git history. Un-expressible nuggets stay in
@@ -292,6 +293,9 @@ A book-scale source keeps its coverage **on its index page**: one page per sourc
 
   `ok + part + gap + no_op == units`; `gap > 0` means the run is **incomplete**
   and the page stays `draft` until the gap is distilled or dispositioned away.
+  The counter counts only `GAP` units: a `PART` unit dispositioned `gap` is open too,
+  so `gap: 0` alone does not mean the run is complete. Open units are defined in
+  `distillation.md`, *Quality gates*.
 - **Concept block** — the inventory half, next to the unit block and on the same
   page:
 

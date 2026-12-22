@@ -208,20 +208,26 @@ the verify-step vocabulary (**passed** / **expected** / **inferred**) and
 
   Every non-`OK` unit carries a **disposition**: `gap` (content still owed),
   `no-op` (the compilation-value gate found nothing durable) or `not-conceptual`
-  (navigation, front/back matter, case-study narrative). **Any `gap` refuses
-  completion** — never ship a partial as whole. The counts go into the
-  destination's coverage record (`wiki.md`, *The coverage record*);
-  `sdt context wiki coverage --write` regenerates it from the citations. What
-  the audit cannot see: it measures coverage, not comprehension — a unit can be `OK`
-  and still be badly explained, and that is the page contract's job, not this
+  (navigation, front/back matter, case-study narrative).
+- **Open units refuse completion.** An **open** unit is a `GAP` or `PART` unit whose
+  disposition is `gap`, or any unit with a declared matter kind that no package row
+  covers, whatever its disposition. Never ship a partial as whole. `sdt context wiki
+  coverage` and `audit` print the number of open units as `open`; `sdt context wiki
+  lint` reports them, and the index page is not promoted while one is open. Close a
+  unit by citing the rest, or by dispositioning it `no-op` or `not-conceptual`. For
+  missing matter, add the package row, or declare the kind `dropped` with a reason.
+  The counts go into the destination's coverage record (`wiki.md`, *The coverage
+  record*); `sdt context wiki coverage --write` regenerates it from the citations.
+  What the audit cannot see: it measures coverage, not comprehension — a unit can be
+  `OK` and still be badly explained, and that is the page contract's job, not this
   count's.
 - **Matter is declared per unit and counted from the packages.** Every unit except
   front and back matter declares what it holds: `none`, or kinds from the closed
   vocabulary — `example`, `case`, `analogy`, `alternative`, `pitfall`, `exercise`,
   `figure`, `gloss` (`teaching.md`) — plus the kinds it drops, each with a reason. A
   `not-conceptual` case-study unit declares too: its narrative is where cases live. A
-  declared kind that no package row covers in that unit leaves the unit `PART`, never
-  `OK` or closed. An undeclared unit refuses completion, as a `gap` does.
+  unit whose declared kind has no package row is `PART`, never `OK`. An undeclared unit
+  refuses completion too.
 - **Cross-ref integrity** — every `depends_on` has its reciprocal `required_by`
   (and vice versa); a dangling reference is fixed or explicitly listed.
 - **Stale-index rule** — generate the core index **last**, scanning the files on

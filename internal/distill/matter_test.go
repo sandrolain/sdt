@@ -105,3 +105,42 @@ func TestParseNavigationUnits(t *testing.T) {
 		t.Errorf("units owing matter = %v, want %v", got, want)
 	}
 }
+
+func TestOpenUnits(t *testing.T) {
+	declared := Matter{Declared: true, Kinds: []string{"case"}}
+	dropped := Matter{Declared: true, Dropped: []DroppedMatter{{"case", "x"}}}
+	cases := map[string]struct {
+		unit Unit
+		rows []MatterRow
+		open bool
+	}{
+		"part gap is open":          {unit: Unit{State: StatePart, Disposition: DispositionGap}, open: true},
+		"part no-op is not open":    {unit: Unit{State: StatePart, Disposition: DispositionNoOp}},
+		"part not-conceptual":       {unit: Unit{State: StatePart, Disposition: DispositionNotConceptual}},
+		"gap no-op is not open":     {unit: Unit{State: StateGap, Disposition: DispositionNoOp}},
+		"gap owed is open":          {unit: Unit{State: StateGap, Disposition: DispositionGap}, open: true},
+		"ok is not open":            {unit: Unit{State: StateOK, Disposition: "—"}},
+		"missing on no-op is open":  {unit: Unit{State: StateGap, Disposition: DispositionNoOp, Matter: declared}, open: true},
+		"missing on ok is open":     {unit: Unit{State: StateOK, Disposition: "—", Matter: declared}, open: true},
+		"dropped kind not open":     {unit: Unit{State: StateOK, Disposition: "—", Matter: dropped}},
+		"covered matter not open":   {unit: Unit{State: StateOK, Disposition: "—", Matter: declared}, rows: []MatterRow{{Kind: "case", Range: Range{Start: 10, End: 12}}}},
+		"navigation owes no matter": {unit: Unit{State: StateOK, Disposition: "—", Matter: declared, Navigation: true}},
+		"container is never open":   {unit: Unit{Kind: UnitContainer, State: StatePart, Disposition: DispositionGap}},
+	}
+	for name, tc := range cases {
+		tc.unit.Line, tc.unit.End = 10, 20
+		got := OpenUnits([]Unit{tc.unit}, tc.rows)
+		if (len(got) == 1) != tc.open {
+			t.Errorf("%s: open = %v, want %v", name, len(got) == 1, tc.open)
+		}
+	}
+}
+
+func TestOpenUnitsNamesMissingKinds(t *testing.T) {
+	units := []Unit{{Line: 10, End: 20, State: StatePart, Disposition: DispositionNoOp,
+		Matter: Matter{Declared: true, Kinds: []string{"case", "pitfall"}}}}
+	got := OpenUnits(units, []MatterRow{{Kind: "pitfall", Range: Range{Start: 12, End: 13}}})
+	if len(got) != 1 || !reflect.DeepEqual(got[0].Missing, []string{"case"}) {
+		t.Errorf("open = %+v, want one unit missing case", got)
+	}
+}

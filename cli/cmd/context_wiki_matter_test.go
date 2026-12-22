@@ -117,3 +117,31 @@ func TestWikiCoverageMatterRefusals(t *testing.T) {
 	writeCtxDoc(t, "matter.yaml", "L9: none\n")
 	shouldExitWithCode(t, 1, func() string { return matterRun(t, "--matter", "matter.yaml") })
 }
+
+func TestWikiCoverageLintsOwedPartAndOpenMatter(t *testing.T) {
+	matterFixture(t)
+	matterRun(t, "--write", "--matter", "matter.yaml", "--dispositions", "dispositions.yaml")
+	out, _ := aliasLint(t)
+	for _, want := range []string{
+		`L15 "Beta" has no package row for declared matter case`,
+		`L20 "Gamma" has no package row for declared matter case`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("lint is missing %q:\n%s", want, out)
+		}
+	}
+	// Beta is PART only because its matter is missing: it is reported once, as matter.
+	if strings.Contains(out, "as PART with content still owed") {
+		t.Errorf("lint double-reports a unit whose only gap is matter:\n%s", out)
+	}
+}
+
+func TestWikiCoverageLintsOwedPart(t *testing.T) {
+	setupContextProject(t)
+	writeCovRunFixture(t)
+	matterRun(t, "--write")
+	out, _ := aliasLint(t)
+	if !strings.Contains(out, "1 unit(s) as PART with content still owed") {
+		t.Errorf("lint is missing the owed PART warning:\n%s", out)
+	}
+}

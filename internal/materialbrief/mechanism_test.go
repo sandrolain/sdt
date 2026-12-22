@@ -229,3 +229,61 @@ func TestVerifySourcesDetectsDataThatDriftedFromTheCase(t *testing.T) {
 		t.Fatalf("drifted expected answer must be reported, got:\n%s", got)
 	}
 }
+
+const quotationsBlock = "quotations:\n  - claim: architecture/subdomain#c-4b67mngu\n    quote: il core differenzia\n    author: Eric Evans\n    span: refs/x@abc1234:1-2\n"
+
+func TestBriefQuotationsNameAClaimSourceAndAnAuthor(t *testing.T) {
+	withQuotation := func(s string) string {
+		return strings.Replace(s, "explanations:\n", quotationsBlock+"explanations:\n", 1)
+	}
+	if err := decodeCase(t, withQuotation); err != nil {
+		t.Fatalf("a quotation of a claim source must decode: %v", err)
+	}
+	err := decodeCase(t, func(s string) string {
+		return strings.Replace(withQuotation(s), "author: Eric Evans", "author: \"\"", 1)
+	})
+	if err == nil || !strings.Contains(err.Error(), "quotations[0] must state claim, quote, author and span") {
+		t.Fatalf("a quotation without an author must be refused, got %v", err)
+	}
+	err = decodeCase(t, func(s string) string {
+		return strings.Replace(withQuotation(s), "claim: architecture/subdomain#c-4b67mngu", "claim: architecture/subdomain#c-zzzzzzzz", 1)
+	})
+	if err == nil || !strings.Contains(err.Error(), "quotations[0] claim") {
+		t.Fatalf("a quotation of a claim outside the brief must be refused, got %v", err)
+	}
+}
+
+func TestVerifySourcesReportsChangedAndRemovedQuotations(t *testing.T) {
+	b := briefWithCaseVersion(t, "cccccccccccc")
+	b.Quotations = []Quotation{{Claim: "architecture/subdomain#c-4b67mngu", Quote: "il core differenzia", Author: "Eric Evans", Span: "refs/x@abc1234:1-2"}}
+	l := lookups()
+	l.Quotations = func(string) []Quotation { return b.Quotations }
+	if got := b.VerifySources(l); len(got) != 0 {
+		t.Fatalf("an identical quotation must pass, got %v", got)
+	}
+	l.Quotations = func(string) []Quotation {
+		return []Quotation{{Claim: "architecture/subdomain#c-4b67mngu", Quote: "il core differenzia molto", Author: "Eric Evans", Span: "refs/x@abc1234:1-2"}}
+	}
+	want := "quotation architecture/subdomain#c-4b67mngu is no longer held identically by the page"
+	if got := strings.Join(b.VerifySources(l), "\n"); !strings.Contains(got, want) {
+		t.Fatalf("a reworded quotation must be reported, got %v", got)
+	}
+	l.Quotations = func(string) []Quotation { return nil }
+	if got := strings.Join(b.VerifySources(l), "\n"); !strings.Contains(got, want) {
+		t.Fatalf("a removed quotation must be reported, got %v", got)
+	}
+	l.Quotations = nil
+	if got := b.VerifySources(l); len(got) != 0 {
+		t.Fatalf("a nil quotation lookup cannot check, got %v", got)
+	}
+}
+
+func TestOldBriefWithoutQuotationsStillVerifies(t *testing.T) {
+	l := lookups()
+	l.Quotations = func(string) []Quotation {
+		return []Quotation{{Claim: "architecture/subdomain#c-4b67mngu", Quote: "x", Author: "a", Span: "s"}}
+	}
+	if got := briefWithCaseVersion(t, "cccccccccccc").VerifySources(l); len(got) != 0 {
+		t.Fatalf("a brief without quotations must verify, got %v", got)
+	}
+}

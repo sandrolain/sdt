@@ -2,6 +2,7 @@ package materialbrief
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -19,6 +20,8 @@ type Lookups struct {
 	Claim func(page, claimID string) (ClaimFields, bool)
 	// Case resolves a `cases/<unit>#<case-id>` reference, or false when it is gone.
 	Case func(ref string) (CaseFields, bool)
+	// Quotations returns the quotations the page holds now; nil means they cannot be checked.
+	Quotations func(page string) []Quotation
 }
 
 // CaseFields is what a brief needs to know about one live teaching case.
@@ -63,6 +66,14 @@ func (b Brief) VerifySources(l Lookups) []string {
 			findings = append(findings, fmt.Sprintf("%s source %s: the claim carries no such field any more", s.Kind, s.Ref))
 		} else if want != s.Version {
 			findings = append(findings, fmt.Sprintf("%s source %s is stale: pinned %s, live %s", s.Kind, s.Ref, s.Version, want))
+		}
+	}
+	if l.Quotations != nil {
+		for _, q := range b.Quotations {
+			page, _, _ := strings.Cut(q.Claim, "#")
+			if !slices.Contains(l.Quotations(page), q) {
+				findings = append(findings, fmt.Sprintf("quotation %s is no longer held identically by the page", q.Claim))
+			}
 		}
 	}
 	for i, d := range b.ExerciseData {

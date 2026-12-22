@@ -362,3 +362,21 @@ func TestWikiCoverageDispositionsDryRunWritesNothing(t *testing.T) {
 		t.Error("dry run wrote the page")
 	}
 }
+
+func TestWikiCoverageOpenUnits(t *testing.T) {
+	setupContextProject(t)
+	writeCovRunFixture(t)
+	// Beta is PART with its gap owed and Gamma is GAP: both are open.
+	if out := matterRun(t); !strings.Contains(out, "open: 2") {
+		t.Errorf("coverage is missing the open count:\n%s", out)
+	}
+	if out := string(execute(t, contextWikiAuditCmd, nil, "sources/book", "--artifact", "refs/converted/book-abcdef123456.md")); !strings.Contains(out, "open: 2") {
+		t.Errorf("audit is missing the open count:\n%s", out)
+	}
+	// Dispositioned no-op, the same units are closed: a fully closed run has none.
+	writeCtxDoc(t, "dispositions.yaml", "L15: no-op\nL20: no-op\n")
+	matterRun(t, "--write", "--dispositions", "dispositions.yaml")
+	if out := matterRun(t); !strings.Contains(out, "open: 0") {
+		t.Errorf("a closed run still reports open units:\n%s", out)
+	}
+}

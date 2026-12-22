@@ -279,3 +279,21 @@ func warnings(all []Issue) []Issue {
 	}
 	return out
 }
+
+func TestActivePackageNamesUnrecordedClaims(t *testing.T) {
+	// c-bbbbbbbb is on the page and used by a case row, but the map does not record it.
+	c := strings.Replace(pkg("", goodMatter, goodSeed), "claims: {c-aaaaaaaa: d1, c-bbbbbbbb: d2}", "claims: {c-aaaaaaaa: d1}", 1)
+	want := "c-bbbbbbbb used by the package are not recorded in `claims`: run `sdt context teaching claims architecture/aggregate --write`"
+	if got := messages(check(t, c)); !strings.Contains(got, want) {
+		t.Errorf("want %q, got:\n%s", want, got)
+	}
+	draft := strings.Replace(c, "status: active", "status: draft", 1)
+	if got := messages(check(t, draft)); strings.Contains(got, "not recorded") {
+		t.Errorf("a draft is not judged: %s", got)
+	}
+	// A claim the page does not hold is reported as missing, not as unrecorded.
+	ghost := strings.Replace(c, "| m2 | case | c-bbbbbbbb", "| m2 | case | c-cccccccc", 1)
+	if got := messages(check(t, ghost)); strings.Contains(got, "not recorded") {
+		t.Errorf("a claim the page lacks is reported elsewhere: %s", got)
+	}
+}

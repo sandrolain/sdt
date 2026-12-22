@@ -44,13 +44,17 @@ type Seed struct {
 	Distractor string `json:"distractor,omitempty" yaml:"distractor,omitempty"`
 	RootedIn   string `json:"rooted_in,omitempty" yaml:"rooted_in,omitempty"`
 	Stale      bool   `json:"stale,omitempty" yaml:"stale,omitempty"`
+	// Unrecorded marks a seed whose claim the package's `claims` map does not record.
+	Unrecorded bool `json:"unrecorded,omitempty" yaml:"unrecorded,omitempty"`
 }
 
-// Case is a shared case as one matter row uses it. Missing marks a row that
-// points at a case no document holds.
+// Case is a shared case as one matter row uses it. Status is the status of the
+// case document that holds it. Missing marks a row that points at a case no
+// document holds.
 type Case struct {
 	Ref         string `json:"ref" yaml:"ref"`
 	Shows       string `json:"shows" yaml:"shows"`
+	Status      string `json:"status,omitempty" yaml:"status,omitempty"`
 	Digest      string `json:"digest,omitempty" yaml:"digest,omitempty"`
 	Mechanism   string `json:"mechanism,omitempty" yaml:"mechanism,omitempty"`
 	Changed     string `json:"changed,omitempty" yaml:"changed,omitempty"`
@@ -137,7 +141,8 @@ func viewRows(d *Doc, stale []string) []Row {
 func viewSeeds(d *Doc, stale []string) []Seed {
 	var out []Seed
 	for _, r := range tableRows(d, "Item seeds", SeedColumns) {
-		out = append(out, Seed{ID: r[0], Claim: r[1], Type: r[2], Prompt: r[3], Expected: r[4], Rubric: r[5], Distractor: r[6], RootedIn: r[7], Stale: slices.Contains(stale, r[1])})
+		_, recorded := d.Claims[r[1]]
+		out = append(out, Seed{ID: r[0], Claim: r[1], Type: r[2], Prompt: r[3], Expected: r[4], Rubric: r[5], Distractor: r[6], RootedIn: r[7], Stale: slices.Contains(stale, r[1]), Unrecorded: !recorded})
 	}
 	return out
 }
@@ -170,7 +175,7 @@ func viewCase(doc, id, shows string, env Env) Case {
 		}
 		f := entry.fields
 		c = Case{
-			Ref: c.Ref, Shows: shows,
+			Ref: c.Ref, Shows: shows, Status: parsed.Status,
 			Mechanism: f["mechanism preserved"], Changed: f["changed"], Span: f["span"],
 			Decision: f["decision"], Information: f["information"], Stop: f["stop"],
 			Data: f["data"], Expected: f["expected"], Epilogue: f["epilogue"],

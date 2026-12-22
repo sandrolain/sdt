@@ -193,6 +193,16 @@ func parseMatterEntry(value any) (distill.Matter, error) {
 	return m, m.Validate(contextteaching.MatterKinds)
 }
 
+// lintOpenMatter names each unit whose declared matter no package row covers.
+func lintOpenMatter(b *wikiIssueBuilder, path string, open []distill.OpenUnit) {
+	for _, o := range open {
+		if len(o.Missing) == 0 {
+			continue
+		}
+		b.add(path, ctxLintWarning, "L%d %q has no package row for declared matter %s: add the package row, or declare the kind dropped with a reason", o.Unit.Line, o.Unit.Title, strings.Join(o.Missing, ", "))
+	}
+}
+
 // lintWikiMatter checks the matter half of a coverage record: a malformed block,
 // undeclared units, pages without a package and counters that no longer match.
 func lintWikiMatter(b *wikiIssueBuilder, pages []*contextwiki.Page) {
@@ -219,6 +229,7 @@ func lintWikiMatter(b *wikiIssueBuilder, pages []*contextwiki.Page) {
 		for _, page := range report.Unpackaged {
 			b.add(p.Path, ctxLintWarning, "%s has no teaching package: the run is incomplete", page)
 		}
+		lintOpenMatter(b, p.Path, report.Open)
 		got := matterValues(report.Matter)
 		for _, k := range matterBlockKeys() {
 			if block[k] != got[k] {

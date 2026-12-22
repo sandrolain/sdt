@@ -237,6 +237,7 @@ func Check(d *Doc, env Env) []Issue {
 		add(Warning, "active package for concept %q: the wiki page does not exist", d.Concept)
 	}
 	issues = append(issues, checkStale(d, pageClaims, pageOK)...)
+	issues = append(issues, checkUnrecorded(d, pageClaims, pageOK)...)
 
 	matterIDs, mIssues := checkMatter(d, env)
 	issues = append(issues, mIssues...)
@@ -283,6 +284,34 @@ func checkStale(d *Doc, page map[string]string, pageOK bool) []Issue {
 		}
 	}
 	return issues
+}
+
+// checkUnrecorded warns an active package whose rows or seeds rest on a page
+// claim its `claims` map does not record: nothing would notice it moving.
+// A claim the page does not hold is reported by checkStale or the row check.
+func checkUnrecorded(d *Doc, page map[string]string, pageOK bool) []Issue {
+	if d.Status != StatusActive || !pageOK {
+		return nil
+	}
+	used := map[string]bool{}
+	for _, r := range tableRows(d, "Matter", MatterColumns) {
+		used[r[2]] = true
+	}
+	for _, r := range tableRows(d, "Item seeds", SeedColumns) {
+		used[r[1]] = true
+	}
+	var missing []string
+	for id := range used {
+		_, recorded := d.Claims[id]
+		if _, held := page[id]; held && !recorded {
+			missing = append(missing, id)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	slices.Sort(missing)
+	return []Issue{{Warning, fmt.Sprintf("claim(s) %s used by the package are not recorded in `claims`: run `sdt context teaching claims %s --write`", strings.Join(missing, ", "), d.Concept)}}
 }
 
 func checkMatter(d *Doc, env Env) (ids map[string]bool, issues []Issue) {

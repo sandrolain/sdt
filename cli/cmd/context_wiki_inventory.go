@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sandrolain/sdt/internal/contextwiki"
+	"github.com/sandrolain/sdt/internal/distill"
 	"github.com/sandrolain/sdt/internal/frontmatter"
 )
 
@@ -420,7 +421,7 @@ func buildInventoryIndexUpdate(notePath string, note inventoryNote, counts inven
 		return "", "", "", err
 	}
 	updated := pageBlock.ReplaceBody(pageContent, pageYAML)
-	updated, err = promoteIndexPage(updated, counts)
+	updated, err = promoteIndexPage(updated, pagePath, counts)
 	if err != nil {
 		return "", "", "", err
 	}
@@ -428,11 +429,12 @@ func buildInventoryIndexUpdate(notePath string, note inventoryNote, counts inven
 }
 
 // promoteIndexPage turns a draft page active only when the page's own coverage
-// record and the note's pending count both say the run is closed.
-func promoteIndexPage(content string, counts inventoryCounts) (string, error) {
+// record, the note's pending count and every unit of the artifact say the run
+// is closed.
+func promoteIndexPage(content, pagePath string, counts inventoryCounts) (string, error) {
 	fm, _ := contextwiki.SplitFrontmatter(content)
 	cov, present, err := contextwiki.CoverageBlock(fm)
-	if err != nil || !present || cov.Gap != 0 || counts.Pending != 0 {
+	if err != nil || !present || cov.Gap != 0 || counts.Pending != 0 || indexPageOpen(content, pagePath) {
 		return content, nil
 	}
 	block, err := frontmatter.Parse(content)
@@ -448,6 +450,23 @@ func promoteIndexPage(content string, counts inventoryCounts) (string, error) {
 		return "", err
 	}
 	return block.ReplaceBody(content, newYAML), nil
+}
+
+// indexPageOpen reports whether a unit of the page's artifact is still owed. The
+// coverage report decides; a page naming no artifact, or whose report cannot be
+// built, falls back to its PART · gap rows in ## Structure.
+func indexPageOpen(content, pagePath string) bool {
+	if artifact := coverageArtifactRef(contextwiki.ParseContent(content, pagePath, "")); artifact != "" {
+		if report, _, _, err := buildCoverageReport(contextWikiCoverageCmd, pagePath, artifact); err == nil {
+			return len(report.Open) > 0
+		}
+	}
+	for _, row := range structureRows([]byte(content)) {
+		if row.state == distill.StatePart && row.disposition == distill.DispositionGap {
+			return true
+		}
+	}
+	return false
 }
 
 // syncInventoryNote repairs one note's counters and, with syncIndex, the index

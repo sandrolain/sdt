@@ -7,6 +7,9 @@ import (
 	"unicode"
 
 	"github.com/sandrolain/sdt/internal/contextwiki"
+	"github.com/sandrolain/sdt/internal/materialbrief"
+	"github.com/yuin/goldmark/v2/ast"
+	"github.com/yuin/goldmark/v2/parser"
 )
 
 // Decision 0060: a wiki page may quote its source explicitly, in its `## Quotations`
@@ -34,10 +37,7 @@ func quotationTable(body string) (rows [][]string, found bool) {
 		case in && strings.HasPrefix(t, "## "):
 			in = false
 		case in && strings.HasPrefix(t, "|"):
-			cells := strings.Split(strings.Trim(t, "|"), "|")
-			for i := range cells {
-				cells[i] = strings.TrimSpace(cells[i])
-			}
+			cells := quotationCells(t)
 			if quotationHeaderOrRule(cells) {
 				continue
 			}
@@ -45,6 +45,29 @@ func quotationTable(body string) (rows [][]string, found bool) {
 		}
 	}
 	return rows, found
+}
+
+// quotationCells splits a table row on its unescaped pipes; `\|` is a pipe in the cell.
+func quotationCells(row string) []string {
+	row = strings.TrimPrefix(row, "|")
+	if strings.HasSuffix(row, "|") && !strings.HasSuffix(row, `\|`) {
+		row = row[:len(row)-1]
+	}
+	var cells []string
+	var cell strings.Builder
+	for i := 0; i < len(row); i++ {
+		switch {
+		case row[i] == '\\' && i+1 < len(row) && row[i+1] == '|':
+			cell.WriteByte('|')
+			i++
+		case row[i] == '|':
+			cells = append(cells, strings.TrimSpace(cell.String()))
+			cell.Reset()
+		default:
+			cell.WriteByte(row[i])
+		}
+	}
+	return append(cells, strings.TrimSpace(cell.String()))
 }
 
 func quotationHeaderOrRule(cells []string) bool {
@@ -59,9 +82,65 @@ func quotationHeaderOrRule(cells []string) bool {
 	return true
 }
 
+// pageQuotations returns the well-formed rows of a page's `## Quotations` table as the brief
+// quotations of `page#claim`. A row of the wrong width, or whose quote is not in quotation
+// marks, is skipped: the wiki lint reports it.
+func pageQuotations(body, page string) []materialbrief.Quotation {
+	rows, _ := quotationTable(body)
+	var out []materialbrief.Quotation
+	for _, r := range rows {
+		if len(r) != quotationColumns {
+			continue
+		}
+		quote, marked := quotationMarked(r[1])
+		if !marked {
+			continue
+		}
+		out = append(out, materialbrief.Quotation{Claim: page + "#" + r[0], Quote: quote, Author: r[2], Span: r[3]})
+	}
+	return out
+}
+
 // quotationText normalises curly marks and spacing, so only the words are compared.
 func quotationText(s string) string {
 	return strings.Join(strings.Fields(quotationReplacer.Replace(s)), " ")
+}
+
+// quotationPlain returns the text markdown shows: emphasis markers, links
+// destinations and escapes are dropped, code and link text stay, and line
+// breaks and blocks become spaces.
+func quotationPlain(md string) string {
+	src := []byte(md)
+	var sb strings.Builder
+	var walk func(n ast.Node)
+	walk = func(n ast.Node) {
+		switch v := n.(type) {
+		case *ast.Text:
+			sb.WriteString(v.Value.Value(src))
+			if v.SoftLineBreak() || v.HardLineBreak() {
+				sb.WriteString(" ")
+			}
+			return
+		case *ast.CodeSpan:
+			sb.WriteString(v.Value.Value(src))
+			return
+		case *ast.CodeBlock:
+			for _, seg := range v.Source() {
+				sb.Write(src[seg.Start:seg.Stop])
+				sb.WriteString(" ")
+			}
+			return
+		}
+		for c := n.FirstChild(); c != nil; c = c.NextSibling() {
+			walk(c)
+		}
+		switch n.(type) {
+		case *ast.Paragraph, *ast.Heading, *ast.ListItem, *ast.Blockquote, *ast.CodeBlock:
+			sb.WriteString(" ")
+		}
+	}
+	walk(parser.New().Parse(src))
+	return quotationText(sb.String())
 }
 
 // quotationMarked returns the text between the marks that enclose a quote cell.
@@ -132,7 +211,11 @@ func quotationFindings(body string, claimIDs map[string]bool, read func(ref stri
 		if why == "" {
 			out = append(out, fmt.Sprintf("quotation %d gives no reason: say what rewording would lose", n))
 		}
-		if w := len(strings.Fields(quote)); w > quotationMaxWords {
+		plain := quotationPlain(quote)
+		if plain == "" {
+			plain = quote // markup alone renders to nothing, which would match any text
+		}
+		if w := len(strings.Fields(plain)); w > quotationMaxWords {
 			out = append(out, fmt.Sprintf("quotation %d runs to %d words, at most %d", n, w, quotationMaxWords))
 		}
 		switch {
@@ -143,15 +226,16 @@ func quotationFindings(body string, claimIDs map[string]bool, read func(ref stri
 			out = append(out, fmt.Sprintf("quotation %d is not in quotation marks", n))
 			continue
 		}
-		if msg := quotationInSpan(n, quote, span, read); msg != "" {
+		if msg := quotationInSpan(n, quote, plain, span, read); msg != "" {
 			out = append(out, msg)
 		}
 	}
 	return out
 }
 
-// quotationInSpan checks that the quotation is a run of the cited lines.
-func quotationInSpan(n int, quote, span string, read func(string) ([]string, bool)) string {
+// quotationInSpan checks that the quotation is a run of the cited lines, either
+// as rendered (plain) or as raw markdown (quote).
+func quotationInSpan(n int, quote, plain, span string, read func(string) ([]string, bool)) string {
 	m := citationSpanRegexp.FindStringSubmatch(span)
 	if m == nil {
 		return fmt.Sprintf("quotation %d: the span must name its lines (refs/<file>@<sha>:<from>-<to>)", n)
@@ -168,7 +252,9 @@ func quotationInSpan(n int, quote, span string, read func(string) ([]string, boo
 	if !ok || first < 1 || last < first || last > len(lines) {
 		return fmt.Sprintf("quotation %d: cited lines %s:%d-%d cannot be read", n, m[1], first, last)
 	}
-	if !containsWholeWords(quotationText(strings.Join(lines[first-1:last], " ")), quote) {
+	cited := lines[first-1 : last]
+	if !containsWholeWords(quotationPlain(strings.Join(cited, "\n")), plain) &&
+		!containsWholeWords(quotationText(strings.Join(cited, " ")), quote) {
 		return fmt.Sprintf("quotation %d: the text was not found in the cited lines %s:%d-%d", n, m[1], first, last)
 	}
 	return ""

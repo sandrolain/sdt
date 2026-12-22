@@ -749,9 +749,24 @@ func lintWikiCoverage(b *wikiIssueBuilder, pages []*contextwiki.Page) {
 				if msg := coverageMismatch(c, report.Counts); msg != "" {
 					b.add(p.Path, ctxLintWarning, "%s", msg)
 				}
+				if n := owedPartCount(report.Open); n > 0 {
+					b.add(p.Path, ctxLintWarning, "coverage leaves %d unit(s) as PART with content still owed: cite the rest of each, or disposition them no-op or not-conceptual", n)
+				}
 			}
 		}
 	}
+}
+
+// owedPartCount counts the PART units still owed text. A unit whose matter is
+// missing is reported by lintWikiMatter, so it is left out here.
+func owedPartCount(open []distill.OpenUnit) int {
+	n := 0
+	for _, o := range open {
+		if o.Unit.State == distill.StatePart && len(o.Missing) == 0 {
+			n++
+		}
+	}
+	return n
 }
 
 // coverageMismatch names the disagreement between a page's coverage block and

@@ -112,6 +112,7 @@ Examples:
 			fmt.Fprintf(&b, "claims: %d\n", audit.Claims)
 			fmt.Fprintf(&b, "inventory: %s\n", audit.Inventory)
 			fmt.Fprintf(&b, "orphans: %d\n", audit.Orphans)
+			fmt.Fprintf(&b, "open: %d\n", len(audit.Open))
 			for _, f := range audit.InventoryFindings {
 				fmt.Fprintf(&b, "  - %s\n", f)
 			}

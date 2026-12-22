@@ -208,6 +208,16 @@ func materialBriefLookups(root string) materialbrief.Lookups {
 			c, ok := contextteaching.LookupCase(ref, teachingLintEnv{root: root})
 			return materialbrief.CaseFields{Digest: c.Digest, Data: c.Data, Expected: c.Expected}, ok
 		},
+		Quotations: func(page string) []materialbrief.Quotation {
+			if err != nil || wiki == nil {
+				return nil
+			}
+			p := wiki.Resolve(page)
+			if p == nil {
+				return nil
+			}
+			return pageQuotations(p.Body, page)
+		},
 	}
 }
 
