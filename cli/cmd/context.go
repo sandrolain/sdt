@@ -242,7 +242,7 @@ the derived indexes.
 
   new · edit · set · unset · get · touch    create a document, edit its frontmatter or body
   rename · rm · clean                       move, retire or discard one
-  list · worklog · search · map · status · resume     worklog reports, corpus contents and execution state
+  list · worklog · search · eval · map · status · resume     worklog reports, corpus contents and execution state
   path · template · docs · migrate-dirs     a document path, a type contract, command docs, storage migration
   doctor · verify · refresh · roles         health, contract, rerender, generated role assets
   task · check · checklist · close · deprecate
@@ -364,6 +364,9 @@ func init() {
 	contextSearchCmd.Flags().Bool("all", false, "Include superseded/archived documents")
 	contextSearchCmd.Flags().Bool("semantic", false, "Fuse lexical with semantic (embeddings) via RRF; degrades to lexical if unavailable")
 	contextSearchCmd.Flags().String("semantic-model", "", "Embedding model for --semantic (default BASE8M)")
+	contextEvalCmd.Flags().String("mode", contextEvalModeBoth, "Ranking mode: lexical, semantic or both")
+	contextEvalCmd.Flags().Bool("all", false, "Include superseded/archived documents, as in search; floors are not checked")
+	contextEvalCmd.Flags().String("semantic-model", "", "Embedding model for semantic evaluation (default BASE8M)")
 	contextShowCmd.Flags().String("section", "", "Print only the section with this id/heading")
 	contextShowCmd.Flags().String("lines", "", "Print only this line range (from:to, 1-based)")
 
@@ -426,6 +429,6 @@ func init() {
 	addCascadeFlag(contextTaskReviewCmd)
 
 	contextTaskCmd.AddCommand(contextTaskListCmd, contextTaskAddCmd, contextTaskDoneCmd, contextTaskBlockCmd, contextTaskWipCmd, contextTaskReviewCmd, contextTaskProgressCmd, contextDeviationCmd, contextTaskClaimCmd, contextTaskReleaseCmd)
-	contextCmd.AddCommand(contextPathCmd, contextNewCmd, contextListCmd, contextWorklogCmd, contextTaskCmd, contextCheckCmd, contextChecklistCmd, contextTouchCmd, contextCloseCmd, contextReindexCmd, contextLintCmd, contextResumeCmd, contextStatusCmd, contextBudgetCmd, contextDeprecateCmd, contextRmCmd, contextCleanCmd, contextTemplateCmd, contextSearchCmd, contextShowCmd, contextUIDCmd, contextRelationsCmd, contextMemoCmd, contextTodoCmd)
+	contextCmd.AddCommand(contextPathCmd, contextNewCmd, contextListCmd, contextWorklogCmd, contextTaskCmd, contextCheckCmd, contextChecklistCmd, contextTouchCmd, contextCloseCmd, contextReindexCmd, contextLintCmd, contextResumeCmd, contextStatusCmd, contextBudgetCmd, contextDeprecateCmd, contextRmCmd, contextCleanCmd, contextTemplateCmd, contextSearchCmd, contextEvalCmd, contextShowCmd, contextUIDCmd, contextRelationsCmd, contextMemoCmd, contextTodoCmd)
 	rootCmd.AddCommand(contextCmd)
 }
