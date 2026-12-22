@@ -36,36 +36,30 @@ func benchCorpus(b *testing.B, n int) (string, []*mdindex.Entry) {
 	return root, res.Manifest.EntriesSorted()
 }
 
-func benchEntriesIDs(entries []*mdindex.Entry) []string {
-	out := make([]string, 0, len(entries))
-	for _, e := range entries {
-		out = append(out, e.ID)
-	}
-	return out
-}
-
 // BenchmarkStoreRebuildFresh measures a full on-disk build from entries.
 func BenchmarkStoreRebuildFresh(b *testing.B) {
 	root, entries := benchCorpus(b, 200)
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if err := RebuildStore(root, entries, benchEntriesIDs(entries), nil); err != nil {
+		if err := RebuildStore(root, entries); err != nil {
 			b.Fatal(err)
 		}
 	}
 }
 
-// BenchmarkStoreRebuildIncremental measures the delta path: one doc changed
-// and one removed against an existing base store.
+// BenchmarkStoreRebuildIncremental measures the delta path: one doc removed and
+// added back against an existing base store, two deltas per iteration.
 func BenchmarkStoreRebuildIncremental(b *testing.B) {
 	root, entries := benchCorpus(b, 200)
-	if err := RebuildStore(root, entries, benchEntriesIDs(entries), nil); err != nil {
+	if err := RebuildStore(root, entries); err != nil {
 		b.Fatal(err)
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		last := entries[len(entries)-1].ID
-		if err := RebuildStore(root, entries, []string{entries[0].ID}, []string{last}); err != nil {
+		if err := RebuildStore(root, entries[:len(entries)-1]); err != nil {
+			b.Fatal(err)
+		}
+		if err := RebuildStore(root, entries); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -74,7 +68,7 @@ func BenchmarkStoreRebuildIncremental(b *testing.B) {
 // BenchmarkStoreOpen measures opening the store read-only for serving.
 func BenchmarkStoreOpen(b *testing.B) {
 	root, entries := benchCorpus(b, 200)
-	if err := RebuildStore(root, entries, benchEntriesIDs(entries), nil); err != nil {
+	if err := RebuildStore(root, entries); err != nil {
 		b.Fatal(err)
 	}
 	b.ResetTimer()

@@ -71,7 +71,7 @@ func ctxBuildSearchIndex(cmd *cobra.Command) *search.Index {
 	exitWithError(cmd, err)
 	refresh, err := mdindex.EnsureFresh(root)
 	exitWithError(cmd, err)
-	ix, err := search.LoadOrRebuild(root, refresh.Manifest.EntriesSorted(), refresh.Changed, refresh.Removed)
+	ix, err := search.LoadOrRebuild(root, refresh.Manifest.EntriesSorted())
 	exitWithError(cmd, err)
 	ctxSearchIndex = ix
 	ctxSearchRefresh = refresh

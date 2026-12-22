@@ -20,7 +20,7 @@ func (s *server) loadSearch() error {
 		return err
 	}
 	s.rebuildDerived(refresh.Manifest)
-	ix, err := search.LoadOrRebuild(s.root, refresh.Manifest.EntriesSorted(), refresh.Changed, refresh.Removed)
+	ix, err := search.LoadOrRebuild(s.root, refresh.Manifest.EntriesSorted())
 	if err != nil {
 		return err
 	}
@@ -42,7 +42,7 @@ func (s *server) rebuildSearch(paths []string) {
 		return
 	}
 	s.rebuildDerived(refresh.Manifest)
-	ix, err := search.LoadOrRebuild(s.root, refresh.Manifest.EntriesSorted(), refresh.Changed, refresh.Removed)
+	ix, err := search.LoadOrRebuild(s.root, refresh.Manifest.EntriesSorted())
 	if err != nil {
 		slog.Warn("sdtviewer: search rebuild failed", "err", err)
 		return

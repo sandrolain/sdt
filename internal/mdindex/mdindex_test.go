@@ -335,6 +335,26 @@ func TestRefreshLockSingleWriter(t *testing.T) {
 	release2()
 }
 
+func TestRefreshLockIgnoresLeftoverFile(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, CacheDir, "refresh.lock")
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	// A file left by a process that died without releasing the lock.
+	if err := os.WriteFile(path, []byte("2020-01-01T00:00:00Z\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	release, ok := RefreshLock(root)
+	if !ok {
+		t.Fatal("a leftover lock file must not block the lock")
+	}
+	release()
+	if _, err := os.Stat(path); err != nil {
+		t.Errorf("release must keep the lock file (removing it is a race): %v", err)
+	}
+}
+
 func TestEntriesSortedAndFacetsNilSafe(t *testing.T) {
 	m := &Manifest{Entries: map[string]*Entry{
 		"context/b.md": {ID: "context/b.md"},

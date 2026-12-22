@@ -293,7 +293,7 @@ func wikiMatchIndex() (*search.Index, error) {
 	if err != nil {
 		return nil, err
 	}
-	return search.LoadOrRebuild(root, refresh.Manifest.EntriesSorted(), refresh.Changed, refresh.Removed)
+	return search.LoadOrRebuild(root, refresh.Manifest.EntriesSorted())
 }
 
 // wikiUnitMatches ranks the pages under prefix for one unit and returns at most

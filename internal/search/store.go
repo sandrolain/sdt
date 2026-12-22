@@ -9,6 +9,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/blevesearch/bleve/v2"
 	"github.com/blevesearch/bleve/v2/util"
@@ -20,22 +22,33 @@ import (
 const storeDir = "bleve"
 
 // storeMetaVersion invalidates stored meta when the meta schema changes.
-const storeMetaVersion = 1
+const storeMetaVersion = 2
 
-// storeMetaFile is the sidecar holding the store schema guard, next to the
-// store directory under .sdt/cache.
+// storeBatchSize is how many documents a fresh build writes at once: one write
+// per document costs a disk sync each.
+const storeBatchSize = 200
+
+// storeLockWait is how long a search waits for another process to finish writing
+// the store: shorter than indexing a large corpus in memory.
+var storeLockWait = 3 * time.Second
+
+// storeMetaFile is the sidecar holding the store schema guard and the document
+// set the store holds, next to the store directory under .sdt/cache.
 var storeMetaFile = filepath.Join(mdindex.CacheDir, "bleve.meta.json")
 
-// storeMeta is the version/schema guard written beside the store. A mismatch
-// against the current mapping means the store must be rebuilt, never migrated.
+// storeMeta is the version/schema guard written beside the store, plus what the
+// store really holds: entry ID -> the mdindex Entry.Hash it was indexed from. A
+// mismatch against the current mapping means the store must be rebuilt, never
+// migrated.
 type storeMeta struct {
-	Version int    `json:"version"`
-	Schema  string `json:"schema"`
+	Version int               `json:"version"`
+	Schema  string            `json:"schema"`
+	Docs    map[string]string `json:"docs"`
 }
 
-// Sentinels the callers branch on. ErrNoStore means no usable store exists
-// (callers fall back to an in-memory build); ErrStoreBusy means the single
-// writer lock was not acquired (callers proceed read-only on the last store).
+// Sentinels the callers branch on. ErrNoStore means no usable store exists or
+// the stored one is outdated (callers fall back to an in-memory build);
+// ErrStoreBusy means the single writer lock was not acquired.
 var (
 	ErrNoStore   = errors.New("search: no persistent store")
 	ErrStoreBusy = errors.New("search: store write locked")
@@ -81,8 +94,10 @@ func loadStoreMeta(root string) (*storeMeta, error) {
 	return &m, nil
 }
 
-func saveStoreMeta(root, schema string) error {
-	data, err := json.MarshalIndent(storeMeta{Version: storeMetaVersion, Schema: schema}, "", "  ")
+// saveStoreMeta records the schema guard and the document set of the store it
+// describes. It is written after the store directory is swapped into place.
+func saveStoreMeta(root, schema string, docs map[string]string) error {
+	data, err := json.MarshalIndent(storeMeta{Version: storeMetaVersion, Schema: schema, Docs: docs}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -94,31 +109,69 @@ func saveStoreMeta(root, schema string) error {
 	return os.Rename(tmp, path)
 }
 
-// LoadOrRebuild returns a serving index backed by the persistent store, using
-// the manifest scan (already refreshed by the caller) as the change signal.
-//
-//   - no deltas + fresh store ⇒ serve the store read-only (fast open);
-//   - deltas reported ⇒ incrementally update the store first (best-effort);
-//   - a busy/failing store write keeps the last store serving read-only;
-//   - a missing or unusable store (absent/corrupt/schema change) is rebuilt
-//     once; a second failure degrades to the in-memory build, never fatal.
+// usableMeta returns the stored meta when the store can serve as a base: the
+// schema guard matches the current mapping and the store directory opens. Any
+// other state returns nil, meaning the store must be rebuilt from scratch.
+func usableMeta(root string) (*storeMeta, error) {
+	meta, err := loadStoreMeta(root)
+	if err != nil || meta == nil {
+		return nil, err
+	}
+	fp, err := storeSchemaFingerprint()
+	if err != nil {
+		return nil, err
+	}
+	if fp != meta.Schema {
+		return nil, nil
+	}
+	idx, err := bleve.OpenUsing(StorePath(root), map[string]interface{}{"read_only": true})
+	if err != nil {
+		return nil, nil // missing or corrupt store: rebuild
+	}
+	//nolint:errcheck // read-only probe; nothing to flush
+	idx.Close()
+	return meta, nil
+}
+
+// storeDelta compares entries with what the store holds: changed are the IDs
+// missing from the store or whose hash differs, removed are the IDs the store
+// holds that no entry carries. A nil meta yields a full build (every entry).
+func storeDelta(meta *storeMeta, entries []*mdindex.Entry) (changed, removed []string) {
+	var docs map[string]string
+	if meta != nil {
+		docs = meta.Docs
+	}
+	present := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		present[e.ID] = true
+		if h, ok := docs[e.ID]; !ok || h != e.Hash {
+			changed = append(changed, e.ID)
+		}
+	}
+	for id := range docs {
+		if !present[id] {
+			removed = append(removed, id)
+		}
+	}
+	return changed, removed
+}
+
+// LoadOrRebuild returns the serving index for entries (the manifest scan the
+// caller already refreshed). It first brings the persistent store up to date
+// with RebuildStore, which is a no-op when the store is current and best-effort
+// after a short wait on a busy lock. The store is served only when it then matches entries;
+// an outdated store is never served, the in-memory index built from entries is
+// returned instead.
 //
 // This is the single entry point CLI and viewer call to serve corpus search.
-func LoadOrRebuild(root string, entries []*mdindex.Entry, changed, removed []string) (*Index, error) {
-	stale := len(changed) > 0 || len(removed) > 0
-	if stale {
-		_ = RebuildStore(root, entries, changed, removed) //nolint:errcheck // busy ⇒ old store keeps serving
+func LoadOrRebuild(root string, entries []*mdindex.Entry) (*Index, error) {
+	deadline := time.Now().Add(storeLockWait)
+	for errors.Is(RebuildStore(root, entries), ErrStoreBusy) && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
 	}
-	ix, err := OpenStore(root, entries)
-	if err != ErrNoStore {
-		return ix, err
-	}
-	// No usable store: rebuild once (full when absent/corrupt/schema-changed),
-	// then serve it; a failing rebuild degrades to the in-memory build.
-	if rerr := RebuildStore(root, entries, nil, nil); rerr == nil {
-		if ix, oerr := OpenStore(root, entries); oerr == nil {
-			return ix, nil
-		}
+	// Busy or failed: OpenStore refuses an outdated store.
+	if ix, err := OpenStore(root, entries); err == nil {
+		return ix, nil
 	}
 	return NewFromEntries(entries)
 }
@@ -126,25 +179,18 @@ func LoadOrRebuild(root string, entries []*mdindex.Entry, changed, removed []str
 // OpenStore opens the persistent bleve store under <root>/.sdt/cache/bleve
 // read-only and returns a serving index whose documents come from the store.
 // entries supply the serving registry/sections (already on disk, never
-// re-indexed here). The store is only reused when its schema guard matches the
-// current mapping; otherwise it returns (nil, ErrNoStore) so the caller falls
-// back to an in-memory build.
+// re-indexed here). The store is only served when its schema guard matches the
+// current mapping and it holds exactly the documents of entries; otherwise it
+// returns (nil, ErrNoStore) so the caller falls back to an in-memory build.
 func OpenStore(root string, entries []*mdindex.Entry) (*Index, error) {
-	meta, err := loadStoreMeta(root)
+	meta, err := usableMeta(root)
 	if err != nil {
 		return nil, err
 	}
 	if meta == nil {
 		return nil, ErrNoStore
 	}
-	fp, err := storeSchemaFingerprint()
-	if err != nil {
-		return nil, err
-	}
-	if fp != meta.Schema {
-		return nil, ErrNoStore
-	}
-	if _, err := os.Stat(StorePath(root)); err != nil {
+	if changed, removed := storeDelta(meta, entries); len(changed)+len(removed) > 0 {
 		return nil, ErrNoStore
 	}
 	idx, err := bleve.OpenUsing(StorePath(root), map[string]interface{}{"read_only": true})
@@ -160,15 +206,24 @@ func OpenStore(root string, entries []*mdindex.Entry) (*Index, error) {
 	return ix, nil
 }
 
-// RebuildStore writes (or updates) the persistent store under
-// <root>/.sdt/cache/bleve, guarded by the single-writer lock and atomically
-// swapped into place. When a valid base store exists the update is incremental
-// (Index the changed docs, Delete the removed); otherwise the store is built
-// fresh from entries. The in-memory path never changes: a caller that cannot
-// write keeps searching on its current index.
-func RebuildStore(root string, entries []*mdindex.Entry, changed, removed []string) error {
+// RebuildStore brings the persistent store under <root>/.sdt/cache/bleve in line
+// with entries. A usable store is updated with the documents whose hash differs
+// from its meta and the ones it no longer holds are removed; without a usable
+// store it is built from scratch. A store already in line is left alone: no
+// lock, no write. Otherwise the single-writer lock is taken, the delta is
+// recomputed under it (another process may have updated the store meanwhile),
+// the store is swapped in and only then the meta is recorded. A busy lock
+// returns ErrStoreBusy and leaves the store as it was.
+func RebuildStore(root string, entries []*mdindex.Entry) error {
 	if _, err := os.Stat(root); err != nil {
 		return fmt.Errorf("search: store root: %w", err)
+	}
+	meta, err := usableMeta(root)
+	if err != nil {
+		return err
+	}
+	if meta != nil && !hasDelta(meta, entries) {
+		return nil
 	}
 	release, ok := mdindex.RefreshLock(root)
 	if !ok {
@@ -176,94 +231,129 @@ func RebuildStore(root string, entries []*mdindex.Entry, changed, removed []stri
 	}
 	defer release()
 
+	if meta, err = usableMeta(root); err != nil {
+		return err
+	}
+	if meta != nil && !hasDelta(meta, entries) {
+		return nil
+	}
 	cacheDir := filepath.Join(root, mdindex.CacheDir)
 	if err := os.MkdirAll(cacheDir, 0o750); err != nil { //#nosec G301 -- derived cache dir
 		return err
 	}
+	removeStaleBuildDirs(cacheDir)
 	tmp, err := os.MkdirTemp(cacheDir, storeDir+".tmp-*")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(tmp) //nolint:errcheck // clean up on every early return
 
-	if err := rebuildInto(root, tmp, entries, changed, removed); err != nil {
-		return err
-	}
-
 	fp, err := storeSchemaFingerprint()
 	if err != nil {
 		return err
 	}
-	if err := saveStoreMeta(root, fp); err != nil {
-		return err
-	}
-	return swapStoreDir(tmp, StorePath(root))
-}
-
-// rebuildInto either copies the base store and applies the incremental delta,
-// or builds a fresh store, writing into dir (the temp build directory).
-func rebuildInto(root, dir string, entries []*mdindex.Entry, changed, removed []string) error {
-	meta, err := loadStoreMeta(root)
+	docs, err := rebuildInto(root, tmp, meta, entries)
 	if err != nil {
 		return err
 	}
-	base := StorePath(root)
-	valid := meta != nil && meta.Version == storeMetaVersion
-	if valid {
-		if fp, ferr := storeSchemaFingerprint(); ferr != nil {
-			return ferr
-		} else if fp != meta.Schema {
-			valid = false
+	if err := swapStoreDir(tmp, StorePath(root)); err != nil {
+		return err
+	}
+	return saveStoreMeta(root, fp, docs)
+}
+
+// hasDelta reports whether the store must change to hold exactly entries.
+func hasDelta(meta *storeMeta, entries []*mdindex.Entry) bool {
+	changed, removed := storeDelta(meta, entries)
+	return len(changed)+len(removed) > 0
+}
+
+// removeStaleBuildDirs removes bleve.tmp-* build directories left by processes
+// that died, untouched for an hour. Only that name pattern is removed, and
+// symlinks are never followed.
+func removeStaleBuildDirs(cacheDir string) {
+	entries, err := os.ReadDir(cacheDir)
+	if err != nil {
+		return
+	}
+	cutoff := time.Now().Add(-time.Hour)
+	for _, e := range entries {
+		if !e.IsDir() || !strings.HasPrefix(e.Name(), storeDir+".tmp-") {
+			continue
 		}
+		info, err := e.Info()
+		if err != nil || info.ModTime().After(cutoff) {
+			continue
+		}
+		//nolint:errcheck // best-effort removal of a dead build directory
+		os.RemoveAll(filepath.Join(cacheDir, e.Name()))
 	}
-	if st, serr := os.Stat(base); serr != nil || !st.IsDir() {
-		valid = false
-	}
-	if valid {
+}
+
+// rebuildInto writes the store for entries into dir (the temp build directory)
+// and returns the document set it holds. With a usable base meta the base store
+// is copied and the delta applied to the copy; otherwise it is built fresh.
+func rebuildInto(root, dir string, meta *storeMeta, entries []*mdindex.Entry) (map[string]string, error) {
+	if meta != nil {
 		// Copy the base store to the temp dir, then apply doc-level deltas on
 		// the copy (the live directory is never opened read-write). A failed
 		// copy degrades to a fresh build.
-		if cerr := copyDir(base, dir); cerr == nil {
-			return applyDelta(dir, entries, changed, removed)
+		if cerr := copyDir(StorePath(root), dir); cerr == nil {
+			changed, removed := storeDelta(meta, entries)
+			return applyDelta(dir, entries, meta.Docs, changed, removed)
 		}
 		// A partial copy would poison a fresh build below: reset the dir.
 		if rerr := os.RemoveAll(dir); rerr != nil {
-			return rerr
+			return nil, rerr
 		}
 		if merr := os.MkdirAll(dir, 0o700); merr != nil {
-			return merr
+			return nil, merr
 		}
 	}
-	// Fresh build.
 	m, err := buildIndexMapping()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	idx, err := bleve.New(dir, m)
 	if err != nil {
-		return fmt.Errorf("search: store new: %w", err)
+		return nil, fmt.Errorf("search: store new: %w", err)
 	}
 	defer func() {
 		//nolint:errcheck // best-effort close; content is already persisted
 		idx.Close()
 	}()
+	docs := make(map[string]string, len(entries))
+	batch := idx.NewBatch()
+	planObjective := planObjectivesByID(entries)
 	for _, e := range entries {
 		if err := e.LoadBody(); err != nil {
-			continue // unreadable doc is skipped, never fatal
+			continue // unreadable doc is skipped, never fatal, and not recorded
 		}
-		if err := idx.Index(e.ID, docForEntry(e, planObjectivesByID(entries))); err != nil {
-			return fmt.Errorf("search: store index %s: %w", e.ID, err)
+		if err := batch.Index(e.ID, docForEntry(e, planObjective)); err != nil {
+			return nil, fmt.Errorf("search: store index %s: %w", e.ID, err)
+		}
+		docs[e.ID] = e.Hash
+		if batch.Size() >= storeBatchSize {
+			if err := idx.Batch(batch); err != nil {
+				return nil, fmt.Errorf("search: store batch: %w", err)
+			}
+			batch.Reset()
 		}
 	}
-	return nil
+	if err := idx.Batch(batch); err != nil {
+		return nil, fmt.Errorf("search: store batch: %w", err)
+	}
+	return docs, nil
 }
 
-// applyDelta opens dir read-write and applies the changed/removed doc deltas to
-// it (the copy of a valid base store).
-func applyDelta(dir string, entries []*mdindex.Entry, changed, removed []string) error {
+// applyDelta opens dir read-write and applies the removed and changed doc
+// deltas to it (the copy of a valid base store). docs is the base document set,
+// updated to the set the store holds afterwards. A changed doc whose body can no
+// longer be read is dropped from the store rather than left outdated.
+func applyDelta(dir string, entries []*mdindex.Entry, docs map[string]string, changed, removed []string) (map[string]string, error) {
 	idx, err := bleve.OpenUsing(dir, nil)
 	if err != nil {
-		return fmt.Errorf("search: store open delta: %w", err)
+		return nil, fmt.Errorf("search: store open delta: %w", err)
 	}
 	defer func() {
 		//nolint:errcheck // persistence happened when the index flushed on Close
@@ -276,22 +366,25 @@ func applyDelta(dir string, entries []*mdindex.Entry, changed, removed []string)
 	planObjective := planObjectivesByID(entries)
 	for _, id := range removed {
 		if err := idx.Delete(id); err != nil {
-			return fmt.Errorf("search: store delete %s: %w", id, err)
+			return nil, fmt.Errorf("search: store delete %s: %w", id, err)
 		}
+		delete(docs, id)
 	}
 	for _, id := range changed {
-		e, ok := byID[id]
-		if !ok {
-			continue // removed in the same pass: nothing to index
+		e := byID[id]
+		delete(docs, id)
+		if err := idx.Delete(id); err != nil {
+			return nil, fmt.Errorf("search: store delete %s: %w", id, err)
 		}
 		if err := e.LoadBody(); err != nil {
-			continue // unreadable doc is skipped, never fatal
+			continue // unreadable doc stays out of the store, never fatal
 		}
 		if err := idx.Index(id, docForEntry(e, planObjective)); err != nil {
-			return fmt.Errorf("search: store index %s: %w", id, err)
+			return nil, fmt.Errorf("search: store index %s: %w", id, err)
 		}
+		docs[id] = e.Hash
 	}
-	return nil
+	return docs, nil
 }
 
 // swapStoreDir atomically replaces dst with src on the same filesystem: src is

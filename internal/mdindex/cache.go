@@ -3,7 +3,8 @@ package mdindex
 import (
 	"os"
 	"path/filepath"
-	"time"
+
+	"github.com/gofrs/flock"
 )
 
 // CacheDir is the derived cache directory inside the project root.
@@ -57,37 +58,26 @@ func EnsureFresh(root string) (*Refresh, error) {
 	return refresh, nil
 }
 
-// RefreshLock is the single-writer lock used around a manifest write. The
-// caller must call the returned release function. When the lock cannot be
-// acquired the caller should proceed read-only (search still works on the last
-// consistent manifest).
+// RefreshLock is the single-writer lock used around a manifest or store write,
+// an OS advisory lock on <root>/.sdt/cache/refresh.lock. It is released by the
+// OS when the holder dies, so a leftover file never blocks a writer. The caller
+// must call the returned release function. When the lock cannot be acquired the
+// caller should proceed read-only (search still works on the last consistent
+// store or an in-memory index).
 func RefreshLock(root string) (release func(), ok bool) {
 	path := filepath.Join(root, CacheDir, "refresh.lock")
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil { //#nosec G301 -- derived cache dir
 		return func() {}, false
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) //#nosec G304 -- derived cache path
-	if err != nil {
+	fl := flock.New(path)
+	locked, err := fl.TryLock()
+	if err != nil || !locked {
+		//nolint:errcheck // nothing held; closing only frees a descriptor
+		fl.Close()
 		return func() {}, false
 	}
-	if _, werr := f.WriteString(time.Now().UTC().Format(time.RFC3339) + "\n"); werr != nil {
-		releaseLockFile(f, path)
-		return func() {}, false
-	}
-	if cerr := f.Close(); cerr != nil {
-		releaseLockFile(nil, path)
-		return func() {}, false
-	}
-	return func() { releaseLockFile(nil, path) }, true
-}
-
-// releaseLockFile closes f (when non-nil) and removes the lock file, ignoring
-// cleanup errors: a stale lock is harmless (callers degrade to read-only).
-func releaseLockFile(f *os.File, path string) {
-	if f != nil {
-		//nolint:errcheck // best-effort lock cleanup; a stale lock degrades to read-only
-		f.Close()
-	}
-	//nolint:errcheck // best-effort lock cleanup; a stale lock degrades to read-only
-	os.Remove(path)
+	return func() {
+		//nolint:errcheck // best-effort unlock; the OS drops the lock on exit anyway
+		fl.Unlock()
+	}, true
 }
