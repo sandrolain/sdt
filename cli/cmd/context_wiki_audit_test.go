@@ -62,7 +62,7 @@ route: single-pass
 route_headings: 4
 lines: 26
 coverage_units: 5
-coverage: ok=1 part=1 gap=1 no_op=2
+coverage: ok=1 part=1 gap=0 no_op=2
 concepts: candidates=4 paged=2 merged=0 inline=2 declined=0 pending=0
 matter: example=0 case=0 analogy=0 alternative=0 pitfall=0 exercise=0 figure=0 gloss=0 dropped=0 undeclared=0 unpackaged=0
 ` + "```" + `
@@ -77,9 +77,57 @@ func TestWikiReceiptLintAcceptsCompleteBlock(t *testing.T) {
 	}
 }
 
+func TestWikiReceiptLintIncompleteCounters(t *testing.T) {
+	base := strings.TrimSpace(strings.TrimSuffix(strings.Split(goodReceiptNote, "```text\n")[1], "\n```"))
+	for _, tc := range []struct{ name, from, to, want string }{
+		{"gap", "gap=0", "gap=3", "incomplete: gap=3"},
+		{"pending", "pending=0", "pending=2", "incomplete: pending=2"},
+		{"undeclared", "undeclared=0", "undeclared=4", "incomplete: undeclared=4"},
+		{"unpackaged", "unpackaged=0", "unpackaged=5", "incomplete: unpackaged=5"},
+		{"open", "matter: example=0", "open: 242\nmatter: example=0", "incomplete: open=242"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			block := strings.Replace(base, tc.from, tc.to, 1)
+			findings := lintReceiptBlock("receipt.md", 1, block)
+			found := false
+			for _, f := range findings {
+				found = found || f.Message == tc.want
+			}
+			if !found {
+				t.Fatalf("missing %q in %#v", tc.want, findings)
+			}
+		})
+	}
+}
+
+func TestWikiReceiptLintCounterValuesAndOpenRequirement(t *testing.T) {
+	base := strings.TrimSpace(strings.TrimSuffix(strings.Split(goodReceiptNote, "```text\n")[1], "\n```"))
+	for _, tc := range []struct{ name, block, want string }{
+		{"negative", strings.Replace(base, "gap=0", "gap=-1", 1), `coverage has a non-numeric gap: "-1"`},
+		{"positive counters", strings.NewReplacer("ok=1", "ok=2", "part=1", "part=3", "no_op=2", "no_op=4", "dropped=0", "dropped=5").Replace(base), ""},
+		{"non-numeric", strings.Replace(base, "gap=0", "gap=x", 1), `coverage has a non-numeric gap: "x"`},
+		{"book missing open", strings.Replace(base, "route: single-pass", "route: book-scale", 1), "missing open"},
+		{"single-pass missing open", base, ""},
+		{"failed reviews clean", base + "\nreader_check: fail (concepts: a)\nsource_review: fail (cases: none)", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			findings := lintReceiptBlock("receipt.md", 1, tc.block)
+			found := false
+			for _, f := range findings {
+				found = found || f.Message == tc.want
+			}
+			if tc.want != "" && !found {
+				t.Fatalf("missing %q in %#v", tc.want, findings)
+			}
+			if tc.want == "" && len(findings) != 0 {
+				t.Fatalf("unexpected findings: %#v", findings)
+			}
+		})
+	}
+}
+
 func TestWikiReceiptLintAcceptsGeneratedAudit(t *testing.T) {
-	setupContextProject(t)
-	writeCovRunFixture(t)
+	completeMatterFixture(t)
 	writeCtxDoc(t, "context/notes/book-inventory.md", covRunInventory)
 	receipt := string(execute(t, contextWikiAuditCmd, nil,
 		"sources/book", "--artifact", "refs/converted/book-abcdef123456.md",
@@ -87,6 +135,9 @@ func TestWikiReceiptLintAcceptsGeneratedAudit(t *testing.T) {
 	writeCtxDoc(t, "context/notes/generated-receipt.md",
 		"---\nkind: notes\nsummary: generated receipt\n---\n\n## Receipt\n\n```text\n"+
 			strings.NewReplacer("reader_check: pending", "reader_check: pass (concepts: a)", "source_review: pending", "source_review: pass (cases: none)").Replace(receipt)+"```\n")
+	if strings.Count(receipt, "open:") != 1 {
+		t.Fatalf("generated receipt must contain one open line:\n%s", receipt)
+	}
 	out := string(execute(t, contextWikiReceiptLintCmd, nil, "notes/generated-receipt.md"))
 	if !strings.Contains(out, "receipt: clean") {
 		t.Fatalf("generated receipt did not pass lint:\n%s", out)
@@ -97,7 +148,7 @@ func TestWikiReceiptLintRejectsOldBlock(t *testing.T) {
 	setupContextProject(t)
 	old := strings.Replace(goodReceiptNote, "route_headings: 4\n", "section_headings: 4\n", 1)
 	old = strings.Replace(old, "coverage_units: 5\n", "", 1)
-	old = strings.Replace(old, "coverage: ok=1 part=1 gap=1 no_op=2", "coverage: 1/5", 1)
+	old = strings.Replace(old, "coverage: ok=1 part=1 gap=0 no_op=2", "coverage: 1/5", 1)
 	old = strings.Replace(old, "concepts: candidates=4 paged=2 merged=0 inline=2 declined=0 pending=0\n", "", 1)
 	writeCtxDoc(t, "context/notes/receipt.md", old)
 

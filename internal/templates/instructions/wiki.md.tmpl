@@ -29,8 +29,9 @@ anatomy, the closed relation verb vocabulary and the concept budget are in
   `context/instructions/ingestion.md`.
 - **`type` says what the page asserts**, and two checks branch on it. `concept`
   explains a thing (a definition, a mechanism, a property); `pattern` a reusable
-  solution shape and the forces it answers — both carry claims, are inventory
-  targets and meet the density floor. `entity` indexes a referent (a system, an
+  solution shape and the forces it answers — both carry claims and are inventory
+  targets. The lint suggests at least 8 claims and a 50-word `## Summary` for a `concept`
+  page: a hint that the page may be thin, never a target to pad. `entity` indexes a referent (a system, an
   organisation, a role) and asserts no claims, so it is neither; `decision` is a
   choice and its rationale; `module` routes a reader across an area. A value
   outside those five is a vocabulary defect, not a new kind of page.
@@ -88,8 +89,6 @@ anatomy, the closed relation verb vocabulary and the concept budget are in
 | `transformation` | when abstracting | the generalisation note: the level chosen and the substitution performed (prose, not lint-enforced) |
 | `confidence` | no | `high` · `medium` · `low` — graded confidence for a single claim, distinct from `verified` and from the document-level `maturity` |
 | `validity` | no | `stable` · `evolving` · `dated` — intrinsic time-sensitivity |
-
-
 | `valid_until` | no | date, used with `validity: evolving` |
 | `maturity` | no | `wip` · `provisional` · `established` · `canonical` · `superseded` · `retired` — cross-kind trust ladder, orthogonal to `status`; `established`/`canonical` want `warrant`, `superseded` wants `superseded_by` |
 | `warrant` | no | one compressed line of the evidence that earned a promotion |

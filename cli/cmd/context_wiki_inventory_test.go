@@ -528,10 +528,7 @@ func TestWikiPromotionRefusedWithOpenPart(t *testing.T) {
 }
 
 func TestWikiPromotionAllowedWhenClosed(t *testing.T) {
-	setupContextProject(t)
-	writeCovRunFixture(t)
-	writeCtxDoc(t, "dispositions.yaml", "L15: no-op\nL20: no-op\n")
-	matterRun(t, "--write", "--dispositions", "dispositions.yaml")
+	completeMatterFixture(t)
 	got, err := promoteIndexPage(string(mustReadFile(t, "context/wiki/sources/book.md")), "sources/book", inventoryCounts{})
 	if err != nil {
 		t.Fatal(err)
@@ -574,5 +571,63 @@ func TestWikiPromotionRefusedWithMissingMatter(t *testing.T) {
 	}
 	if !strings.Contains(got, "status: draft") {
 		t.Fatalf("a page with missing matter was promoted:\n%s", got)
+	}
+}
+
+func TestWikiPromotionMatterWithoutArtifact(t *testing.T) {
+	setupContextProject(t)
+	page := strings.Replace(covRunIndexPage, "sources:\n  - refs/converted/book-abcdef123456.md\n", "", 1)
+	page = strings.Replace(page, "relations: {}\n", "relations: {}\ncoverage:\n  units: 5\n  ok: 1\n  part: 0\n  gap: 0\n  no_op: 4\nmatter:\n  example: 0\n  case: 0\n  analogy: 0\n  alternative: 0\n  pitfall: 0\n  exercise: 0\n  figure: 0\n  gloss: 0\n  dropped: 0\n  undeclared: 2\n", 1)
+	for _, tc := range []struct{ name, page, status string }{{"undeclared", page, "draft"}, {"declared", strings.Replace(page, "undeclared: 2", "undeclared: 0", 1), "active"}, {"already active", strings.Replace(page, "status: draft", "status: active", 1), "active"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := promoteIndexPage(tc.page, "sources/book", inventoryCounts{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(got, "status: "+tc.status) {
+				t.Fatalf("unexpected status: %s", got)
+			}
+		})
+	}
+}
+
+func TestWikiPromotionOnlyOneReasonOwed(t *testing.T) {
+	for _, mode := range []string{"undeclared", "missing package", "archived package"} {
+		t.Run(mode, func(t *testing.T) {
+			completeMatterFixture(t)
+			switch mode {
+			case "undeclared":
+				writeCtxDoc(t, "matter.yaml", "L5: none\nL9: {kinds: [pitfall]}\nL15: {kinds: [case]}\n")
+				matterRun(t, "--write", "--matter", "matter.yaml", "--dispositions", "dispositions.yaml")
+				page := string(mustReadFile(t, "context/wiki/sources/book.md"))
+				page = strings.Replace(page, "L20 · Gamma · CLOSED · no-op · case", "L20 · Gamma · CLOSED · no-op · —", 1)
+				writeCtxDoc(t, "context/wiki/sources/book.md", page)
+			case "missing package", "archived package":
+				writeCtxDoc(t, "matter.yaml", "L5: none\nL9: none\nL15: none\nL20: none\n")
+				matterRun(t, "--write", "--matter", "matter.yaml", "--dispositions", "dispositions.yaml")
+				if mode == "missing package" {
+					if err := os.Remove("context/teaching/architecture/alpha.md"); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					writeCtxDoc(t, "context/teaching/architecture/alpha.md", strings.Replace(matterRunPackage, "status: draft", "status: archived", 1))
+				}
+			}
+			report, _, _, err := buildCoverageReport(contextWikiCoverageCmd, "sources/book", "refs/converted/book-abcdef123456.md")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(report.Open) != 0 || (mode == "undeclared" && (report.Matter.Undeclared != 1 || len(report.Unpackaged) != 0)) || (mode != "undeclared" && (report.Matter.Undeclared != 0 || len(report.Unpackaged) != 1)) {
+				t.Fatalf("unexpected coverage: %+v", report)
+			}
+			page := string(mustReadFile(t, "context/wiki/sources/book.md"))
+			got, err := promoteIndexPage(page, "sources/book", inventoryCounts{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(got, "status: draft") {
+				t.Fatalf("promoted with %s owed: %s", mode, got)
+			}
+		})
 	}
 }

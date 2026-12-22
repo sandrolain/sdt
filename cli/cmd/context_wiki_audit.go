@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -112,7 +113,6 @@ Examples:
 			fmt.Fprintf(&b, "claims: %d\n", audit.Claims)
 			fmt.Fprintf(&b, "inventory: %s\n", audit.Inventory)
 			fmt.Fprintf(&b, "orphans: %d\n", audit.Orphans)
-			fmt.Fprintf(&b, "open: %d\n", len(audit.Open))
 			for _, f := range audit.InventoryFindings {
 				fmt.Fprintf(&b, "  - %s\n", f)
 			}
@@ -159,9 +159,12 @@ counters:
   coverage_units: <n>
   coverage: ok=<n> part=<n> gap=<n> no_op=<n>
   concepts: candidates=<n> paged=<n> merged=<n> inline=<n> declined=<n> pending=<n>
+  matter: example=<n> ... undeclared=<n> unpackaged=<n>
+  open: <n>
   reader_check: pass|fail (concepts: <ids>)
   source_review: pass|fail (cases: <refs>)
 
+Any non-zero gap, pending, undeclared, unpackaged or open count is incomplete.
 A book-scale source owes both review lines. A single-pass one may omit them,
 except source_review when its matter: line counts a case; without that line
 the cases cannot be seen.
@@ -237,13 +240,27 @@ func lintReceiptBlock(path string, receiptNo int, block string) []receiptFinding
 	if bookScale && !hasReceiptLine(block, "coverage_units:") {
 		add("missing coverage_units")
 	}
-	checkReceiptLine(block, "coverage:", "coverage", []string{"ok=", "part=", "gap=", "no_op="}, bookScale, add)
-	checkReceiptLine(block, "concepts:", "concepts", []string{"candidates=", "paged=", "merged=", "inline=", "declined=", "pending="}, bookScale, add)
+	coverageTokens := []string{"ok=", "part=", "gap=", "no_op="}
+	conceptTokens := []string{"candidates=", "paged=", "merged=", "inline=", "declined=", "pending="}
 	matterTokens := []string{matterKeyUnpackaged + "="}
 	for _, k := range matterBlockKeys() {
 		matterTokens = append(matterTokens, k+"=")
 	}
-	checkReceiptLine(block, "matter:", "matter", matterTokens, bookScale, add)
+	for _, line := range []struct {
+		label  string
+		tokens []string
+	}{{"coverage", coverageTokens}, {"concepts", conceptTokens}, {"matter", matterTokens}} {
+		checkReceiptLine(block, line.label+":", line.label, line.tokens, bookScale, add)
+		checkReceiptCounters(block, line.label, line.tokens, add)
+	}
+	openLine := receiptLine(block, "open:")
+	if openLine == "" {
+		if bookScale {
+			add("missing open")
+		}
+	} else {
+		checkCounterValue("open", strings.TrimSpace(strings.TrimPrefix(openLine, "open:")), "open", add)
+	}
 	// The four judgement lines are optional: absent means the reviewer did not
 	// record that judgement, and this lint checks shape, never the judgement
 	// itself. A line that is present must use the closed vocabulary, so a receipt
@@ -255,6 +272,29 @@ func lintReceiptBlock(path string, receiptNo int, block string) []receiptFinding
 	checkReviewLine(block, receiptSourceReview, "cases", bookScale || receiptHasCases(block), add)
 	checkReceiptVerdict(block, "validation:", []string{validationNone, validationPartial, validationComplete, validationDeclined}, add)
 	return findings
+}
+
+// checkReceiptCounters reads the value of each `key=` token of a counter line.
+func checkReceiptCounters(block, label string, tokens []string, add func(string)) {
+	for _, field := range strings.Fields(strings.TrimPrefix(receiptLine(block, label+":"), label+":")) {
+		key, value, ok := strings.Cut(field, "=")
+		if ok && slices.Contains(tokens, key+"=") {
+			checkCounterValue(label, value, key, add)
+		}
+	}
+}
+
+// receiptOwedCounters are the counters that say work is still open; a receipt
+// with one above zero describes an unfinished run.
+var receiptOwedCounters = []string{"gap=", "pending=", matterKeyUndeclared + "=", matterKeyUnpackaged + "=", "open="}
+
+func checkCounterValue(label, value, key string, add func(string)) {
+	n, err := strconv.Atoi(value)
+	if err != nil || n < 0 {
+		add(fmt.Sprintf("%s has a non-numeric %s: %q", label, key, value))
+	} else if n > 0 && slices.Contains(receiptOwedCounters, key+"=") {
+		add(fmt.Sprintf("incomplete: %s=%d", key, n))
+	}
 }
 
 // The two reviews an ingestion records before archive (ingestion.md): a reader

@@ -157,6 +157,10 @@ func TestRigorDial(t *testing.T) {
 func TestKnowledgeKeysAreDeclared(t *testing.T) {
 	fm := "kind: analysis\nsummary: s\nmaturity: established\nwarrant: measured\nverified_at: 2026-10-09T20:33:17Z\nverified_against: refs/x@abc123\n"
 	assertNoFinding(t, lintKnowledgeDoc(t, fm, "body\n", "undeclared frontmatter key"), "analysis axes")
+	fm = "kind: lesson\nsummary: s\nobjectives: [a, b]\ndifficulty: advanced\nminutes: 10\n"
+	assertNoFinding(t, lintKnowledgeDoc(t, fm, "body\n", "undeclared frontmatter key"), "lesson metadata")
+	fm = "kind: source\nsummary: s\nbyte_count: 12\n"
+	assertNoFinding(t, lintKnowledgeDoc(t, fm, "body\n", "undeclared frontmatter key"), "source byte count")
 	fm = "kind: plan\nsummary: s\nrigor: P3\n"
 	assertNoFinding(t, lintKnowledgeDoc(t, fm, "body\n", "undeclared frontmatter key"), "rigor")
 	fm = "kind: analysis\nsummary: s\nmaturity: superseded\nsuperseded_by: analysis/other.md\n"

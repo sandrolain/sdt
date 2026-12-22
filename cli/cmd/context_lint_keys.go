@@ -46,6 +46,8 @@ var ctxDeclaredKeys = map[string]bool{
 	// it moves the learner between, and the outcome it promises — because a course
 	// that cannot say who it addresses cannot be taught or checked (`course.md`).
 	"audience": true, "from_level": true, "to_level": true, "outcome": true,
+	// A lesson's metadata (`lesson.md`).
+	"objectives": true, "difficulty": true, "minutes": true,
 	// A wiki page's coverage records its concept inventory.
 	"concepts": true,
 	// A teaching package says whether the source gave it any matter and records
@@ -69,7 +71,7 @@ var ctxDeclaredKeys = map[string]bool{
 	// as one block because the kind's contract names them as its schema.
 	"resource": true, "publisher": true, "authors": true, "year": true, "language": true,
 	"commit": true, "tag": true, "bytes": true, "captured_at": true, "capture_path": true,
-	"extract": true, "swhid": true,
+	"extract": true, "swhid": true, "byte_count": true,
 	"license": true, "license_marker": true, "attribution": true,
 	"restore": true, "checked_at": true, "check": true, "acquired_by": true, "acquired_for": true,
 	"used_by": true, "verdict": true, "access": true, "primary": true, "duplicate_of": true,

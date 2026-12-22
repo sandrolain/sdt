@@ -44,7 +44,8 @@ becomes active after its reviews).
 A page's "## Quotations" table becomes the brief's quotations, for the claims the
 proposal puts in scope: the quote without its marks, with its author and span.
 --write refuses a quotation without an author; the live check reports a quotation
-the page no longer holds identically.
+the page no longer holds identically. The YAML preview comments on claims without
+a usable reason.
 
 Examples:
   sdt material brief propose architecture/aggregate course/aggregate.en 1
@@ -82,6 +83,9 @@ Examples:
 		}
 		if len(inactive) > 0 {
 			notes += "# not active: " + strings.Join(inactive, ", ") + "\n"
+		}
+		if missing := proposedClaimsWithoutReason(brief); len(missing) > 0 {
+			notes += "# no reason for: " + strings.Join(missing, ", ") + " (write one, or drop the claim)\n"
 		}
 		data = append([]byte(notes), data...)
 		outputBytes(cmd, data)
@@ -195,14 +199,33 @@ func addProposedClaims(b *materialbrief.Brief, concept string, claims []contextw
 		if c.CounterCaseDigest != "" {
 			b.Sources = append(b.Sources, materialbrief.Source{Kind: materialbrief.SourceCounterCase, Ref: ref, Version: c.CounterCaseDigest})
 		}
-		reason := c.Mechanism
+		reason := ""
+		if na, _ := contextwiki.FieldNotApplicable(c.Mechanism); !na {
+			reason = c.Mechanism
+		}
 		if reason == "" {
-			reason = c.CounterCase
+			if na, _ := contextwiki.FieldNotApplicable(c.CounterCase); !na {
+				reason = c.CounterCase
+			}
 		}
 		if reason != "" {
 			b.Explanations = append(b.Explanations, materialbrief.Explanation{Claim: ref, Reason: reason})
 		}
 	}
+}
+
+func proposedClaimsWithoutReason(b materialbrief.Brief) []string {
+	explained := make(map[string]bool, len(b.Explanations))
+	for _, e := range b.Explanations {
+		explained[e.Claim] = true
+	}
+	var missing []string
+	for _, s := range b.Sources {
+		if s.Kind == materialbrief.SourceClaim && !explained[s.Ref] {
+			missing = append(missing, s.Ref[strings.LastIndex(s.Ref, "#")+1:])
+		}
+	}
+	return missing
 }
 
 // addProposedQuotations keeps the quotations whose claim the proposal puts in scope.

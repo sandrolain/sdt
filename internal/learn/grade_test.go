@@ -78,8 +78,20 @@ func TestGradeKeywords(t *testing.T) {
 			}
 		})
 	}
-	if got := GradeAnswer(RuleKeywords, "a b", "a b", ItemTypeDiagnose).Grade; got != GradeUngradable {
+	if got := GradeAnswer(RuleKeywords, "a b", "different", ItemTypeDiagnose).Grade; got != GradeUngradable {
 		t.Errorf("a key with no significant word must be ungradable, got %q", got)
+	}
+	if got := GradeAnswer(RuleKeywords, "a b", "a b", ItemTypeDiagnose).Grade; got != GradeCorrect {
+		t.Errorf("equal key with no significant word = %q, want correct", got)
+	}
+	if got := GradeAnswer(RuleKeywords, "no", "No.", ItemTypeDiagnose).Grade; got != GradeCorrect {
+		t.Errorf("equal normalized key = %q, want correct", got)
+	}
+	if got := GradeAnswer(RuleKeywords, "no", "no, it cannot wait", ItemTypeDiagnose).Grade; got != GradeUngradable {
+		t.Errorf("unequal key with no significant word = %q, want ungradable", got)
+	}
+	if got := GradeAnswer(RuleKeywords, "alpha beta; gamma delta", "alpha beta", ItemTypeDiagnose).Grade; got == GradeCorrect {
+		t.Errorf("partial alternative was treated as whole-key equality")
 	}
 }
 

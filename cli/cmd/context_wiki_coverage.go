@@ -45,6 +45,12 @@ type wikiCoverageReport struct {
 	OutOfSpan  []distill.Range `json:"out_of_span,omitempty" yaml:"out_of_span,omitempty"`
 }
 
+// completeForPromotion reports that the run owes no unit, matter declaration or
+// teaching package.
+func (r wikiCoverageReport) completeForPromotion() bool {
+	return len(r.Open) == 0 && r.Matter.Undeclared == 0 && len(r.Unpackaged) == 0
+}
+
 var contextWikiCoverageCmd = &cobra.Command{
 	Use:   "coverage <index-page> --artifact <artifact>",
 	Short: "Classify an artifact's units from the pages' citations (OK/PART/GAP)",
@@ -482,7 +488,7 @@ func receiptBlock(r wikiCoverageReport) string {
 			r.Concepts.Candidates, r.Concepts.Paged, r.Concepts.Merged, r.Concepts.Inline,
 			r.Concepts.Declined, r.Concepts.Pending)
 	}
-	return out + matterLine(r) + "\n" + receiptReaderCheck + " " + receiptVerdictPending + "\n" +
+	return out + matterLine(r) + fmt.Sprintf("\nopen: %d\n", len(r.Open)) + receiptReaderCheck + " " + receiptVerdictPending + "\n" +
 		receiptSourceReview + " " + receiptVerdictPending + "\n"
 }
 

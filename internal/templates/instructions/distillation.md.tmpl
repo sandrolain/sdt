@@ -227,7 +227,8 @@ the verify-step vocabulary (**passed** / **expected** / **inferred**) and
   `figure`, `gloss` (`teaching.md`) — plus the kinds it drops, each with a reason. A
   `not-conceptual` case-study unit declares too: its narrative is where cases live. A
   unit whose declared kind has no package row is `PART`, never `OK`. An undeclared unit
-  refuses completion too.
+  refuses completion too, and so does a citing `concept` or `pattern` page whose teaching
+  package is missing or `archived`: the index page is not promoted while either is left.
 - **Cross-ref integrity** — every `depends_on` has its reciprocal `required_by`
   (and vice versa); a dangling reference is fixed or explicitly listed.
 - **Stale-index rule** — generate the core index **last**, scanning the files on

@@ -45,6 +45,16 @@ func matterFixture(t *testing.T) {
 	writeCtxDoc(t, "dispositions.yaml", "L20: not-conceptual\n")
 }
 
+func completeMatterFixture(t *testing.T) {
+	t.Helper()
+	matterFixture(t)
+	completePackage := strings.Replace(matterRunPackage, "status: draft", "status: active", 1)
+	completePackage = strings.Replace(completePackage, "| m1 | pitfall |  | refs/converted/book-abcdef123456.md@abcdef12:9-12 | a mistake |", "| m1 | pitfall |  | refs/converted/book-abcdef123456.md@abcdef12:9-12 | a mistake |\n| m2 | case |  | refs/converted/book-abcdef123456.md@abcdef12:15-15 | case |\n| m3 | case |  | refs/converted/book-abcdef123456.md@abcdef12:20-20 | case |", 1)
+	writeCtxDoc(t, "context/teaching/architecture/alpha.md", completePackage)
+	writeCtxDoc(t, "dispositions.yaml", "L9: no-op\nL15: no-op\nL20: no-op\n")
+	matterRun(t, "--write", "--matter", "matter.yaml", "--dispositions", "dispositions.yaml")
+}
+
 func TestWikiCoverageMatterStatesAndBlock(t *testing.T) {
 	matterFixture(t)
 	matterRun(t, "--write", "--matter", "matter.yaml", "--dispositions", "dispositions.yaml")
@@ -143,5 +153,17 @@ func TestWikiCoverageLintsOwedPart(t *testing.T) {
 	out, _ := aliasLint(t)
 	if !strings.Contains(out, "1 unit(s) as PART with content still owed") {
 		t.Errorf("lint is missing the owed PART warning:\n%s", out)
+	}
+}
+
+func TestWikiReceiptCountsOnlyLivePackageRows(t *testing.T) {
+	matterFixture(t)
+	matterRun(t, "--write", "--matter", "matter.yaml", "--dispositions", "dispositions.yaml")
+	if receipt := matterRun(t, "--receipt"); !strings.Contains(receipt, "pitfall=1") {
+		t.Fatalf("draft package row missing: %s", receipt)
+	}
+	writeCtxDoc(t, "context/teaching/architecture/alpha.md", strings.Replace(matterRunPackage, "status: draft", "status: archived", 1))
+	if receipt := matterRun(t, "--receipt"); !strings.Contains(receipt, "pitfall=0") {
+		t.Fatalf("archived package row counted: %s", receipt)
 	}
 }

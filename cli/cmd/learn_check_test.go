@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -157,5 +158,40 @@ func TestUncoveredObjectives(t *testing.T) {
 	}
 	if got := learnUncoveredObjectives(0, nil); len(got) != 0 {
 		t.Errorf("a page with no objectives reported %v", got)
+	}
+}
+
+func TestLearnCheckLexicalNotes(t *testing.T) {
+	for _, tc := range []struct {
+		name, expected string
+		wantNote       bool
+	}{
+		{"unshared", "zebras", true},
+		{"shared", "answer", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupContextProject(t)
+			writeCtxDoc(t, "context/wiki/architecture/x.md", "---\n"+checkPageFM+"title: X\nstatus: active\n---\n\n## Claims\n\n1. {#claim-1} <!-- c-aaaaaaaa --> a\n2. {#claim-2} <!-- c-bbbbbbbb --> b\n3. {#claim-3} <!-- c-cccccccc --> c\n4. {#claim-4} <!-- c-dddddddd --> d\n")
+			body := strings.Replace(checkLessonBody, "| the answer | matches", "| "+tc.expected+" | matches", 1)
+			lesson, items := splitAssessSection(body)
+			writeLearningDoc(t, learnLessonPath("architecture/x"), "---\nkind: lesson\nid: architecture/x\nobjectives:\n  - name the parts\n  - apply the rule\n---\n\n"+lesson)
+			writeAssessmentFor(t, "architecture/x", items)
+			out := string(execute(t, learnCheckCmd, nil, "architecture/x"))
+			if !strings.Contains(out, "teachable") || strings.Contains(out, "note: ") != tc.wantNote {
+				t.Fatalf("text = %s", out)
+			}
+			out = string(execute(t, learnCheckCmd, nil, "architecture/x", "--format", "json"))
+			var entries []map[string]any
+			if err := json.Unmarshal([]byte(out), &entries); err != nil || len(entries) != 1 {
+				t.Fatalf("json = %s: %v", out, err)
+			}
+			entry := entries[0]
+			if entry["verdict"] != "teachable" || entry["reasons"] != nil || (entry["notes"] != nil) != tc.wantNote {
+				t.Fatalf("entry = %v", entry)
+			}
+			if tc.wantNote && len(entry["notes"].([]any)) == 0 {
+				t.Fatal("empty notes")
+			}
+		})
 	}
 }

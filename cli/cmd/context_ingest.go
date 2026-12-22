@@ -128,7 +128,9 @@ var contextIngestArchiveCmd = &cobra.Command{
 	Short: "Move an ingestion source to context/.refs/ingestion/ after a hash check",
 	Long: `Move one source from context/ingestion/ to context/.refs/ingestion/<basename>.
 
-The destination must not exist. The source's sha256 is checked before the move;
+When a basename is already archived with different bytes, the new copy is named
+<stem>-<first-8-sha256><ext>; if that name is taken, the archive is refused.
+An identical copy is refused as already archived. The source's sha256 is checked before the move;
 an unconverted source is refused unless --force is set, because archiving is the
 step after distillation. A sidecar <complete-filename>.meta.yaml records the hash and
 the converted artifact, so the archive is auditable without frontmatter on the
@@ -178,8 +180,43 @@ nothing.`,
 			originalName = filepath.Base(dest)
 			dest += sourceInstructionArchiveSuffix
 		}
+		instructionName := originalName != ""
 		if _, statErr := os.Stat(dest); statErr == nil {
-			exitWithError(cmd, fmt.Errorf("archive destination %s already exists", corpusRelative(dest)))
+			same, checkErr := ingestArchiveHasSameBytes(dest, sha, bytes)
+			if checkErr != nil {
+				exitWithError(cmd, checkErr)
+				return
+			}
+			if same {
+				exitWithError(cmd, fmt.Errorf("%s is already archived at %s", corpusRelative(path), corpusRelative(dest)))
+				return
+			}
+			base := filepath.Base(path)
+			if originalName == "" {
+				originalName = base
+			}
+			dest = filepath.Join(sdtRefsDir, "ingestion", ingestArchiveFileName(base, sha))
+			if instructionName {
+				dest += sourceInstructionArchiveSuffix
+			}
+			if _, statErr = os.Stat(dest); statErr == nil {
+				same, checkErr := ingestArchiveHasSameBytes(dest, sha, bytes)
+				if checkErr != nil {
+					exitWithError(cmd, checkErr)
+					return
+				}
+				if same {
+					exitWithError(cmd, fmt.Errorf("%s is already archived at %s", corpusRelative(path), corpusRelative(dest)))
+				} else {
+					exitWithError(cmd, fmt.Errorf("archive destination %s already exists", corpusRelative(dest)))
+				}
+				return
+			} else if !os.IsNotExist(statErr) {
+				exitWithError(cmd, statErr)
+				return
+			}
+		} else if !os.IsNotExist(statErr) {
+			exitWithError(cmd, statErr)
 			return
 		}
 		sidecar := dest + ingestSidecarSuffix
@@ -451,11 +488,27 @@ func ingestEntryFor(path string) (ingestEntry, error) {
 		entry.Archived = corpusRelative(path)
 		return entry, nil
 	}
-	archived := filepath.Join(sdtRefsDir, filepath.Base(path))
-	if _, err := os.Stat(archived); err == nil {
-		entry.Status = ingestStatusArchived
-		entry.Archived = corpusRelative(archived)
-		return entry, nil
+	base := filepath.Base(path)
+	archivedCandidates := []string{
+		filepath.Join(sdtRefsDir, base),
+		filepath.Join(sdtRefsDir, "ingestion", base),
+		filepath.Join(sdtRefsDir, "ingestion", base+sourceInstructionArchiveSuffix),
+	}
+	archivedCandidates = append(archivedCandidates, filepath.Join(sdtRefsDir, "ingestion", ingestArchiveFileName(base, sha)))
+	if isSourceInstructionName(base) {
+		archivedCandidates = append(archivedCandidates, filepath.Join(sdtRefsDir, "ingestion", ingestArchiveFileName(base, sha)+sourceInstructionArchiveSuffix))
+	}
+	for _, archived := range archivedCandidates {
+		archivedBytes, statErr := os.Stat(archived)
+		if statErr != nil || !archivedBytes.Mode().IsRegular() || archivedBytes.Size() != bytes {
+			continue
+		}
+		archivedSHA, _, hashErr := fileSHA256(archived)
+		if hashErr == nil && archivedSHA == sha {
+			entry.Status = ingestStatusArchived
+			entry.Archived = corpusRelative(archived)
+			return entry, nil
+		}
 	}
 	converted, err := findConvertedSource(path)
 	if err != nil {
@@ -633,13 +686,16 @@ func findConvertedSource(source string) (string, error) {
 			continue
 		}
 		front := string(data)
+		// A recorded digest is authoritative even when the source path happens
+		// to be equal: it pins the bytes that were converted.
+		if got := contextwiki.FrontmatterField(front, "sha256"); got != "" {
+			if got == sha {
+				return corpusRelative(path), nil
+			}
+			continue
+		}
 		src := contextwiki.FrontmatterField(front, "source")
 		if src != "" && sameSourcePath(src, source) {
-			return corpusRelative(path), nil
-		}
-		// doc2md's provenance carries the source binary's sha256 even when the
-		// recorded source path is an intermediate text file.
-		if got := contextwiki.FrontmatterField(front, "sha256"); got != "" && got == sha {
 			return corpusRelative(path), nil
 		}
 	}
@@ -651,10 +707,31 @@ func sameSourcePath(a, b string) bool {
 	if ca == cb {
 		return true
 	}
-	if filepath.Base(ca) == filepath.Base(cb) {
-		return true
+	return normalizeIngestSourcePath(ca) == normalizeIngestSourcePath(cb)
+}
+
+func normalizeIngestSourcePath(p string) string {
+	p = filepath.ToSlash(filepath.Clean(corpusRelative(p)))
+	p = strings.TrimPrefix(p, "./")
+	p = strings.TrimPrefix(p, "context/")
+	return p
+}
+
+func ingestArchiveFileName(base, sha string) string {
+	ext := filepath.Ext(base)
+	return strings.TrimSuffix(base, ext) + "-" + sha[:8] + ext
+}
+
+func ingestArchiveHasSameBytes(archived, sourceSHA string, sourceBytes int64) (bool, error) {
+	info, err := os.Stat(archived)
+	if err != nil {
+		return false, err
 	}
-	return corpusRelative(ca) == corpusRelative(cb)
+	if !info.Mode().IsRegular() || info.Size() != sourceBytes {
+		return false, nil
+	}
+	archivedSHA, _, err := fileSHA256(archived)
+	return archivedSHA == sourceSHA, err
 }
 
 func fileSHA256(path string) (string, int64, error) {

@@ -43,6 +43,7 @@ type learnCheckEntry struct {
 	Title      string   `json:"title,omitempty" yaml:"title,omitempty"`
 	Verdict    string   `json:"verdict" yaml:"verdict"`
 	Reasons    []string `json:"reasons,omitempty" yaml:"reasons,omitempty"`
+	Notes      []string `json:"notes,omitempty" yaml:"notes,omitempty"`
 	Claims     int      `json:"claims" yaml:"claims"`
 	Status     string   `json:"status,omitempty" yaml:"status,omitempty"`
 	Maturity   string   `json:"maturity,omitempty" yaml:"maturity,omitempty"`
@@ -78,7 +79,8 @@ page's numbers. The six rules are about what the content can support: the page i
 a ` + "`learning:`" + ` block, a lesson document exists, and every objective has an item.
 Provenance is a note, never a rule: a page without ` + "`verified_at`" + ` is still
 teachable, reported as ` + "`unverified`" + `, and ` + "`--verified-only`" + ` merely narrows the
-report to stamped concepts. Exit 1 when a reported concept is refused.
+report to stamped concepts. Lexical mismatches are notes to check, not readiness rules.
+Exit 1 when a reported concept is refused.
 
 EXAMPLE — sdt learn check architecture/four-key-metrics
           sdt learn check architecture/four-key-metrics --format json
@@ -124,6 +126,9 @@ EXAMPLE — sdt learn check architecture/four-key-metrics
 					e.Verdict, e.Concept, e.Claims, e.Objectives, e.Items, e.Stamp))
 				for _, r := range e.Reasons {
 					outputString(cmd, "           - "+r+"\n")
+				}
+				for _, note := range e.Notes {
+					outputString(cmd, "           - note: "+note+"\n")
 				}
 			}
 			concept := ""
@@ -190,16 +195,14 @@ func learnReadinessOf(p *contextwiki.Page) learnCheckEntry {
 	if len(e.Uncovered) > 0 {
 		refuse(fmt.Sprintf("objective(s) %v have no item", e.Uncovered))
 	}
-	// Rule 7 (instructions/learning.md): an item's expected answer must be derivable from its
-	// prompt and the lesson's worked example. The check is a lexical proxy: the answer must share
-	// a significant word with one of them. A reader still judges whether the answer is solvable.
+	// This lexical hint cannot determine whether an answer is solvable.
 	if r.Lesson != "" {
 		if data, err := os.ReadFile(r.Lesson); err == nil { //#nosec G304 -- path built from the page id
 			example := sectionOf(string(data), "Worked example")
 			items, _ := learnAssessmentItems(p.ID)
 			for _, it := range items {
 				if !learnItemDerivable(it, example) {
-					refuse(fmt.Sprintf("item %s: its expected answer shares no significant word with its prompt or the worked example", it.ID))
+					e.Notes = append(e.Notes, fmt.Sprintf("item %s: its expected answer shares no significant word with its prompt or the worked example; check that it is derivable", it.ID))
 				}
 			}
 		}

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/sandrolain/sdt/internal/contextteaching"
+	"github.com/sandrolain/sdt/internal/contextwiki"
 	"github.com/sandrolain/sdt/internal/materialbrief"
 )
 
@@ -28,6 +29,31 @@ func writeProposeProject(t *testing.T, matter string) {
 	digest := contextteaching.ClaimDigests(documentBody(proposePage))["c-aaaaaaaa"]
 	writeLearningDoc(t, "context/teaching/architecture/alpha.md", "---\nkind: teaching\nid: architecture/alpha\nconcept: architecture/alpha\nstatus: active\nprivacy: none\nmatter: "+matter+"\nclaims: {c-aaaaaaaa: "+digest+"}\n---\n\n## Matter\n\n| id | kind | claim | span | datum |\n|---|---|---|---|---|\n"+rows)
 	writeLearningDoc(t, learnLessonPath("architecture/alpha"), "---\nkind: lesson\nid: architecture/alpha\nobjectives:\n  - decide where the boundary goes\n---\n\n## Prerequisites\n")
+}
+
+func TestProposedClaimReasonSkipsNotApplicableFields(t *testing.T) {
+	cases := []struct {
+		name, mechanism, counter, want string
+	}{
+		{"counter case fallback", "n/a — no mechanism applies", "the boundary fails under load", "the boundary fails under load"},
+		{"no applicable reason", "n/a — none", "n/a — none", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			brief := materialbrief.Brief{}
+			addProposedClaims(&brief, "architecture/alpha", []contextwiki.Claim{{
+				ID: "c-aaaaaaaa", Text: "claim", Digest: "claim-digest",
+				Mechanism: tc.mechanism, MechanismDigest: "mechanism-digest",
+				CounterCase: tc.counter, CounterCaseDigest: "counter-digest",
+			}})
+			if got := len(brief.Explanations); tc.want == "" && got != 0 || tc.want != "" && (got != 1 || brief.Explanations[0].Reason != tc.want) {
+				t.Fatalf("explanations = %+v, want reason %q", brief.Explanations, tc.want)
+			}
+			if tc.want == "" && strings.Join(proposedClaimsWithoutReason(brief), ", ") != "c-aaaaaaaa" {
+				t.Fatalf("unexplained claims = %v", proposedClaimsWithoutReason(brief))
+			}
+		})
+	}
 }
 
 func TestMaterialBriefProposePreviewsAndWrites(t *testing.T) {
@@ -191,5 +217,31 @@ func TestMaterialBriefCheckReportsQuotationDrift(t *testing.T) {
 	})
 	if !strings.Contains(out, "quotation architecture/alpha#c-aaaaaaaa is no longer held identically by the page") {
 		t.Errorf("check must report the reworded quotation only:\n%s", out)
+	}
+}
+
+func TestMaterialBriefProposeReportsMissingReason(t *testing.T) {
+	writeProposeProject(t, contextteaching.MatterPresent)
+	writeCtxDoc(t, "context/wiki/architecture/alpha.md", proposePage+"\n2. {#claim-2} <!-- c-bbbbbbbb --> Another claim.\n   - mechanism: n/a — no mechanism\n   - counter_case: n/a — no counter case\n")
+	out := string(execute(t, materialBriefProposeCmd, nil, "architecture/alpha", proposeID, "1"))
+	if !strings.Contains(out, "# no reason for: c-bbbbbbbb (write one, or drop the claim)") || strings.Contains(out, "n/a") || strings.Contains(out, "# no reason for: c-aaaaaaaa") {
+		t.Fatalf("preview = %s", out)
+	}
+}
+
+func TestMaterialBriefProposeRefusesWriteWithoutReasons(t *testing.T) {
+	writeProposeProject(t, contextteaching.MatterPresent)
+	page := strings.Replace(proposePage, "two models in one place drift.", "n/a — no mechanism\n   - counter_case: n/a — no counter case", 1)
+	writeCtxDoc(t, "context/wiki/architecture/alpha.md", page)
+	teachingPath := "context/teaching/architecture/alpha.md"
+	oldDigest := contextteaching.ClaimDigests(documentBody(proposePage))["c-aaaaaaaa"]
+	newDigest := contextteaching.ClaimDigests(documentBody(page))["c-aaaaaaaa"]
+	writeCtxDoc(t, teachingPath, strings.Replace(mustReadFile(t, teachingPath), oldDigest, newDigest, 1))
+	shouldExitWithCode(t, 1, func() string {
+		return string(execute(t, materialBriefProposeCmd, nil, "architecture/alpha", proposeID, "1", "--write"))
+	})
+	briefPath := filepath.Join("context", "learning", "briefs", filepath.FromSlash(proposeID), "1.yaml")
+	if _, err := os.Stat(briefPath); !os.IsNotExist(err) {
+		t.Fatalf("brief exists or cannot be checked: %v", err)
 	}
 }

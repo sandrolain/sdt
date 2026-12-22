@@ -23,7 +23,7 @@ cases (from skeletons, without the source) and packages → `teaching claims` �
 | `context/ingestion/` | raw source awaiting distillation | user (manual) | `reference` | `pending` |
 | `context/wiki/` | knowledge-graph pages | agent | `wiki` | `active`/`draft`/`archived` |
 | `context/teaching/` | teaching packages and case documents | agent | `teaching` | `active`/`draft`/`archived` |
-| `context/.refs/ingestion/` | archived, immutable ingestion sources | agent (after approval) | `reference` | `archived` |
+| `context/.refs/ingestion/` | archived, immutable ingestion sources | agent (after approval) | `reference` | archived by location |
 
 > Marker enforcement: `sdt context wiki lint` checks `ingestion/` markdown
 > markers (`status: pending`); `refs/` is excluded from lint. A binary carries no
@@ -39,7 +39,7 @@ user drops files → ingestion/ (pending)
       │
       ▼ show updates; consult on substantive contradiction/meaning change
       │
-      ▼ explicit archive approval → refs/ingestion/ (archived) + status sync
+      ▼ explicit archive approval → refs/ingestion/ (archived) + companion
 ```
 
 - `ingestion/` and `refs/` are **immutable**: never edit, merge or refactor a
@@ -53,6 +53,9 @@ user drops files → ingestion/ (pending)
   such a source as `<name>.source` and records `original_name` in the sidecar;
   `sdt context lint --security` reports the ones that remain. The bytes and the
   sha are unchanged; `sources` entries name the stored file.
+- **A source is its bytes, not its name.** Two different files with one name are two sources:
+  `ingest archive` stores the second as `<stem>-<sha8>.<ext>` and records `original_name` in the
+  companion. Bytes already archived are refused.
 - Read-only: facts pulled from `refs/` must cite `file@<sha8>:lines` — the
   first 8 hex of `sha256(refs/<file>)`, which `sdt context lint` and
   `sdt context wiki lint` verify — or the target node id.
@@ -140,7 +143,8 @@ are always skipped.
 **Routing record**: the receipt states `route:` and the two counts for every
 source; a route declared against the measured default records why.
 
-**Idempotence**: skip `status: archived` files; a re-run matches candidates
+**Idempotence**: skip archived sources, as `ingest list` derives them from the bytes and the location
+(the archive never edits a file, so a Markdown source keeps `status: pending` in its frontmatter); a re-run matches candidates
 against existing nodes, not against archived sources as new input.
 **Existence guard**: before any write to `wiki/`, check the path. A
 same-slug file with the same concept is **updated in place** (append claims /
@@ -398,6 +402,7 @@ coverage_units: <n>        # levels 1-3, the coverage denominator
 coverage: ok=<n> part=<n> gap=<n> no_op=<n>
 concepts: candidates=<n> paged=<n> merged=<n> inline=<n> declined=<n> pending=<n>
 matter: example=<n> case=<n> analogy=<n> alternative=<n> pitfall=<n> exercise=<n> figure=<n> gloss=<n> dropped=<n> undeclared=<n> unpackaged=<n>
+open: <n>                  # units still owed text or matter
 summary_check: pass|fail (pages: <ids>)
 reader_check: pass|fail (concepts: <ids>)
 source_review: pass|fail (cases: <refs>)
@@ -410,7 +415,7 @@ never counted by hand; `sdt doc2md` and `sdt context wiki coverage --receipt`
 print them.
 
 A `book-scale` source **owes** `coverage_units`, `coverage`, `concepts`,
-`matter`, `reader_check` and `source_review`; a route without them is an **incomplete** receipt, and so is one with
+`matter`, `open`, `reader_check` and `source_review`; a route without them is an **incomplete** receipt, and so is one with
 `undeclared` or `unpackaged` above zero, or with open units (`distillation.md`).
 A `single-pass` source may
 omit those lines, except `source_review` when it writes a case: it then records the
@@ -418,7 +423,9 @@ omit those lines, except `source_review` when it writes a case: it then records 
 blocks (`wiki.md`, *The coverage record*); the counters come from the checked
 inventory note, never typed by hand.
 
-`sdt context wiki receipt lint <note>` rejects a block missing any counter.
+`sdt context wiki receipt lint <note>` rejects a block missing any counter, and one whose
+`gap`, `pending`, `undeclared`, `unpackaged` or `open` is above zero. A review recorded as `fail`
+passes this lint: whoever asks for the archive approval enforces it (step 9a).
 `sdt context wiki inventory <note>` reads every chapter table and the totals,
 so a pending row cannot hide behind `pending: 0`.
 

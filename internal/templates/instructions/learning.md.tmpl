@@ -34,6 +34,9 @@ policy — stated here once, applied in one function:
 5. a lesson document exists for the concept (`context/learning/<concept-id>.md`);
 6. every objective has at least one item.
 
+A **note is not a rule** either: `check` names an item whose expected answer shares no word with its
+prompt or the worked example, so you can check that it is solvable. The verdict does not change.
+
 A **stamp is not a rule**: a page without `verified_at` is teachable, the verdict
 reports `verified`/`unverified` beside itself, `--verified-only` narrows the report to
 those stamped, and stamping a page to make it teachable is never allowed.
@@ -119,8 +122,7 @@ explicit `sdt learn record` — ask once, at the close — never as a side effec
 
 ## Grade, then record
 
-The key is **frozen**: the lesson's `created` date, or the item's `frozen` column
-when it states one. Never edit a key to make an answer right: a wrong key is a
+The key is **frozen** on the date in the item's `frozen` column, which every item states. Never edit a key to make an answer right: a wrong key is a
 lesson defect, fixed in the lesson, not in the state.
 
 1. Ask the question; do not show the key. `sdt learn quiz <concept>` is key-free by

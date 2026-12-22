@@ -15,6 +15,7 @@ import (
 	"github.com/sandrolain/sdt/internal/contextteaching"
 	"github.com/sandrolain/sdt/internal/contextwiki"
 	"github.com/sandrolain/sdt/internal/distill"
+	"github.com/sandrolain/sdt/internal/frontmatter"
 )
 
 // ── teaching matter in the coverage record ────────────────────────────────────
@@ -64,6 +65,15 @@ func matterLine(r wikiCoverageReport) string {
 	return strings.Join(parts, " ")
 }
 
+func teachingPackageArchived(data []byte) bool {
+	block, err := frontmatter.Parse(string(data))
+	if err != nil {
+		return false
+	}
+	status, _ := block.Key("status")
+	return status == statusArchived
+}
+
 // matterRows reads the matter every live teaching package draws from artifact.
 func matterRows(artifact string) []distill.MatterRow {
 	var out []distill.MatterRow
@@ -75,6 +85,9 @@ func matterRows(artifact string) []distill.MatterRow {
 		}
 		data, rerr := os.ReadFile(path) //#nosec G304 G122 -- path from the teaching directory walk
 		if rerr != nil {
+			return nil
+		}
+		if teachingPackageArchived(data) {
 			return nil
 		}
 		for _, row := range contextteaching.MatterRows(string(data)) {
@@ -105,7 +118,9 @@ func unpackagedPages(pages []string) []string {
 		if _, ok := (teachingLintEnv{}).PageClaims(p.ID); !ok {
 			continue
 		}
-		if _, err := os.Stat(filepath.Join(sdtTeachingDir, filepath.FromSlash(p.ID)+sdtMarkdownExt)); err != nil {
+		packagePath := filepath.Join(sdtTeachingDir, filepath.FromSlash(p.ID)+sdtMarkdownExt)
+		data, err := os.ReadFile(packagePath) //#nosec G304 -- path built from the page id
+		if err != nil || teachingPackageArchived(data) {
 			out = append(out, p.ID)
 		}
 	}

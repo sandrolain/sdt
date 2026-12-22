@@ -149,7 +149,6 @@ func TestContextIngestPlanPrintsRoutingAndScope(t *testing.T) {
 	writeCtxDoc(t, "context/ingestion/book.epub", "epub-bytes")
 	writeCtxDoc(t, "context/.refs/converted/book-abcdef123456.md", `---
 source: context/ingestion/book.epub
-sha256: abcdef123456
 ---
 
 # Book
@@ -212,7 +211,6 @@ func TestContextIngestPlanWritesRunManifest(t *testing.T) {
 	writeCtxDoc(t, source, "epub-bytes")
 	writeCtxDoc(t, "context/.refs/converted/book-abcdef123456.md", `---
 source: context/ingestion/book.epub
-sha256: abcdef123456
 ---
 
 # Book
@@ -297,7 +295,7 @@ func TestContextIngestArchiveRefusesRenamedCollision(t *testing.T) {
 	setupContextProject(t)
 	source := "context/ingestion/CLAUDE.md"
 	writeCtxDoc(t, source, "third-party rules")
-	writeCtxDoc(t, "context/.refs/ingestion/CLAUDE.md"+sourceInstructionArchiveSuffix, "already archived")
+	writeCtxDoc(t, "context/.refs/ingestion/CLAUDE.md"+sourceInstructionArchiveSuffix, "third-party rules")
 
 	shouldExitWithCode(t, 1, func() string {
 		return string(execute(t, contextIngestArchiveCmd, nil, "context/ingestion/CLAUDE.md", "--force"))
@@ -305,6 +303,153 @@ func TestContextIngestArchiveRefusesRenamedCollision(t *testing.T) {
 	if _, err := os.Stat(source); err != nil {
 		t.Errorf("a refused archive must leave the source in place: %v", err)
 	}
+}
+
+func TestContextIngestNamesakeDigestAndArchiveCollision(t *testing.T) {
+	setupContextProject(t)
+	a := "context/ingestion/a/ch1.txt"
+	b := "context/ingestion/b/ch1.txt"
+	writeCtxDoc(t, a, "source A")
+	writeCtxDoc(t, b, "source B")
+	shaA, _, _ := fileSHA256(a)
+	shaBFull, _, _ := fileSHA256(b)
+	shaB := shaBFull[:8]
+	writeCtxDoc(t, "context/.refs/converted/a.md", "---\nsource: ingestion/a/ch1.txt\nsha256: "+shaA+"\n---\n")
+	if got, err := findConvertedSource(b); err != nil || got != "" {
+		t.Fatalf("namesake matched converted artifact: %q, %v", got, err)
+	}
+	entry, err := ingestEntryFor(b)
+	if err != nil || entry.Status != ingestStatusPending {
+		t.Fatalf("namesake status = %q, %v; want pending", entry.Status, err)
+	}
+	shouldExitWithCode(t, 1, func() string { return string(execute(t, contextIngestArchiveCmd, nil, "b/ch1.txt")) })
+
+	writeCtxDoc(t, "context/.refs/ingestion/ch1.txt", "source A")
+	entry, err = ingestEntryFor(b)
+	if err != nil || entry.Status == ingestStatusArchived {
+		t.Fatalf("different namesake bytes marked archived: %+v, %v", entry, err)
+	}
+
+	converted := "context/.refs/converted/b.md"
+	writeCtxDoc(t, converted, "---\nsource: ingestion/b/ch1.txt\nsha256: "+shaBFull+"\n---\n\n# B\n")
+	out := string(execute(t, contextIngestArchiveCmd, nil, "b/ch1.txt"))
+	if !strings.Contains(out, "refs/ingestion/ch1-") || !strings.Contains(out, "sheet: created sources/ch1-") {
+		t.Fatalf("collision archive did not report final file and sheet:\n%s", out)
+	}
+	dest := filepath.Join("context/.refs/ingestion", "ch1-"+shaB+".txt")
+	if _, err := os.Stat(dest); err != nil {
+		t.Fatalf("expected digest archive %s, output:\n%s", dest, out)
+	}
+	data, err := os.ReadFile(dest + ingestSidecarSuffix)
+	if err != nil || !strings.Contains(string(data), "original_name: ch1.txt") || !strings.Contains(string(data), "source: ingestion/b/ch1.txt") {
+		t.Fatalf("collision companion invalid: %s, %v", data, err)
+	}
+	if !strings.Contains(string(data), "path: refs/ingestion/ch1-"+shaB+".txt") {
+		t.Fatalf("companion target does not pin final archive name:\n%s", data)
+	}
+	sheet, err := os.ReadFile(filepath.Join("context/sources", "ch1-"+shaB+".md"))
+	if err != nil || !strings.Contains(string(sheet), "capture_path: refs/ingestion/ch1-"+shaB+".txt") {
+		t.Fatalf("sheet does not name final archive: %s, %v", sheet, err)
+	}
+	artifact, err := os.ReadFile(converted)
+	if err != nil || !strings.Contains(string(artifact), "source: refs/ingestion/ch1-"+shaB+".txt") {
+		t.Fatalf("artifact provenance not rewritten: %s, %v", artifact, err)
+	}
+	duplicate := "context/ingestion/c/ch1.txt"
+	writeCtxDoc(t, duplicate, "source B")
+	entry, err = ingestEntryFor(duplicate)
+	if err != nil || entry.Status != ingestStatusArchived || !strings.HasSuffix(entry.Archived, "ch1-"+shaB+".txt") {
+		t.Fatalf("digest archived copy not recognized: %+v, %v", entry, err)
+	}
+	shouldExitWithCode(t, 1, func() string { return string(execute(t, contextIngestArchiveCmd, nil, "c/ch1.txt", "--force")) })
+}
+
+func TestContextIngestConvertedPathRequiresExactPathWithoutDigest(t *testing.T) {
+	setupContextProject(t)
+	writeCtxDoc(t, "context/ingestion/a/ch1.txt", "source A")
+	writeCtxDoc(t, "context/ingestion/b/ch1.txt", "source B")
+	writeCtxDoc(t, "context/.refs/converted/path.md", "---\nsource: context/ingestion/a/ch1.txt\n---\n")
+	if got, _ := findConvertedSource("context/ingestion/a/ch1.txt"); got == "" {
+		t.Fatal("exact context/ path did not match")
+	}
+	if got, _ := findConvertedSource("context/ingestion/b/ch1.txt"); got != "" {
+		t.Fatalf("basename matched: %s", got)
+	}
+	// Another file now sits at the path the artifact was converted from.
+	writeCtxDoc(t, "context/.refs/converted/path.md", "---\nsource: context/ingestion/a/ch1.txt\nsha256: "+strings.Repeat("0", 64)+"\n---\n")
+	if got, _ := findConvertedSource("context/ingestion/a/ch1.txt"); got != "" {
+		t.Fatalf("a different digest matched by path: %s", got)
+	}
+}
+
+func TestContextIngestArchiveCollisionDryRunAndOrphanCompanion(t *testing.T) {
+	setupContextProject(t)
+	source := "context/ingestion/b/ch1.txt"
+	writeCtxDoc(t, "context/.refs/ingestion/ch1.txt", "different old bytes")
+	writeCtxDoc(t, source, "new bytes")
+	final := filepath.Join("context/.refs/ingestion", "ch1-"+sha256Prefix(t, source)+".txt")
+	out := string(execute(t, contextIngestArchiveCmd, nil, "b/ch1.txt", "--dry-run", "--force"))
+	for _, want := range []string{"-> refs/ingestion/" + filepath.Base(final), "sources/ch1-" + sha256Prefix(t, source) + ".md"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("dry-run missing %q:\n%s", want, out)
+		}
+	}
+	for _, path := range []string{source, "context/.refs/ingestion", "context/sources"} {
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("dry-run changed %s: %v", path, err)
+		}
+	}
+	for _, path := range []string{final, final + ingestSidecarSuffix, filepath.Join("context/sources", "ch1-"+sha256Prefix(t, source)+".md")} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("dry-run wrote %s: %v", path, err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(final), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	writeCtxDoc(t, final+ingestSidecarSuffix, "orphan")
+	shouldExitWithCode(t, 1, func() string { return string(execute(t, contextIngestArchiveCmd, nil, "b/ch1.txt", "--force")) })
+	if _, err := os.Stat(source); err != nil {
+		t.Errorf("orphan refusal moved source: %v", err)
+	}
+}
+
+func TestContextIngestArchiveRefusesSameBytesAndRenamesInstructionCollision(t *testing.T) {
+	setupContextProject(t)
+	source := "context/ingestion/AGENTS.md"
+	writeCtxDoc(t, source, "same rules")
+	writeCtxDoc(t, "context/.refs/ingestion/AGENTS.md"+sourceInstructionArchiveSuffix, "same rules")
+	shouldExitWithCode(t, 1, func() string {
+		return string(execute(t, contextIngestArchiveCmd, nil, "context/ingestion/AGENTS.md", "--force"))
+	})
+	if _, err := os.Stat(source); err != nil {
+		t.Fatalf("refused source moved: %v", err)
+	}
+	files, _ := filepath.Glob("context/.refs/ingestion/AGENTS-*")
+	if len(files) != 0 {
+		t.Fatalf("refused archive created a suffixed file: %v", files)
+	}
+
+	writeCtxDoc(t, "context/.refs/ingestion/AGENTS.md"+sourceInstructionArchiveSuffix, "other rules")
+	sha := sha256Prefix(t, source)
+	out := string(execute(t, contextIngestArchiveCmd, nil, "context/ingestion/AGENTS.md", "--force"))
+	final := "context/.refs/ingestion/AGENTS-" + sha + ".md" + sourceInstructionArchiveSuffix
+	if !strings.Contains(out, "-> refs/ingestion/AGENTS-"+sha+".md"+sourceInstructionArchiveSuffix) {
+		t.Fatalf("colliding instruction source was not safely renamed:\n%s", out)
+	}
+	data, err := os.ReadFile(final + ingestSidecarSuffix)
+	if err != nil || !strings.Contains(string(data), "original_name: AGENTS.md") {
+		t.Fatalf("instruction companion invalid: %s, %v", data, err)
+	}
+}
+
+func sha256Prefix(t *testing.T, path string) string {
+	t.Helper()
+	sha, _, err := fileSHA256(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sha[:8]
 }
 
 func TestSourceInstructionNamesCoverTheCorpusRename(t *testing.T) {

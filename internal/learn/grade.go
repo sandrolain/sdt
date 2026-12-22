@@ -281,6 +281,9 @@ func keyNumber(expected string) (float64, bool, bool) {
 // gradeKeywords compares the share of the key's significant words the answer
 // carries. A key with no significant word cannot be graded this way.
 func gradeKeywords(expected, answer string) (string, float64) {
+	if normalizedExpected, normalizedAnswer := Normalize(expected), Normalize(answer); normalizedExpected != "" && normalizedExpected == normalizedAnswer {
+		return GradeCorrect, 1
+	}
 	words := keywordsOf(expected)
 	if len(words) == 0 {
 		return GradeUngradable, 0

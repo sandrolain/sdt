@@ -29,7 +29,9 @@ with `--write`, or edit it and pass it to `sdt material brief create`. Its field
 - **Sources**: version-bound claims, objectives, lesson and teaching cases
   (`cases/<unit>#<case-id>`). Record the digest or source revision used; do not rely on a
   mutable path alone. Every claim in scope has a `mechanism` or `counter_case` source.
-- **Explanations**: the reason behind each claim.
+- **Explanations**: the reason behind each claim. `brief propose` leaves out a claim whose
+  `mechanism` and `counter_case` are both `n/a` and names it in the preview: write its reason,
+  or drop the claim.
 - **Exercise data**: per exercise its data, its expected answer and, in `source`, the case they
   come from. A brief with no case source, for a concept whose package gave none, carries an
   invented exercise with no `source`, and its teaching example says what mechanism it preserves.

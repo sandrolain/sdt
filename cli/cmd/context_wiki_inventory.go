@@ -452,14 +452,19 @@ func promoteIndexPage(content, pagePath string, counts inventoryCounts) (string,
 	return block.ReplaceBody(content, newYAML), nil
 }
 
-// indexPageOpen reports whether a unit of the page's artifact is still owed. The
-// coverage report decides; a page naming no artifact, or whose report cannot be
-// built, falls back to its PART · gap rows in ## Structure.
+// indexPageOpen reports whether the page's artifact still owes text, matter or a
+// teaching package. The coverage report decides; a page naming no artifact, or
+// whose report cannot be built, falls back to its undeclared matter count and its
+// PART · gap rows in ## Structure.
 func indexPageOpen(content, pagePath string) bool {
 	if artifact := coverageArtifactRef(contextwiki.ParseContent(content, pagePath, "")); artifact != "" {
 		if report, _, _, err := buildCoverageReport(contextWikiCoverageCmd, pagePath, artifact); err == nil {
-			return len(report.Open) > 0
+			return !report.completeForPromotion()
 		}
+	}
+	fm, _ := contextwiki.SplitFrontmatter(content)
+	if matter, present, err := contextwiki.MatterBlock(fm, matterBlockKeys()); err == nil && present && matter[matterKeyUndeclared] > 0 {
+		return true
 	}
 	for _, row := range structureRows([]byte(content)) {
 		if row.state == distill.StatePart && row.disposition == distill.DispositionGap {

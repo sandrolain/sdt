@@ -2,8 +2,8 @@ package cmd
 
 import "testing"
 
-// Rule 7 (instructions/learning.md): an expected answer must share a significant word with the
-// item's prompt or the worked example. The check is lexical, so it is tested on both sides.
+// The lexical hint checks whether an expected answer shares a significant word with the
+// item's prompt or the worked example.
 func TestLearnItemDerivable(t *testing.T) {
 	example := "The lead time for changes measures how long a commit takes to reach production."
 	cases := []struct {
