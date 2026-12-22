@@ -75,7 +75,11 @@ for a frontmatter key. Body prose is the agent's to write.
 (`--type`, `--status`, a date range `--after`/`--before`/`--last`/`--date` with
 `--since`/`--until` aliases, and a generic `--where key=value`) and return the
 same document set for the same filter; the grammar and match semantics are
-documented in `context/instructions/cli.md`.
+documented in `context/instructions/cli.md`. A search leaves out the retired
+documents (archived, superseded, abandoned, …) unless `--all` or `--status` asks
+for them; `list` never does. For a question in your own words about a concept,
+add `--semantic`: slower to start, better on wiki pages. For names, commands and
+keywords leave it out.
 
 Frontmatter and structured data have generic read/write surfaces:
 `sdt context get <doc> [<key>…]` reads the raw block or top-level keys;

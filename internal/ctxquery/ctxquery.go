@@ -62,6 +62,9 @@ type Term struct {
 type Filter struct {
 	Kinds    []string
 	Statuses []string
+	// ExcludeStatuses drops documents carrying one of these values; a document
+	// without a status passes.
+	ExcludeStatuses []string
 	// Categories matches any of the document's `categories` list values
 	// (any-match), mirroring the `context list/search --category` alias.
 	Categories []string
@@ -78,6 +81,9 @@ func (f Filter) Match(fc Facets) bool {
 		return false
 	}
 	if len(f.Statuses) > 0 && !slices.Contains(f.Statuses, fc.Status) {
+		return false
+	}
+	if slices.Contains(f.ExcludeStatuses, fc.Status) {
 		return false
 	}
 	if len(f.Categories) > 0 && !anyContains(fc.Values["categories"], f.Categories) {

@@ -126,6 +126,8 @@ func TestKnowledgeSearchFiltersMixedProjectAndKnowledgeKinds(t *testing.T) {
 	ensureTestProject(t)
 	writeCtxDoc(t, "context/wiki/concept.md", "---\nkind: wiki\nid: concept\ntitle: Concept\nsummary: Knowledge entry\nstatus: active\n---\n\nsdtkbscopetoken\n")
 	writeCtxDoc(t, "context/learning/lesson.md", "---\nkind: lesson\ntitle: Lesson\nsummary: Learning entry\nstatus: active\n---\n\nsdtkbscopetoken\n")
+	writeCtxDoc(t, "context/wiki/draft.md", "---\nkind: wiki\nid: draft\ntitle: Draft\nsummary: Knowledge draft\nstatus: draft\n---\n\nsdtkbscopetoken\n")
+	writeCtxDoc(t, "context/wiki/old.md", "---\nkind: wiki\nid: old\ntitle: Old\nsummary: Knowledge archive\nstatus: archived\n---\n\nsdtkbscopetoken\n")
 	writeCtxDoc(t, "context/analysis/project.md", "---\nkind: analysis\ntitle: Project analysis\nsummary: Project entry\nstatus: active\n---\n\nsdtkbscopetoken\n")
 	ctxSearchIndex = nil
 	root := NewKnowledgeRoot(KnowledgeDependencies{})
@@ -137,6 +139,9 @@ func TestKnowledgeSearchFiltersMixedProjectAndKnowledgeKinds(t *testing.T) {
 	got := executeKnowledgeRoot(t, root, "search", "sdtkbscopetoken")
 	if !strings.Contains(got, "context/wiki/concept.md") || !strings.Contains(got, "context/learning/lesson.md") {
 		t.Fatalf("knowledge search missed knowledge kinds:\n%s", got)
+	}
+	if !strings.Contains(got, "context/wiki/draft.md") || strings.Contains(got, "context/wiki/old.md") {
+		t.Fatalf("knowledge search must find drafts and hide archived pages:\n%s", got)
 	}
 	if strings.Contains(got, "context/analysis/project.md") {
 		t.Fatalf("knowledge search included a project analysis by default:\n%s", got)

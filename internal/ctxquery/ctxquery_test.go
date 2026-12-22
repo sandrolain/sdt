@@ -117,3 +117,20 @@ func TestFilterMatchZeroDate(t *testing.T) {
 		t.Error("a date filter must not match a document with no date")
 	}
 }
+
+func TestFilterExcludeStatuses(t *testing.T) {
+	f := Filter{Kinds: []string{"plan"}, ExcludeStatuses: []string{"archived", "abandoned"}}
+	for _, tc := range []struct {
+		kind, status string
+		want         bool
+	}{
+		{"plan", "active", true},
+		{"plan", "", true},
+		{"plan", "abandoned", false},
+		{"analysis", "active", false},
+	} {
+		if got := f.Match(Facets{Kind: tc.kind, Status: tc.status}); got != tc.want {
+			t.Errorf("%s/%q = %v, want %v", tc.kind, tc.status, got, tc.want)
+		}
+	}
+}

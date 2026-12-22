@@ -1,6 +1,9 @@
 package cmd
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // ── shared document-type registry ──────────────────────────────────────────────
 //
@@ -92,6 +95,20 @@ var contextTypeList = []ctxDocType{
 	{kind: ctxTypeSyllabus, dir: sdtLearningDir, tier: ctxTierOperational, scheme: ctxSchemeSubpath, suffix: ctxSyllabusSuffix, defaultStatus: ctxWikiStatusDraft, statuses: []string{ctxWikiStatusDraft, ctxWikiStatusActive, statusArchived}, retiredStatus: statusArchived, hasUpdated: true, templateFile: "course.md", newSupported: true, pathSupported: true, listSupported: true, templateAllowed: true, statusRow: true},
 	{kind: ctxTypeTeaching, dir: sdtTeachingDir, tier: ctxTierOperational, scheme: ctxSchemeSubpath, defaultStatus: ctxWikiStatusDraft, statuses: []string{ctxWikiStatusDraft, ctxWikiStatusActive, statusArchived}, retiredStatus: statusArchived, hasUpdated: true, newSupported: true, pathSupported: true, listSupported: true, templateFile: "teaching.md", templateAllowed: true, statusRow: true},
 	{kind: ctxTypeBriefing, dir: sdtBriefingDir, tier: ctxTierImportant, scheme: ctxSchemeBare, defaultStatus: ctxWikiStatusDraft, statuses: []string{ctxWikiStatusDraft, ctxWikiStatusActive, statusArchived}, retiredStatus: statusArchived, hasUpdated: true, templateFile: "briefing.md", newSupported: true, pathSupported: true, listSupported: true, templateAllowed: true, statusRow: true},
+}
+
+// ctxRetiredStatuses lists the values that mean "kept, no longer valid" in any
+// type: the word `context deprecate` writes for each, plus the outcomes that a
+// type reaches another way (a refused decision, a withdrawn source).
+func ctxRetiredStatuses() []string {
+	out := []string{statusRejected, "retired", ctxDocStatusSuperseded}
+	for _, t := range contextTypeList {
+		if t.retiredStatus != "" {
+			out = append(out, t.retiredStatus)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 func ctxTypeLookup(kind string) (ctxDocType, bool) {

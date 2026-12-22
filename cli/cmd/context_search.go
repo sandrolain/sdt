@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sandrolain/sdt/internal/contextwiki"
+	"github.com/sandrolain/sdt/internal/ctxquery"
 	"github.com/sandrolain/sdt/internal/filesystem"
 	"github.com/sandrolain/sdt/internal/mdindex"
 	"github.com/sandrolain/sdt/internal/mdstruct"
@@ -91,16 +92,15 @@ type ctxSearchHit struct {
 	Snippet    string   `json:"snippet,omitempty" yaml:"snippet,omitempty"`
 }
 
-// ctxSearchDefaultStatuses is the status set a search applies when the caller
-// named none. The corpus defaults to active. A wiki page defaults to draft and
-// active: a draft concept page is one being written, not a retired one, and a
-// reader asking for wiki results is looking for exactly that page; archived and
-// legacy pages stay out.
-func ctxSearchDefaultStatuses(kinds []string) []string {
-	if len(kinds) == 1 && kinds[0] == ctxTypeWiki {
-		return []string{ctxWikiStatusDraft, ctxWikiStatusActive}
+// ctxSearchScope is the filter of a search that names only its kinds: without
+// all, a retired document stays out and everything else is found, a draft or a
+// document without a status included.
+func ctxSearchScope(kinds []string, all bool) ctxquery.Filter {
+	f := ctxquery.Filter{Kinds: kinds}
+	if !all {
+		f.ExcludeStatuses = ctxRetiredStatuses()
 	}
-	return []string{ctxWikiStatusActive}
+	return f
 }
 
 var contextSearchCmd = &cobra.Command{
@@ -110,10 +110,16 @@ var contextSearchCmd = &cobra.Command{
 
 The index is section-level and derived from context/*.md (never a source of
 truth); the scan is incremental via .sdt/cache/manifest.json. Filters narrow the
-result set; by default superseded/archived documents are excluded unless --all.
+result set. By default every document is searched except the retired ones
+(archived, superseded, abandoned, rejected, deprecated, gone): --all includes
+them, --status <s> returns exactly that status.
+
+For a question in your own words about a concept, add --semantic: slower to
+start, better on wiki pages. For names, commands and keywords leave it out.
 
 Examples:
   sdt context search "hybrid search"
+  sdt context search "how large should an aggregate be" --type wiki --semantic
   sdt context search "dead-end" --type analysis --status active
   sdt context search "ranking" --topic search --limit 5 --format json
   sdt context search "filter" --date updated --last 7d --where objective=my-group` + ctxQueryHelp,
@@ -129,15 +135,15 @@ Examples:
 			kinds = knowledgeDefaultSearchKinds()
 		}
 		statuses := stringList(getStringFlag(cmd, "status", false))
-		if !getBoolFlag(cmd, "all", false) && len(statuses) == 0 {
-			statuses = ctxSearchDefaultStatuses(kinds)
-		}
 		ix := ctxBuildSearchIndex(cmd)
 		filter, err := buildQueryFilter(cmd, kinds, statuses,
 			stringList(getStringFlag(cmd, "category", false)),
 			searchAliasTerms(cmd),
 		)
 		exitWithError(cmd, err)
+		if len(statuses) == 0 { // an explicit --status names exactly what is wanted
+			filter.ExcludeStatuses = ctxSearchScope(kinds, getBoolFlag(cmd, "all", false)).ExcludeStatuses
+		}
 		hq := search.HybridQuery{Q: q, Max: limit, Filter: &filter}
 		var res search.Results
 		if getBoolFlag(cmd, "semantic", false) {

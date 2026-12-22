@@ -10,7 +10,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/sandrolain/sdt/internal/ctxquery"
 	"github.com/sandrolain/sdt/internal/search"
 	"github.com/sandrolain/sdt/internal/searcheval"
 	"github.com/sandrolain/sdt/internal/semantic"
@@ -69,7 +68,7 @@ WHEN NOT — you want to find a document: use sdt context search.
 RETURNS — per mode and class: hit@3 (share of cases with an accepted document in
 the first three), MRR@10, empty answers and the median time; then the cases that
 missed the first three. Each query runs as sdt context search runs it, with its
-default limit and statuses. A file holds cases and optional hit@3 floors; with no
+default limit and scope. A file holds cases and optional hit@3 floors; with no
 argument every ` + "`*.yaml`" + ` under ` + "`context/evals/search/`" + ` runs:
 
   floor:
@@ -81,7 +80,7 @@ argument every ` + "`*.yaml`" + ` under ` + "`context/evals/search/`" + ` runs:
       type: wiki               # optional, as --type
       accept: [context/wiki/aggregate.md]
 
---all lifts the status filter, as in search, and leaves the floors unchecked.
+--all includes the retired documents, as in search, and leaves the floors unchecked.
 Exit 1 when a floor is not met, an accepted document does not exist, or
 --mode semantic has no model. No document is written.
 
@@ -218,10 +217,7 @@ func contextEvalMeasure(cmd *cobra.Command, modes []string, cases []searcheval.C
 // lexical mode.
 func contextEvalRun(cmd *cobra.Command, ix *search.Index, sem *semantic.Index, c searcheval.Case) (contextEvalCase, searcheval.CaseResult, error) {
 	// The scope `context search` applies when only --type and --all are given.
-	filter := ctxquery.Filter{Kinds: stringList(c.Type)}
-	if !getBoolFlag(cmd, "all", false) {
-		filter.Statuses = ctxSearchDefaultStatuses(filter.Kinds)
-	}
+	filter := ctxSearchScope(stringList(c.Type), getBoolFlag(cmd, "all", false))
 	q := search.HybridQuery{Q: c.Query, Max: contextEvalLimit, Filter: &filter}
 	var (
 		res search.Results

@@ -20,10 +20,9 @@ func wikiRetrievalFixture(t *testing.T) {
 	}
 }
 
-// TestContextSearchWikiDefaultsToDraftAndActive: a draft concept page is one
-// being written, so a wiki search finds it without --all, while the corpus
-// default (active only) and archived pages keep their behaviour.
-func TestContextSearchWikiDefaultsToDraftAndActive(t *testing.T) {
+// TestContextSearchWikiHidesOnlyArchived: a draft concept page is one being
+// written, so it is found with or without --type; only a retired page stays out.
+func TestContextSearchWikiHidesOnlyArchived(t *testing.T) {
 	wikiRetrievalFixture(t)
 
 	ctxSearchIndex = nil
@@ -45,11 +44,13 @@ func TestContextSearchWikiDefaultsToDraftAndActive(t *testing.T) {
 
 	ctxSearchIndex = nil
 	corpus := string(execute(t, contextSearchCmd, nil, "quasar"))
-	if !strings.Contains(corpus, "context/wiki/live.md") {
-		t.Errorf("the corpus search should still find an active wiki page:\n%s", corpus)
+	for _, want := range []string{"context/wiki/draft.md", "context/wiki/live.md"} {
+		if !strings.Contains(corpus, want) {
+			t.Errorf("the corpus search must follow the same rule and find %s:\n%s", want, corpus)
+		}
 	}
-	if strings.Contains(corpus, "context/wiki/draft.md") {
-		t.Errorf("the corpus default must remain active-only:\n%s", corpus)
+	if strings.Contains(corpus, "context/wiki/old.md") {
+		t.Errorf("archived page must stay out of the corpus search:\n%s", corpus)
 	}
 
 	ctxSearchIndex = nil
