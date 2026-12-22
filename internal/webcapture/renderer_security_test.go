@@ -2,6 +2,7 @@ package webcapture
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -11,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/chromedp/cdproto/network"
 )
 
 func TestRendererRoutesPageThroughProxyAndBlocksLoopbackSubresource(t *testing.T) {
@@ -77,6 +80,72 @@ func TestNewRendererReturnsCanceledStartupContext(t *testing.T) {
 	cancel()
 	if _, err := NewRenderer(ctx, false, time.Second); err == nil || !strings.Contains(err.Error(), context.Canceled.Error()) {
 		t.Fatalf("NewRenderer() error = %v, want canceled context", err)
+	}
+}
+
+func TestDestinationDenialSignalsAreBoundedAndHeaderSpecific(t *testing.T) {
+	if !hasDestinationDeniedHeader(network.Headers{"x-sdt-destination-denied": "1"}) {
+		t.Fatal("case-insensitive destination denial header was missed")
+	}
+	for _, headers := range []network.Headers{{"X-SDT-Destination-Denied": "0"}, {"X-Other": "1"}} {
+		if hasDestinationDeniedHeader(headers) {
+			t.Errorf("unrelated denial header accepted: %v", headers)
+		}
+	}
+	frames := make(chan error, 1)
+	sendDestinationError(frames, errors.New("first"))
+	sendDestinationError(frames, errors.New("second"))
+	if got := (<-frames).Error(); got != "first" {
+		t.Fatalf("first destination error = %q", got)
+	}
+	select {
+	case err := <-frames:
+		t.Fatalf("bounded error queue retained second error: %v", err)
+	default:
+	}
+}
+
+func TestBrowserProxyCloseFallsBackWhenShutdownContextIsDone(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		close(started)
+		select {
+		case <-release:
+		case <-time.After(15 * time.Second):
+			t.Error("handler was not released")
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(release) })
+	proxy := &browserProxy{server: server.Config, address: server.Listener.Addr().String()}
+	client := &http.Client{Timeout: 10 * time.Second}
+	responseDone := make(chan error, 1)
+	go func() {
+		response, err := client.Get(proxy.URL()) // #nosec G107 -- Loopback-only test exercises shutdown with one active request.
+		if err == nil {
+			_ = response.Body.Close()
+		}
+		responseDone <- err
+	}()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("request did not reach the handler")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := proxy.Close(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("proxy shutdown error = %v, want canceled context", err)
+	}
+	// The active connection must close while the handler is still blocked.
+	select {
+	case err := <-responseDone:
+		if err == nil || errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("active request error = %v, want forced connection close", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("proxy shutdown left the active connection open")
 	}
 }
 

@@ -27,10 +27,6 @@ file, for example: sdt learn export-qti architecture/example > bank.zip.`,
 	},
 }
 
-func qtiPackageForConcept(cmd *cobra.Command, concept string) ([]byte, error) {
-	return qtiPackageForConceptOptions(cmd, concept, false)
-}
-
 func qtiPackageForConceptOptions(cmd *cobra.Command, concept string, supportedOnly bool) ([]byte, error) {
 	items, ok := learnAssessmentItems(concept)
 	if !ok {

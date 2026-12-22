@@ -100,38 +100,7 @@ func (r *Renderer) Render(ctx context.Context, rawURL, userAgent string) (crawle
 	defer timeoutCancel()
 	destinationErrors := make(chan error, 1)
 	var actions []chromedp.Action[chromedp.Void]
-	actions = append(actions, chromedp.Func(func(ctx context.Context, target *chromedp.Target) error {
-		responses := cdp.Events(ctx, target, network.ResponseReceived)
-		failures := cdp.Events(ctx, target, network.LoadingFailed)
-		go func() {
-			for event, err := range responses {
-				if err != nil {
-					return
-				}
-				if event.Type == network.ResourceTypeDocument && hasDestinationDeniedHeader(event.Response.Headers) {
-					select {
-					case destinationErrors <- fmt.Errorf("browser destination denied by proxy: %s", event.Response.URL):
-					default:
-					}
-				}
-			}
-		}()
-		go func() {
-			for event, err := range failures {
-				if err != nil {
-					return
-				}
-				if event.Type == network.ResourceTypeDocument && !event.Canceled && event.ErrorText != "net::ERR_ABORTED" {
-					select {
-					case destinationErrors <- fmt.Errorf("browser navigation failed: %s", event.ErrorText):
-					default:
-					}
-				}
-			}
-		}()
-		_, err := cdp.Call(ctx, target, network.Enable, network.EnableParams{})
-		return err
-	}))
+	actions = append(actions, destinationErrorWatcher(destinationErrors))
 	actions = append(actions, chromedp.Func(func(ctx context.Context, target *chromedp.Target) error {
 		_, err := cdp.Call(ctx, target, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{Source: disableWebRTCExpression})
 		return err
@@ -151,7 +120,7 @@ func (r *Renderer) Render(ctx context.Context, rawURL, userAgent string) (crawle
 		return crawler.Page{}, fmt.Errorf("read rendered page URL: %w", err)
 	}
 	if strings.HasPrefix(currentURL, "chrome-error://") {
-		return crawler.Page{}, fmt.Errorf("Chrome could not load %s", rawURL)
+		return crawler.Page{}, fmt.Errorf("%s could not load %s", "Chrome", rawURL)
 	}
 	html, err := chromedp.Run(pageContext, chromedp.Evaluate[string](renderedHTMLExpression, chromedp.EvalAwaitPromise))
 	if err != nil {
@@ -163,6 +132,42 @@ func (r *Renderer) Render(ctx context.Context, rawURL, userAgent string) (crawle
 	default:
 	}
 	return crawler.PageFromHTML(rawURL, html)
+}
+
+func destinationErrorWatcher(destinationErrors chan error) chromedp.Action[chromedp.Void] {
+	return chromedp.Func(func(ctx context.Context, target *chromedp.Target) error {
+		responses := cdp.Events(ctx, target, network.ResponseReceived)
+		failures := cdp.Events(ctx, target, network.LoadingFailed)
+		go func() {
+			for event, err := range responses {
+				if err != nil {
+					return
+				}
+				if event.Type == network.ResourceTypeDocument && hasDestinationDeniedHeader(event.Response.Headers) {
+					sendDestinationError(destinationErrors, fmt.Errorf("browser destination denied by proxy: %s", event.Response.URL))
+				}
+			}
+		}()
+		go func() {
+			for event, err := range failures {
+				if err != nil {
+					return
+				}
+				if event.Type == network.ResourceTypeDocument && !event.Canceled && event.ErrorText != "net::ERR_ABORTED" {
+					sendDestinationError(destinationErrors, fmt.Errorf("browser navigation failed: %s", event.ErrorText))
+				}
+			}
+		}()
+		_, err := cdp.Call(ctx, target, network.Enable, network.EnableParams{})
+		return err
+	})
+}
+
+func sendDestinationError(destinationErrors chan error, err error) {
+	select {
+	case destinationErrors <- err:
+	default:
+	}
 }
 
 func hasDestinationDeniedHeader(headers network.Headers) bool {
@@ -187,6 +192,7 @@ func (r *Renderer) Close() {
 	if r.proxy != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_ = r.proxy.Close(ctx)
+		err := r.proxy.Close(ctx)
+		_ = err
 	}
 }

@@ -117,15 +117,15 @@ type InstructionsConfig struct {
 // previous file over verbatim, so `agent init --force` cannot erase a key SDT
 // does not know about.
 var configOwnedKeys = map[string]bool{
-	"project":      true,
-	"group":        true,
-	"skipDirs":     true,
-	"instructions": true,
-	"research":     true,
-	"usage":        true,
-	"delegation":   true,
-	"search":       true,
-	"agent":        true,
+	"project":       true,
+	"group":         true,
+	"skipDirs":      true,
+	"instructions":  true,
+	ctxTypeResearch: true,
+	"usage":         true,
+	"delegation":    true,
+	commandSearch:   true,
+	"agent":         true,
 }
 
 // buildProjectConfigContent renders every supported property in a .sdt.yaml file.
@@ -171,11 +171,11 @@ func buildProjectConfigContent(cfg *ProjectConfig, previous string) string {
 		yamlBlock("skipDirs", cfg.SkipDirs),
 		yamlBlock("instructions", cfg.Instructions),
 		"# Empty uses the shipped research provider order.",
-		yamlBlock("research", cfg.Research),
+		yamlBlock(ctxTypeResearch, cfg.Research),
 		"# Defaults: enabled and memory on; argument capture and CPU metrics off.",
 		yamlBlock("usage", cfg.Usage),
 		yamlBlock("delegation", cfg.Delegation),
-		yamlBlock("search", cfg.Search),
+		yamlBlock(commandSearch, cfg.Search),
 		"# command is argv executed directly without a shell; an empty list disables the viewer agent.",
 		yamlBlock("agent", cfg.Agent),
 	)

@@ -57,7 +57,8 @@ func startBrowserProxyWith(allowPrivate bool, resolver publicResolver, dial publ
 	server := &http.Server{Handler: proxy, ReadHeaderTimeout: 5 * time.Second}
 	result := &browserProxy{server: server, listener: listener, address: listener.Addr().String()}
 	go func() {
-		_ = server.Serve(listener)
+		err := server.Serve(listener)
+		_ = err
 	}()
 	return result, nil
 }
@@ -68,7 +69,8 @@ func (p *browserProxy) URL() string {
 
 func (p *browserProxy) Close(ctx context.Context) error {
 	if err := p.server.Shutdown(ctx); err != nil {
-		_ = p.server.Close()
+		closeErr := p.server.Close()
+		_ = closeErr
 		return err
 	}
 	return nil

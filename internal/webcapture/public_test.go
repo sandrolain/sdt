@@ -17,6 +17,12 @@ import (
 
 type fixedResolver []netip.Addr
 
+type resolverFailure struct{}
+
+func (resolverFailure) LookupNetIP(context.Context, string, string) ([]netip.Addr, error) {
+	return nil, errors.New("lookup failed")
+}
+
 func TestRetryTransportRetriesTransientStatusAndHonorsCancellation(t *testing.T) {
 	var calls atomic.Int32
 	transport := retryTransport{base: webcaptureRoundTripper(func(req *http.Request) (*http.Response, error) {
@@ -30,6 +36,36 @@ func TestRetryTransportRetriesTransientStatusAndHonorsCancellation(t *testing.T)
 		t.Fatalf("response=%v err=%v calls=%d", resp, err, calls.Load())
 	}
 	_ = resp.Body.Close()
+}
+
+type cancelOnCloseBody struct {
+	io.Reader
+	cancel context.CancelFunc
+}
+
+func (b cancelOnCloseBody) Close() error {
+	b.cancel()
+	return nil
+}
+
+func TestRetryTransportSkipsMutationsAndStopsWhenContextIsCancelled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	calls := 0
+	transport := retryTransport{base: webcaptureRoundTripper(func(req *http.Request) (*http.Response, error) {
+		calls++
+		return &http.Response{StatusCode: http.StatusServiceUnavailable, Header: http.Header{"Retry-After": []string{"2"}}, Body: cancelOnCloseBody{Reader: strings.NewReader("busy"), cancel: cancel}, Request: req}, nil
+	})}
+	request := httptest.NewRequest(http.MethodPost, "https://example.test/", nil)
+	_, err := transport.RoundTrip(request)
+	if err != nil || calls != 1 {
+		t.Fatalf("mutation retry calls=%d err=%v, want one attempt", calls, err)
+	}
+	request = httptest.NewRequest(http.MethodGet, "https://example.test/", nil).WithContext(ctx)
+	_, err = transport.RoundTrip(request)
+	if !errors.Is(err, context.Canceled) || calls != 2 {
+		t.Fatalf("cancelled retry calls=%d err=%v", calls, err)
+	}
 }
 
 func TestRetryAfterParsesAndRejectsInvalidValues(t *testing.T) {
@@ -60,6 +96,29 @@ func TestHostPacerSpacesSameHostAndSeparatesHosts(t *testing.T) {
 	}
 	if elapsed := time.Since(started); elapsed > 20*time.Millisecond {
 		t.Fatalf("independent-host wait = %s", elapsed)
+	}
+}
+
+func TestPacedTransportWaitsAndPropagatesCancellation(t *testing.T) {
+	if got := NewHostPacer(0).interval; got != 200*time.Millisecond {
+		t.Fatalf("default pacing interval = %s", got)
+	}
+	called := false
+	transport := pacedTransport{base: webcaptureRoundTripper(func(req *http.Request) (*http.Response, error) {
+		called = true
+		return &http.Response{StatusCode: http.StatusNoContent, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("")), Request: req}, nil
+	}), pacer: NewHostPacer(time.Hour)}
+	ctx, cancel := context.WithCancel(context.Background())
+	if _, err := transport.RoundTrip(httptest.NewRequest(http.MethodGet, "https://example.test/", nil).WithContext(ctx)); err != nil || !called {
+		t.Fatalf("first paced request: called=%v err=%v", called, err)
+	}
+	called = false
+	cancel()
+	if _, err := transport.RoundTrip(httptest.NewRequest(http.MethodGet, "https://example.test/", nil).WithContext(ctx)); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled paced request error = %v", err)
+	}
+	if called {
+		t.Fatal("base transport ran after pacing was cancelled")
 	}
 }
 
@@ -116,6 +175,43 @@ func TestPublicClientDialsTheValidatedDNSAddress(t *testing.T) {
 	_, _ = client.Get("http://example.test/")
 	if dialAddress != "93.184.216.34:80" {
 		t.Fatalf("dial address = %q, want pinned validated address", dialAddress)
+	}
+}
+
+func TestPublicDialerRejectsBadPortsAndIncompleteDNS(t *testing.T) {
+	dialed := false
+	dial := func(context.Context, string, string) (net.Conn, error) {
+		dialed = true
+		return nil, errors.New("stop")
+	}
+	for _, test := range []struct {
+		address  string
+		resolver publicResolver
+		want     string
+	}{
+		{"example.test:nope", fixedResolver{netip.MustParseAddr("93.184.216.34")}, "invalid port"},
+		{"example.test:80", fixedResolver(nil), "no addresses"},
+		{"example.test:80", resolverFailure{}, "lookup failed"},
+	} {
+		dialed = false
+		_, err := publicDialer(PublicClientOptions{}, test.resolver, dial)(context.Background(), "tcp", test.address)
+		if err == nil || !strings.Contains(err.Error(), test.want) || dialed {
+			t.Errorf("public dial %q error=%v dialed=%v, want %q without dialing", test.address, err, dialed, test.want)
+		}
+	}
+}
+
+func TestPublicDialerAllowsExplicitPrivateLiteral(t *testing.T) {
+	var address string
+	dialer := publicDialer(PublicClientOptions{AllowPrivateNetwork: true}, fixedResolver(nil), func(_ context.Context, _, target string) (net.Conn, error) {
+		address = target
+		return nil, errors.New("stop before connecting")
+	})
+	if _, err := dialer(context.Background(), "tcp", "127.0.0.1:8080"); err == nil || address != "127.0.0.1:8080" {
+		t.Fatalf("explicit private address = %q, err=%v", address, err)
+	}
+	if got := retryAfter("Wed, 21 Oct 2015 07:28:00 GMT", time.Now()); got != 0 {
+		t.Fatalf("past Retry-After = %s, want zero", got)
 	}
 }
 

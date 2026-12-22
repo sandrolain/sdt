@@ -30,8 +30,8 @@ func TestDevelopmentInstructionCarriesLiveOutputDestination(t *testing.T) {
 
 	for _, want := range []string{
 		"Send an output somewhere, do not print it into the thread",
-		"context/.tmp/",                                           // the throwaway destination
-		"context/.refs/<topic>/",                                  // the citable destination
+		"context/.tmp/",                                          // the throwaway destination
+		"context/.refs/<topic>/",                                 // the citable destination
 		"an agent cannot delete bytes already in",                // the claim is an avoidance, not an erasure
 		"reduce an artefact *entering* context",                  // how it relates to the compression rules
 		"write it to a file only when it would crowd the thread", // the no-op clause

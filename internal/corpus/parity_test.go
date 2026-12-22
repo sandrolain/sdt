@@ -90,15 +90,6 @@ func tsExcludedFiles(t *testing.T, src string) map[string]struct{} {
 
 var quotedStringRE = regexp.MustCompile(`"([^"]*)"`)
 
-func parseQuotedStrings(t *testing.T, body string) map[string]struct{} {
-	t.Helper()
-	out := map[string]struct{}{}
-	for _, p := range quotedStrings(body) {
-		out[p] = struct{}{}
-	}
-	return out
-}
-
 func quotedStrings(body string) []string {
 	raw := quotedStringRE.FindAllStringSubmatch(body, -1)
 	out := make([]string, 0, len(raw))

@@ -75,7 +75,7 @@ func outputResearch(cmd *cobra.Command, v any, text func() string) {
 }
 
 var researchCmd = &cobra.Command{
-	Use:   "research",
+	Use:   ctxTypeResearch,
 	Short: "Auditable research runs: manifest, provenance and resume",
 	Long: `Manage research runs with an auditable YAML manifest.
 

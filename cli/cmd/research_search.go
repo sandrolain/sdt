@@ -37,7 +37,7 @@ var searchProviderSetFactory = func(cmd *cobra.Command) (*websearch.ProviderSet,
 }
 
 var researchSearchCmd = &cobra.Command{
-	Use:   "search",
+	Use:   commandSearch,
 	Short: "Discover sources for a query and record them in the run",
 	Long: `Discover sources for a query with the project's declared providers, tried in
 the order .sdt.yaml gives them, and record them as 'discovered' in the run

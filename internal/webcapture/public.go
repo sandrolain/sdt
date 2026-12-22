@@ -162,8 +162,10 @@ func (t retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 				delay = value
 			}
 			if resp.Body != nil {
-				_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-				_ = resp.Body.Close()
+				_, copyErr := io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+				_ = copyErr
+				closeErr := resp.Body.Close()
+				_ = closeErr
 			}
 		}
 		if delay > 2*time.Second {

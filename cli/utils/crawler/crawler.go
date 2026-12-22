@@ -74,7 +74,8 @@ func PageFromHTML(rawURL, html string) (Page, error) {
 	content, err := extractReadableContentHTML(html, parsedURL)
 	if err != nil || content == "" {
 		for _, selector := range []string{"main", "article", "[role='main']", ".content", "#content", ".main-content", "#main-content", "body"} {
-			content, _ = doc.Find(selector).First().Html()
+			content, err = doc.Find(selector).First().Html()
+			_ = err
 			if content != "" {
 				break
 			}

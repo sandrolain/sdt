@@ -130,3 +130,75 @@ func TestPlanSnapshotBindsEmbeddedGuidanceContentToRevision(t *testing.T) {
 		t.Fatalf("tampered guidance was accepted: %v", err)
 	}
 }
+
+func TestValidateDelegationRejectsAmbiguousAndUnsafeConfiguration(t *testing.T) {
+	valid := DelegationConfig{
+		MaxAttempts: 2, MaxDuration: "1m",
+		Groups: []DelegationGroupConfig{{Name: "workers", Concurrency: 2}},
+		Agents: []DelegationAgentConfig{{
+			Name: "worker", Adapter: "acp", Command: []string{"agent"}, Model: "model",
+			Roles: []string{"backend"}, Capabilities: []string{"read"},
+			AvailabilityGroup: "workers", Concurrency: 1, Cooldown: "1s",
+		}},
+		PermissionPolicy: []DelegationPermissionRule{{Capability: "read", Decision: PermissionDecisionAsk}},
+	}
+	if err := ValidateDelegation(valid); err != nil {
+		t.Fatalf("valid delegation rejected: %v", err)
+	}
+
+	cases := []struct {
+		name string
+		edit func(*DelegationConfig)
+		want string
+	}{
+		{"limits without agents", func(c *DelegationConfig) { c.Agents = nil }, "require at least one agent"},
+		{"attempt limit", func(c *DelegationConfig) { c.MaxAttempts = 0 }, "max_attempts"},
+		{"duration", func(c *DelegationConfig) { c.MaxDuration = "later" }, "max_duration"},
+		{"blank group", func(c *DelegationConfig) { c.Groups[0].Name = " " }, "name is required"},
+		{"duplicate group", func(c *DelegationConfig) { c.Groups = append(c.Groups, c.Groups[0]) }, "duplicate delegation group"},
+		{"invalid adapter", func(c *DelegationConfig) { c.Agents[0].Adapter = "shell" }, "not available"},
+		{"blank command", func(c *DelegationConfig) { c.Agents[0].Command = []string{" "} }, "executable"},
+		{"duplicate agent", func(c *DelegationConfig) { c.Agents = append(c.Agents, c.Agents[0]) }, "duplicate delegation agent"},
+		{"unknown group", func(c *DelegationConfig) { c.Agents[0].AvailabilityGroup = "missing" }, "unknown availability group"},
+		{"unsafe scope", func(c *DelegationConfig) { c.Agents[0].MutationScope = []string{"../outside"} }, "inside the project workspace"},
+		{"duplicate scope", func(c *DelegationConfig) { c.Agents[0].MutationScope = []string{"docs", "docs"} }, "repeats mutation scope"},
+		{"missing role", func(c *DelegationConfig) { c.Agents[0].Roles = nil }, "at least one role"},
+		{"bad role", func(c *DelegationConfig) { c.Agents[0].Roles = []string{"invented"} }, "unknown role"},
+		{"empty capability", func(c *DelegationConfig) { c.Agents[0].Capabilities = []string{" "} }, "cannot be empty"},
+		{"duplicate capability", func(c *DelegationConfig) { c.Agents[0].Capabilities = []string{"read", "read"} }, "repeats capability"},
+		{"invalid permission", func(c *DelegationConfig) { c.PermissionPolicy[0].Decision = "maybe" }, "invalid decision"},
+		{"duplicate permission", func(c *DelegationConfig) { c.PermissionPolicy = append(c.PermissionPolicy, c.PermissionPolicy[0]) }, "duplicate delegation permission"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			candidate := valid
+			candidate.Groups = append([]DelegationGroupConfig(nil), valid.Groups...)
+			candidate.Agents = append([]DelegationAgentConfig(nil), valid.Agents...)
+			candidate.Agents[0].Command = append([]string(nil), valid.Agents[0].Command...)
+			candidate.Agents[0].Roles = append([]string(nil), valid.Agents[0].Roles...)
+			candidate.Agents[0].Capabilities = append([]string(nil), valid.Agents[0].Capabilities...)
+			candidate.PermissionPolicy = append([]DelegationPermissionRule(nil), valid.PermissionPolicy...)
+			test.edit(&candidate)
+			if err := ValidateDelegation(candidate); err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("ValidateDelegation() error = %v, want %q", err, test.want)
+			}
+		})
+	}
+}
+
+func TestAgentContextDigestAndSnapshotPathBoundaries(t *testing.T) {
+	files := []PlanSnapshotFile{{Path: "context/roles/backend.md", SHA256: strings.Repeat("a", 64)}}
+	if AgentContextDigest(files) == AgentContextDigest([]PlanSnapshotFile{{Path: "context/roles/other.md", SHA256: strings.Repeat("a", 64)}}) {
+		t.Fatal("agent context digest did not bind the path")
+	}
+	for _, path := range []string{"AGENTS.md", "context/essentials.md", "context/instructions/dev.md", "context/roles/backend.md", "context/sdtdocs/help.md", "context/plan/current.md", "context/tasks/task.md", ".agents/skills/example/SKILL.md"} {
+		if !agentContextPath(path) {
+			t.Errorf("agent context path %q was rejected", path)
+		}
+	}
+	for _, path := range []string{"", ".", "../outside", "/absolute", "context\\roles\\backend.md"} {
+		if safeSnapshotPath(path) {
+			t.Errorf("unsafe snapshot path %q was accepted", path)
+		}
+	}
+}

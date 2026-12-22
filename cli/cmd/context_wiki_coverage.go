@@ -25,6 +25,8 @@ import (
 // ## Structure list. It measures coverage, never comprehension.
 
 // wikiCoverageReport is the machine view of one coverage run.
+const wikiCoverageField = "coverage"
+
 type wikiCoverageReport struct {
 	Page     string                `json:"page" yaml:"page"`
 	Artifact string                `json:"artifact" yaml:"artifact"`
@@ -546,7 +548,7 @@ func writeCoverage(path string, content []byte, report wikiCoverageReport, dryRu
 	}
 	value := fmt.Sprintf("  units: %d\n  ok: %d\n  part: %d\n  gap: %d\n  no_op: %d",
 		report.Counts.Units, report.Counts.OK, report.Counts.Part, report.Counts.Gap, report.Counts.NoOp)
-	newYAML, err := block.Set("coverage", value, []string{ctxFrontmatterSources, "tags", ctxFrontmatterRelations})
+	newYAML, err := block.Set(wikiCoverageField, value, []string{ctxFrontmatterSources, "tags", ctxFrontmatterRelations})
 	if err != nil {
 		return err
 	}
@@ -557,7 +559,7 @@ func writeCoverage(path string, content []byte, report wikiCoverageReport, dryRu
 		if perr != nil {
 			return fmt.Errorf("stage coverage block of %s: %w", path, perr)
 		}
-		newYAML, err = staged.Set("concepts", conceptValue, []string{"coverage"})
+		newYAML, err = staged.Set("concepts", conceptValue, []string{wikiCoverageField})
 		if err != nil {
 			return err
 		}
@@ -567,7 +569,7 @@ func writeCoverage(path string, content []byte, report wikiCoverageReport, dryRu
 	if perr != nil {
 		return fmt.Errorf("stage coverage block of %s: %w", path, perr)
 	}
-	newYAML, err = withMatter.Set(coverageMatter, matterValue, []string{"coverage"})
+	newYAML, err = withMatter.Set(coverageMatter, matterValue, []string{wikiCoverageField})
 	if err != nil {
 		return err
 	}

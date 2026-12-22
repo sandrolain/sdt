@@ -83,6 +83,46 @@ func executeRootForScopeTest(args ...string) error {
 	return err
 }
 
+func TestProjectWorkingDirectoryRestoredPerInvocation(t *testing.T) {
+	project, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, sdtConfigFile), []byte("project: test\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	nested := filepath.Join(project, "nested")
+	if err := os.Mkdir(nested, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	assertDirectory := func(want string) {
+		t.Helper()
+		cwd, err := os.Getwd()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cwd != want {
+			t.Fatalf("working directory = %q, want %q", cwd, want)
+		}
+	}
+	root := &cobra.Command{
+		Use:                "sdt",
+		PersistentPreRunE:  rootCmd.PersistentPreRunE,
+		PersistentPostRunE: rootCmd.PersistentPostRunE,
+	}
+	root.AddCommand(&cobra.Command{Use: "research", Run: func(_ *cobra.Command, _ []string) {
+		assertDirectory(project)
+	}})
+	root.SetArgs([]string{"research"})
+	for _, dir := range []string{nested, project} {
+		t.Chdir(dir)
+		if err := root.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		assertDirectory(dir)
+	}
+}
+
 // resetCmdFlags recursively resets all flag values to their defaults so that
 // shared cobra.Command instances don't accumulate state between Execute() calls.
 func resetCmdFlags(cmd *cobra.Command) {

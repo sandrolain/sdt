@@ -9,6 +9,10 @@ var (
 )
 
 func main() {
+	run()
+}
+
+func run() {
 	toolbox.SetVersion(version, commit, date)
 	toolbox.Execute()
 }

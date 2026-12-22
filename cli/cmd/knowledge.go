@@ -16,6 +16,11 @@ type KnowledgeDependencies struct {
 	ResolveProjectRoot func() (string, error)
 }
 
+const (
+	commandLearn  = "learn"
+	commandSearch = "search"
+)
+
 type knowledgeDependenciesKey struct{}
 
 // NewKnowledgeRoot builds the separately installable knowledge command surface
@@ -23,7 +28,7 @@ type knowledgeDependenciesKey struct{}
 // flag definitions and handler closures; only the Cobra tree is independent.
 func NewKnowledgeRoot(deps KnowledgeDependencies) *cobra.Command {
 	root := cloneKnowledgeCommand(rootCmd, map[string]bool{
-		"chunk": true, "learn": true, "material": true, "research": true, "context": true, "version": true, "schema": true,
+		"chunk": true, commandLearn: true, "material": true, ctxTypeResearch: true, gitIgnoreModeContext: true, "version": true, "schema": true,
 	})
 	root.Use = "sdtkb"
 	root.Short = "Knowledge management and learning workflows"
@@ -51,11 +56,13 @@ func NewKnowledgeRoot(deps KnowledgeDependencies) *cobra.Command {
 	search.Short = "Search indexed knowledge documents"
 	search.Long = "Search wiki, source and learning documents in the shared project index. Use --type to narrow the default knowledge scope."
 	search.Run = func(cmd *cobra.Command, args []string) {
-		_ = cmd.Flags().Set("knowledge-default", "true")
+		err := cmd.Flags().Set("knowledge-default", "true")
+		_ = err
 		contextSearchCmd.Run(cmd, args)
 	}
 	search.Flags().Bool("knowledge-default", false, "")
-	_ = search.Flags().MarkHidden("knowledge-default")
+	err := search.Flags().MarkHidden("knowledge-default")
+	_ = err
 	root.AddCommand(search)
 	return root
 }

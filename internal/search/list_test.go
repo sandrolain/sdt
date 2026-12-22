@@ -18,10 +18,10 @@ func listFixture(t *testing.T) string {
 		}
 	}
 	files := map[string]string{
-		"a.txt":               "a",
-		"b.go":                "package b",
-		"sub/c.txt":           "cc",
-		"sub/deep/d.txt":      "ddd",
+		"a.txt":                "a",
+		"b.go":                 "package b",
+		"sub/c.txt":            "cc",
+		"sub/deep/d.txt":       "ddd",
 		"context/.tmp/scratch": "s",
 	}
 	for name, content := range files {

@@ -287,7 +287,7 @@ func buildWikiChunkSections(root string) ([]chunkSection, map[string]string, err
 				Path:   id,
 				Anchor: sec.ID,
 				Title:  sec.Heading,
-				Scope:  "wiki",
+				Scope:  ctxTypeWiki,
 				Text:   text,
 			})
 		}

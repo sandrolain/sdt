@@ -9,6 +9,10 @@ var (
 )
 
 func main() {
+	run()
+}
+
+func run() {
 	cmd.SetVersion(version, commit, date)
 	cmd.ExecuteKnowledge()
 }

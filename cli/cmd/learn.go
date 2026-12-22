@@ -23,7 +23,7 @@ import (
 // is evidence, never wiki knowledge: no verb here writes a wiki page.
 
 var learnCmd = &cobra.Command{
-	Use:   "learn",
+	Use:   commandLearn,
 	Short: "Learn, review and record concepts against the local wiki",
 	Long: `Resolve a topic to the wiki concepts that cover it, report what is due or
 weak, and record what the learner demonstrated.

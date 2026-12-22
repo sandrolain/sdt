@@ -96,6 +96,11 @@ var rootCmd = &cobra.Command{
 	// startProgress opens the one narration channel a command may write ticks
 	// to, so a --progress value is rejected before any work runs.
 	PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+		// Cobra retains command contexts between executions. Forget any saved
+		// directory before a run that might not change directories at all.
+		if cmdCtx := cmd.Context(); cmdCtx != nil && cmdCtx.Value(projectWorkingDirKey{}) != nil {
+			cmd.SetContext(context.WithValue(cmdCtx, projectWorkingDirKey{}, nil))
+		}
 		command := invokedCommand(cmd)
 		if !projectconfig.IsExempt(command, "init", "config init", "schema", "version", "manifest", "completion") {
 			projectRoot, err := resolveProjectRoot(cmd)
@@ -158,10 +163,10 @@ func isKnowledgeProjectCommand(command string) bool {
 		return false
 	}
 	switch parts[0] {
-	case "learn", "material", "research", "search":
+	case commandLearn, "material", ctxTypeResearch, commandSearch:
 		return true
-	case "context":
-		return len(parts) > 1 && (parts[1] == "wiki" || parts[1] == "ingest" || parts[1] == "search")
+	case gitIgnoreModeContext:
+		return len(parts) > 1 && (parts[1] == ctxTypeWiki || parts[1] == "ingest" || parts[1] == commandSearch)
 	default:
 		return false
 	}

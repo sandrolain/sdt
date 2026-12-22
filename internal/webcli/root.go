@@ -22,6 +22,8 @@ var version = "dev"
 var buildCommit = "none"
 var buildDate = "unknown"
 
+const textFormat = "text"
+
 func SetBuildMetadata(value, commit, date string) {
 	version, buildCommit, buildDate = value, commit, date
 }
@@ -48,7 +50,7 @@ func NewRoot(stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 	root.PersistentFlags().String("config", "", "Explicit YAML configuration file (or SDTWEB_CONFIG)")
-	root.PersistentFlags().String("format", "text", "Output format: text|json|yaml")
+	root.PersistentFlags().String("format", textFormat, "Output format: text|json|yaml")
 	root.PersistentFlags().String("progress", "auto", "Progress narration: auto|human|json|none")
 	root.PersistentFlags().Bool("quiet", false, "Suppress progress messages")
 	root.AddCommand(newSearchCommand())
@@ -169,7 +171,7 @@ func outputFormat(cmd *cobra.Command) (string, error) {
 		return "", err
 	}
 	switch format {
-	case "text", "json", "yaml":
+	case textFormat, "json", "yaml":
 		return format, nil
 	default:
 		return "", fmt.Errorf("invalid --format %q: use text, json, or yaml", format)

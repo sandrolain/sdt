@@ -415,7 +415,7 @@ func buildInventoryIndexUpdate(notePath string, note inventoryNote, counts inven
 	if err != nil {
 		return "", "", "", fmt.Errorf("parse %s: %w", pagePath, err)
 	}
-	pageYAML, err := pageBlock.Set("concepts", formatConceptsBlock(corpusRelative(notePath), counts), []string{"coverage"})
+	pageYAML, err := pageBlock.Set("concepts", formatConceptsBlock(corpusRelative(notePath), counts), []string{wikiCoverageField})
 	if err != nil {
 		return "", "", "", err
 	}

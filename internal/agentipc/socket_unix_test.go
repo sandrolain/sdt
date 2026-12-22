@@ -4,6 +4,7 @@ package agentipc
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -260,5 +261,52 @@ func TestOpenStreamReadsOnlyFromCompatibleBroker(t *testing.T) {
 				t.Fatalf("stream body = %q, err %v", data, err)
 			}
 		})
+	}
+}
+
+func TestPostJSONSendsVersionedMutationAndRejectsInvalidInput(t *testing.T) {
+	if err := PostJSON(context.Background(), t.TempDir(), "/status", map[string]string{"x": "y"}, &struct{}{}); err == nil || err.Error() != `unsupported sdtagent IPC endpoint "/status"` {
+		t.Fatalf("invalid POST endpoint error = %v", err)
+	}
+	var unsupportedType *json.UnsupportedTypeError
+	if err := PostJSON(context.Background(), t.TempDir(), "/v1/mutate", make(chan int), &struct{}{}); !errors.As(err, &unsupportedType) {
+		t.Fatalf("invalid POST payload error = %v, want json.UnsupportedTypeError", err)
+	}
+
+	root := t.TempDir()
+	listener, err := Listen(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/mutate" {
+			t.Errorf("request = %s %s, want POST /v1/mutate", r.Method, r.URL.Path)
+		}
+		if r.Header.Get("X-SDT-Protocol") != fmt.Sprint(ProtocolVersion) || r.Header.Get("Content-Type") != "application/json" {
+			t.Errorf("version/content headers = %q/%q", r.Header.Get("X-SDT-Protocol"), r.Header.Get("Content-Type"))
+		}
+		var payload map[string]string
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || payload["action"] != "accept" {
+			t.Errorf("request payload = %v, %v", payload, err)
+		}
+		w.Header().Set("X-SDT-Protocol", fmt.Sprint(ProtocolVersion))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"accepted":true}`)
+	})}
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- server.Serve(listener) }()
+	t.Cleanup(func() {
+		_ = server.Close()
+		Cleanup(listener)
+		<-serveErr
+	})
+	var receipt struct {
+		Accepted bool `json:"accepted"`
+	}
+	if err := PostJSON(context.Background(), root, "/v1/mutate", map[string]string{"action": "accept"}, &receipt); err != nil {
+		t.Fatalf("PostJSON() error = %v", err)
+	}
+	if !receipt.Accepted {
+		t.Fatalf("receipt = %+v, want accepted", receipt)
 	}
 }

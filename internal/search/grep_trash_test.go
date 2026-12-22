@@ -13,7 +13,7 @@ import (
 // Opting into a third-party clone is not an opt-in to what someone threw away.
 func TestTrashIsPrunedInBothRefModes(t *testing.T) {
 	root := presenceTree(t, map[string]string{
-		"live.md":                 "needle\n",
+		"live.md":                  "needle\n",
 		"context/.tmp/scratch.md":  "needle\n",
 		"context/.trash/gone.md":   "needle\n",
 		"context/.refs/clone/x.md": "needle\n",
@@ -51,7 +51,7 @@ func TestTrashIsPrunedInBothRefModes(t *testing.T) {
 // discarded file is not a path the tree reports.
 func TestFindPrunesTheTrash(t *testing.T) {
 	root := presenceTree(t, map[string]string{
-		"live.md":               "x\n",
+		"live.md":                "x\n",
 		"context/.trash/gone.md": "x\n",
 	})
 	res, err := Find(FindOptions{Root: root, Pattern: "*.md"})
