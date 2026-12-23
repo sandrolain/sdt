@@ -198,10 +198,11 @@ the verify-step vocabulary (**passed** / **expected** / **inferred**) and
 
 - **Completeness audit — the countable half of a book-scale run.** Count against
   the source, never from memory. Enumerate the **units** from the converted
-  artifact's own headings, at two levels: the chapter (its own top level) and the
-  sections inside it; front matter, index, exercises and acknowledgments are
-  units too, not lines to skip. Then classify every unit from the destination's
-  citations:
+  artifact's own headings, including the text between a chapter or part heading
+  and its next counted heading. That text is a unit of its own, listed under that
+  chapter; a chapter with no such text is only a container. Front matter, index,
+  exercises and acknowledgments are units too, not lines to skip. Then classify
+  every unit from the destination's citations:
   - `OK` — the unit's span is cited by a page;
   - `PART` — part of its span is cited, part is not;
   - `GAP` — none of it is.
@@ -209,6 +210,8 @@ the verify-step vocabulary (**passed** / **expected** / **inferred**) and
   Every non-`OK` unit carries a **disposition**: `gap` (content still owed),
   `no-op` (the compilation-value gate found nothing durable) or `not-conceptual`
   (navigation, front/back matter, case-study narrative).
+  An existing coverage can show chapter-text units it never dispositioned as open:
+  disposition them like any other unit.
 - **Open units refuse completion.** An **open** unit is a `GAP` or `PART` unit whose
   disposition is `gap`, or any unit with a declared matter kind that no package row
   covers, whatever its disposition. Never ship a partial as whole. `sdt context wiki

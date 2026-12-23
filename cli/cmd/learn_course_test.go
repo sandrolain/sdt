@@ -198,6 +198,62 @@ func TestLearnCourseValidateWalksBothLevels(t *testing.T) {
 	}
 }
 
+func TestLearnCourseRejectsMissingOrEmptyThread(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+	}{
+		{"missing", ""},
+		{"blank", "## Thread\n\n"},
+		{"comment only", "## Thread\n\n<!-- explain the thread -->\n\n"},
+		{"placeholder only", "## Thread\n\n<Why these lessons belong together>\n\n"},
+	}
+	for _, kind := range []string{learnCourseTheme, learnCourseSyllabus} {
+		for _, tc := range cases {
+			t.Run(kind+"/"+tc.name, func(t *testing.T) {
+				runInTempDir(t)
+				id := "themes/t"
+				section := learnCourseLessonsSection
+				if kind == learnCourseSyllabus {
+					id = "syllabi/s"
+					section = learnCourseThemesSection
+				}
+				content := "---\nkind: " + kind + "\nid: " + id + "\nsummary: s\nstatus: active\n"
+				if kind == learnCourseSyllabus {
+					content += "audience: architects\nfrom_level: intermediate\nto_level: advanced\noutcome: decide boundaries\n"
+				}
+				content += "---\n\n" + tc.body + "## " + section + "\n\n"
+				path := writeLearningDoc(t, learnCoursePath(kind, id), content)
+				var out string
+				shouldExitWithCode(t, 1, func() string {
+					out = string(execute(t, learnCmd, nil, "course", "--validate"))
+					return ""
+				})
+				for _, want := range []string{path, "## Thread"} {
+					if !strings.Contains(out, want) {
+						t.Errorf("validate error does not name %q: %s", want, out)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestLearnCourseReadRejectsEmptyThread(t *testing.T) {
+	runInTempDir(t)
+	path := writeLearningDoc(t, learnCoursePath(learnCourseTheme, "themes/t"),
+		"---\nkind: theme\nid: themes/t\nsummary: s\nstatus: active\n---\n\n## Thread\n\n<!-- TODO -->\n\n## Lessons\n\n")
+	_, err := learnCourseRead(nil, "themes/t")
+	if err == nil {
+		t.Fatal("reading a placeholder-only Thread succeeded")
+	}
+	for _, want := range []string{path, "## Thread"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("read error does not name %q: %v", want, err)
+		}
+	}
+}
+
 // TestLearnCourseCoverageIsTwoFacts pins the shape the contract asks for: one
 // row per objective naming the item and the claim, then readiness and coverage as
 // two facts. A percentage here would be the composite `learning.md` forbids, so

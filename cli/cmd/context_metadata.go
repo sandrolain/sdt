@@ -14,12 +14,13 @@ import (
 )
 
 const (
-	metadataLangKey       = "lang"
-	metadataClaimsKey     = "claims"
-	metadataFilesKey      = "files"
-	metadataRoleKey       = "role"
-	materialArtifactGuide = "guide"
-	materialArtifactDeck  = "slide_deck"
+	metadataLangKey           = "lang"
+	metadataClaimsKey         = "claims"
+	metadataFilesKey          = "files"
+	metadataRoleKey           = "role"
+	metadataClassificationKey = "classification"
+	materialArtifactGuide     = "guide"
+	materialArtifactDeck      = "slide_deck"
 )
 
 var contextMetadataCmd = &cobra.Command{Use: "metadata", Short: "Validate and migrate metadata companions"}
@@ -199,17 +200,25 @@ func materialLedgerMigration(root, legacyPath string) (metadataMigration, error)
 	if err != nil {
 		return metadataMigration{}, fmt.Errorf("guide %s: %w", corpusRelative(guidePath), err)
 	}
-	if err := materialLedgerMatchesHeader(legacy, header); err != nil {
-		return metadataMigration{}, fmt.Errorf("ledger %s conflicts with inline header: %w", corpusRelative(legacyPath), err)
-	}
 	guideRel, err := filepath.Rel(root, guidePath)
 	if err != nil {
 		return metadataMigration{}, err
 	}
-	material := map[string]any{
-		ctxFrontmatterConcept: header.Concept, ctxTypeSyllabus: header.Syllabus, metadataLangKey: header.Lang,
-		"classification": header.Classification,
-		"artifacts":      map[string]any{materialArtifactGuide: map[string]any{metadataClaimsKey: headerClaims(header)}},
+	if existing, found, readErr := metacomp.ReadTargetForRefresh(root, filepath.ToSlash(guideRel)); readErr != nil {
+		return metadataMigration{}, readErr
+	} else if found && metadataMap(metadataMap(existing["material"])["brief"]) != nil {
+		return metadataMigration{Path: guidePath + metacomp.CompanionSuffix, Legacy: legacyPath, Existing: true}, nil
+	}
+	if err := materialLedgerMatchesHeader(legacy, header); err != nil {
+		return metadataMigration{}, fmt.Errorf("ledger %s conflicts with inline header: %w", corpusRelative(legacyPath), err)
+	}
+	doc, deckExists, err := newMaterialCompanion(root, guidePath, guideBytes, header)
+	if err != nil {
+		return metadataMigration{}, err
+	}
+	material, ok := doc["material"].(map[string]any)
+	if !ok {
+		return metadataMigration{}, fmt.Errorf("material companion extension is not a mapping")
 	}
 	for _, key := range []string{metadataClaimsKey, metadataFilesKey, ctxTypeLesson} {
 		if value, ok := legacy[key]; ok {
@@ -219,38 +228,17 @@ func materialLedgerMigration(root, legacyPath string) (metadataMigration, error)
 	review := map[string]any{}
 	for key, value := range legacy {
 		switch key {
-		case "concept", ctxTypeSyllabus, metadataLangKey, metadataClaimsKey, metadataFilesKey, ctxTypeLesson:
+		case ctxFrontmatterConcept, ctxTypeSyllabus, metadataLangKey, metadataClaimsKey, metadataFilesKey, ctxTypeLesson:
 		default:
 			review[key] = value
 		}
 	}
-	doc := metacomp.New(filepath.ToSlash(guideRel), metacomp.Digest(guideBytes))
-	doc["material"] = material
 	doc["review"] = review
 	deckPath := strings.TrimSuffix(guidePath, sdtMarkdownExt) + ".slide" + sdtMarkdownExt
-	if deckBytes, readErr := os.ReadFile(deckPath); readErr == nil { //#nosec G304 -- derived beside the guide
-		deckFirst, _, _ := strings.Cut(string(deckBytes), "\n")
-		deckHeader, parseErr := parseMaterialHeader(deckFirst)
-		if parseErr != nil || !sameMaterialIdentity(header, deckHeader) {
-			return metadataMigration{}, fmt.Errorf("deck %s has a missing or conflicting material header", corpusRelative(deckPath))
-		}
-		artifacts, ok := material["artifacts"].(map[string]any)
-		if !ok {
-			return metadataMigration{}, fmt.Errorf("material artifact map could not be built")
-		}
-		artifacts[materialArtifactDeck] = map[string]any{metadataClaimsKey: headerClaims(deckHeader)}
-		deckRel, relErr := filepath.Rel(root, deckPath)
-		if relErr != nil {
-			return metadataMigration{}, relErr
-		}
+	if deckExists {
 		if err := materialLedgerFilesMatch(legacy, guidePath, deckPath, true); err != nil {
 			return metadataMigration{}, fmt.Errorf("ledger %s file list: %w", corpusRelative(legacyPath), err)
 		}
-		doc["related_artifacts"] = []any{map[string]any{
-			metadataRoleKey: materialArtifactDeck, ctxMapPath: filepath.ToSlash(deckRel), ctxSourceSheetSHA256: metacomp.Digest(deckBytes),
-		}}
-	} else if !os.IsNotExist(readErr) {
-		return metadataMigration{}, readErr
 	} else if err := materialLedgerFilesMatch(legacy, guidePath, deckPath, false); err != nil {
 		return metadataMigration{}, fmt.Errorf("ledger %s file list: %w", corpusRelative(legacyPath), err)
 	}
@@ -262,6 +250,46 @@ func materialLedgerMigration(root, legacyPath string) (metadataMigration, error)
 		return metadataMigration{}, err
 	}
 	return metadataMigrationPlanFor(root, guidePath+metacomp.CompanionSuffix, legacyPath, encoded)
+}
+
+func newMaterialCompanion(root, guidePath string, guideBytes []byte, header materialHeader) (metacomp.Document, bool, error) {
+	guideRel, err := filepath.Rel(root, guidePath)
+	if err != nil {
+		return nil, false, err
+	}
+	material := map[string]any{
+		ctxFrontmatterConcept: header.Concept, ctxTypeSyllabus: header.Syllabus, metadataLangKey: header.Lang,
+		metadataClassificationKey: header.Classification,
+		"artifacts":               map[string]any{materialArtifactGuide: map[string]any{metadataClaimsKey: headerClaims(header)}},
+	}
+	doc := metacomp.New(filepath.ToSlash(guideRel), metacomp.Digest(guideBytes))
+	doc["material"] = material
+	deckPath := strings.TrimSuffix(guidePath, sdtMarkdownExt) + ".slide" + sdtMarkdownExt
+	deckBytes, err := os.ReadFile(deckPath) //#nosec G304 -- derived beside the guide
+	if os.IsNotExist(err) {
+		return doc, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	deckFirst, _, _ := strings.Cut(string(deckBytes), "\n")
+	deckHeader, parseErr := parseMaterialHeader(deckFirst)
+	if parseErr != nil || !sameMaterialIdentity(header, deckHeader) {
+		return nil, false, fmt.Errorf("deck %s has a missing or conflicting material header", corpusRelative(deckPath))
+	}
+	artifacts, ok := material["artifacts"].(map[string]any)
+	if !ok {
+		return nil, false, fmt.Errorf("material artifact map could not be built")
+	}
+	artifacts[materialArtifactDeck] = map[string]any{metadataClaimsKey: headerClaims(deckHeader)}
+	deckRel, err := filepath.Rel(root, deckPath)
+	if err != nil {
+		return nil, false, err
+	}
+	doc["related_artifacts"] = []any{map[string]any{
+		metadataRoleKey: materialArtifactDeck, ctxMapPath: filepath.ToSlash(deckRel), ctxSourceSheetSHA256: metacomp.Digest(deckBytes),
+	}}
+	return doc, true, nil
 }
 
 func materialLedgerFilesMatch(ledger map[string]any, guidePath, deckPath string, deckExists bool) error {
@@ -375,7 +403,7 @@ func metadataAuthoritativeFieldsMatch(existing, proposed metacomp.Document) (boo
 // retained ledger appear corrupt.
 func projectLegacyMaterialFields(material map[string]any) map[string]any {
 	projected := map[string]any{}
-	for _, key := range []string{"concept", ctxTypeSyllabus, metadataLangKey, "classification", metadataClaimsKey, metadataFilesKey, ctxTypeLesson} {
+	for _, key := range []string{ctxFrontmatterConcept, ctxTypeSyllabus, metadataLangKey, metadataClassificationKey, metadataClaimsKey, metadataFilesKey, ctxTypeLesson} {
 		if value, ok := material[key]; ok {
 			projected[key] = value
 		}

@@ -118,9 +118,11 @@ The package carries assessment content only, never learner identity or attempts.
 - **`id`** is unique and stable; renaming it orphans attempts.
 - **`prompt`** asks the question and carries no part of the answer; **`rubric`**
   says what a complete answer shows; **`grading`** is `auto`, `exact`, `numeric`,
-  `keywords` or `manual` (`auto` picks from the item's shape; under `keywords` an answer
-  equal to the whole key is correct, and a key with no word over three letters is otherwise
-  `ungradable`); **`provenance`** is
+  `keywords` or `manual`. `exact` decides equal or incorrect; `numeric` compares
+  one number, with an optional unit, against the key and tolerance. `keywords` and
+  `auto` on free text decide equal or otherwise return `ungradable`; keyword
+  coverage is information only. `auto` selects numeric grading for a numeric key.
+  Use a choice item or a numeric key when a certain verdict is wanted. **`provenance`** is
   `material`, `ai_generated`, `mixed` or `unknown`; **`frozen`** is the day the key
   was written.
 - **`claim`** is `<page-id>#c-<id>` without the `wiki/` prefix. It must support

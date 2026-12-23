@@ -641,11 +641,11 @@ func structureSection(units []distill.Unit) string {
 	b.WriteString("## Structure\n\n")
 	b.WriteString("One line per unit: artifact span · title · classification · disposition · matter.\n")
 	b.WriteString("Classification: OK = fully cited, PART = partly cited or matter missing, GAP = open, CLOSED = no-op/not-conceptual.\n")
-	chapter := ""
 	for _, u := range units {
+		if u.Opens {
+			b.WriteString("\n### " + u.Title + "\n\n")
+		}
 		if u.Kind == distill.UnitContainer {
-			chapter = u.Title
-			b.WriteString("\n### " + chapter + "\n\n")
 			continue
 		}
 		disposition := u.Disposition

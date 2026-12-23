@@ -59,6 +59,18 @@ func TestPackageLinkedAssetsRejectsMissingAndPrivateAssets(t *testing.T) {
 	}
 }
 
+func TestRelativeMaterialPath(t *testing.T) {
+	root := t.TempDir()
+	writer := &syllabusPackageWriter{root: root}
+	inside, err := writer.relativeMaterialPath(filepath.Join(root, "context", "learning", "guide.md"))
+	if err != nil || inside != "context/learning/guide.md" {
+		t.Fatalf("inside path = %q, %v", inside, err)
+	}
+	if _, err := writer.relativeMaterialPath(filepath.Join(root, "..", "outside.md")); err == nil {
+		t.Fatal("expected outside path to be refused")
+	}
+}
+
 func TestPackageMarkdownRemovesSourceSpanAuthoringLine(t *testing.T) {
 	data := []byte("---\nkind: lesson\ntitle: Example\nsummary: Portable\nproject: private\n---\n\nBody text.\n\n`source_span`: refs/converted/source.md@abc:1-2\n- case: `cases/ch01#first`\n")
 	got, err := packageMarkdown(data, "lesson", []string{"title", "summary"}, "", nil, "courses/lessons/example.md", map[string]packageMember{})
@@ -189,5 +201,172 @@ func TestPackageDeckIsOptionalButStaleDeckIsReported(t *testing.T) {
 	}
 	if len(writer.exclusions) != 1 || writer.exclusions[0].ID != "deck:course/topic.it" {
 		t.Fatalf("stale deck should have a specific exclusion: %#v", writer.exclusions)
+	}
+}
+
+func TestReadSyllabusMembersNamesDanglingLesson(t *testing.T) {
+	setupContextProject(t)
+	writeCourseConcept(t, "architecture/alpha")
+	writeCourseLevel(t, learnCourseTheme, "themes/first", []string{"architecture/alpha", "architecture/missing"})
+	writeCourseLevel(t, learnCourseSyllabus, "syllabi/architect", []string{"themes/first"})
+	_, _, _, err := readSyllabusMembers("syllabi/architect", loadLearnWiki(rootCmd))
+	if err == nil || !strings.Contains(err.Error(), "architecture/missing") {
+		t.Fatalf("dangling lesson should be named: %v", err)
+	}
+}
+
+func setupPackageExportFixture(t *testing.T) bindFixture {
+	t.Helper()
+	f := setupBindFixture(t)
+	writeCourseConcept(t, "architecture/alpha")
+	theme := writeCourseLevel(t, learnCourseTheme, "themes/first", []string{"architecture/alpha"})
+	syllabus := writeCourseLevel(t, learnCourseSyllabus, "syllabi/architect", []string{"themes/first"})
+	for _, path := range []string{theme, syllabus, learnLessonPath("architecture/alpha"), learnAssessmentPath("architecture/alpha")} {
+		writeCtxDoc(t, path, strings.Replace(mustReadFile(t, path), "kind:", "privacy: none\nkind:", 1))
+	}
+	pairs := [][2]string{{"c-aaaaaaaa", liveDigests(t, "architecture/alpha")["c-aaaaaaaa"]}}
+	f.header = strings.Replace(materialHeaderLine("architecture/alpha", pairs), "classification=undeclared", "classification=personal", 1)
+	guide := proseGuide(pairs, "") + "\n<!-- objective=1 -->\n<!-- objective=2 -->\n\n## Esercizio\n\nSeven deployments in a week. Choose a window.\n"
+	writeCtxDoc(t, bindGuide, f.header+"\n\n"+guide)
+	writeCtxDoc(t, bindDeck, f.header+"\n---\nmarp: true\n---\n\n# Alpha\n\n![Chart](chart.svg)\n")
+	asset := filepath.Join(filepath.Dir(bindDeck), "chart.svg")
+	writeCtxDoc(t, asset, "<svg xmlns=\"http://www.w3.org/2000/svg\"/>")
+	execute(t, materialPrivacyAssetCmd, nil, filepath.ToSlash(asset), materialpackage.PrivacyNone)
+	f.bind("1")
+	for _, role := range []string{materialArtifactGuide, materialArtifactDeck} {
+		execute(t, materialPrivacySetCmd, nil, bindID, role, materialpackage.PrivacyNone)
+	}
+	return f
+}
+
+func reviewPackageGuide(t *testing.T) {
+	t.Helper()
+	for _, role := range []string{materialRoleCritic, materialRoleReader} {
+		execute(t, materialReviewCmd, nil, "architecture/alpha", "--role", role, "--verdict", "pronta")
+	}
+}
+
+func exportPackageManifest(t *testing.T) materialpackage.Manifest {
+	t.Helper()
+	var archive []byte
+	// Exclusions are reported with exit 3, including private authoring sidecars.
+	shouldExitWithCode(t, 3, func() string {
+		archive = execute(t, materialPackageExportCmd, nil, "syllabi/architect", "--target", packageTargetPersonal, "--include-decks")
+		return ""
+	})
+	manifest, err := materialpackage.Validate(archive)
+	if err != nil {
+		t.Fatalf("export did not produce a valid archive: %v", err)
+	}
+	// A shared package never tells where the project lives on this machine.
+	root, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, exclusion := range manifest.Exclusions {
+		if strings.Contains(exclusion.Reason, root) || strings.Contains(exclusion.Reason, filepath.Base(root)) {
+			t.Fatalf("exclusion reason carries a local path: %q", exclusion.Reason)
+		}
+	}
+	return manifest
+}
+
+func assertPackageGuide(t *testing.T, manifest materialpackage.Manifest, excludedReason string) {
+	t.Helper()
+	for _, artifact := range manifest.Artifacts {
+		if artifact.ID == "material:"+bindID {
+			if excludedReason != "" {
+				t.Fatalf("guide included despite %q", excludedReason)
+			}
+			return
+		}
+	}
+	for _, exclusion := range manifest.Exclusions {
+		if exclusion.ID == "material:"+bindID && excludedReason != "" && strings.Contains(exclusion.Reason, excludedReason) {
+			return
+		}
+	}
+	t.Fatalf("expected guide inclusion or exclusion %q: %+v", excludedReason, manifest.Exclusions)
+}
+
+func TestSyllabusPackageExportBoundGuideLifecycle(t *testing.T) {
+	f := setupPackageExportFixture(t)
+	reviewPackageGuide(t)
+	manifest := exportPackageManifest(t)
+	assertPackageGuide(t, manifest, "")
+	paths := map[string]bool{}
+	for _, artifact := range manifest.Artifacts {
+		paths[artifact.Path] = true
+	}
+	assetPath := "assets/" + strings.TrimPrefix(packageDigest(bindRead(t, filepath.Join(filepath.Dir(bindDeck), "chart.svg"))), "sha256:")[:12] + "/chart.svg"
+	for _, path := range []string{"materials/" + bindID + ".md", "materials/" + bindID + ".slide.md", assetPath} {
+		if !paths[path] {
+			t.Fatalf("archive missing %s: %+v", path, manifest)
+		}
+	}
+
+	writeCtxDoc(t, bindGuide, string(bindRead(t, bindGuide))+"\nEdited after review.\n")
+	assertPackageGuide(t, exportPackageManifest(t), "sdt material brief bind")
+	f.bind("1")
+	assertPackageGuide(t, exportPackageManifest(t), "review pending")
+	reviewPackageGuide(t)
+	assertPackageGuide(t, exportPackageManifest(t), "")
+
+	// A missing brief is reported from an operating-system error, which names a path.
+	if err := os.Remove(filepath.FromSlash("context/learning/briefs/" + bindID + "/1.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	assertPackageGuide(t, exportPackageManifest(t), "bound brief is unavailable")
+}
+
+func TestPackageMaterialBriefWithoutExerciseData(t *testing.T) {
+	f := setupPackageExportFixture(t)
+	noData := strings.Replace(f.brief[:strings.Index(f.brief, "exercise_data:")], `revision: "1"`, `revision: "2"`, 1)
+	execute(t, materialBriefCreateCmd, []byte(noData), bindID, "2")
+	guide := f.header + "\n\n# Alpha guide\n"
+	writeCtxDoc(t, bindGuide, guide)
+	if _, _, err := bindMaterialBrief(bindID, "2"); err != nil {
+		t.Fatalf("bind guide with no exercise section and no exercise data: %v", err)
+	}
+	ref, err := resolveMaterialFile("architecture/alpha", "", "it")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := &syllabusPackageWriter{root: sdtProjectRoot()}
+	if !writer.resolveMaterialBrief(ref, bindID) {
+		t.Fatalf("guide without an exercise section should export: %#v", writer.exclusions)
+	}
+
+	writeCtxDoc(t, bindGuide, guide+"\n## Esercizio\n\nChoose a reporting window.\n")
+	writer = &syllabusPackageWriter{root: sdtProjectRoot()}
+	if writer.resolveMaterialBrief(ref, bindID) {
+		t.Fatal("guide with an exercise section but no brief exercise data exported")
+	}
+	if len(writer.exclusions) != 1 || !strings.Contains(writer.exclusions[0].Reason, "brief carries no exercise data for it") {
+		t.Fatalf("missing exercise data exclusion = %#v", writer.exclusions)
+	}
+}
+
+// Any exclusion reason can come from an operating-system error with an absolute path:
+// the archive must not carry it.
+func TestPackageBuildDropsLocalPathsFromReasons(t *testing.T) {
+	setupContextProject(t)
+	root, err := filepath.Abs(sdtProjectRoot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := &syllabusPackageWriter{
+		root:      root,
+		artifacts: []materialpackage.InputArtifact{{ID: "theme:a", Type: "theme", Path: "courses/a.md", Data: []byte("a"), Privacy: materialpackage.PrivacyNone}},
+		exclusions: []materialpackage.Exclusion{
+			{ID: "material:a", Reason: "open " + filepath.Join(root, "context", "a.md") + ": no such file"},
+		},
+	}
+	_, manifest, err := writer.build(packageTargetPersonal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := manifest.Exclusions[0].Reason; got != "open context/a.md: no such file" {
+		t.Fatalf("reason = %q", got)
 	}
 }

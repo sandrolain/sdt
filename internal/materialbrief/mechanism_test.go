@@ -96,7 +96,7 @@ func TestBriefAllowsAnInventedExerciseOnlyWithoutCases(t *testing.T) {
 }
 
 func TestBriefRequiresTeachingBasisAtEveryRevision(t *testing.T) {
-	for _, field := range []string{"explanations:", "exercise_data:"} {
+	for _, field := range []string{"explanations:"} {
 		err := decodeCase(t, func(s string) string {
 			i := strings.Index(s, field)
 			if field == "explanations:" {
@@ -106,6 +106,16 @@ func TestBriefRequiresTeachingBasisAtEveryRevision(t *testing.T) {
 		})
 		if err == nil || !strings.Contains(err.Error(), "requires "+strings.TrimSuffix(field, ":")) {
 			t.Errorf("%s err = %v", field, err)
+		}
+	}
+}
+
+func TestBriefAllowsMissingExerciseData(t *testing.T) {
+	withoutData := strings.Replace(caseBrief, "exercise_data:\n  - exercise: calcolo dei tempi di consegna\n    source: cases/subdomain#distillation\n    data:\n      - costruirlo in casa costa circa 40.000 euro l'anno\n      - un servizio di tracciamento pronto costa 3.000 euro l'anno\n    expected: subdominio generico, da acquistare\n", "", 1)
+	for _, text := range []string{withoutData, strings.Replace(withoutData, "explanations:", "exercise_data: []\nexplanations:", 1)} {
+		brief, err := Decode([]byte(text), "", "")
+		if err != nil || len(brief.ExerciseData) != 0 {
+			t.Fatalf("brief without or with empty exercise_data = (%+v, %v)", brief.ExerciseData, err)
 		}
 	}
 }

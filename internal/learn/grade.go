@@ -38,14 +38,6 @@ const (
 	RuleManual   = "manual"
 )
 
-// GradeThresholds are the keyword-coverage bands: at or above `correct` the answer
-// counts as correct, at or above `partial` as partially correct, below as wrong.
-// The bands are constants so the grader and its eval cases cannot drift.
-const (
-	KeywordCorrectThreshold = 0.60
-	KeywordPartialThreshold = 0.30
-)
-
 // Answer is the graded verdict of one answer: the grade, the rule that produced
 // it, the key it was checked against and — for keyword grading — the share of the
 // key the answer covered.
@@ -79,23 +71,53 @@ func GradeAnswer(rule, expected, answer, itemType string) Answer {
 	if strings.TrimSpace(rule) == "" {
 		rule = RuleAuto
 	}
-	if rule == RuleAuto {
+	out := Answer{Rule: rule, Expected: expected}
+	if rule == RuleManual || !KnownGradingRule(rule) {
+		out.Grade = GradeUngradable
+		return out
+	}
+	if strings.TrimSpace(answer) == "" {
+		out.Grade = GradeIncorrect
+		return out
+	}
+	auto := rule == RuleAuto
+	if auto {
 		rule = AutoRule(expected, answer, itemType)
 	}
-	out := Answer{Rule: rule, Expected: expected}
+	out.Rule = rule
+	if auto && rule == RuleKeywords {
+		out.Coverage = gradeKeywords(expected, answer)
+		if equalAnswer(expected, answer) {
+			out.Grade = GradeCorrect
+		} else {
+			out.Grade = GradeUngradable
+		}
+		return out
+	}
+	if equalAnswer(expected, answer) {
+		out.Grade = GradeCorrect
+		return out
+	}
 	switch rule {
 	case RuleExact:
-		out.Grade = gradeExact(expected, answer)
+		out.Grade = GradeIncorrect
 	case RuleNumeric:
 		out.Grade = gradeNumeric(expected, answer)
 	case RuleKeywords:
-		out.Grade, out.Coverage = gradeKeywords(expected, answer)
-	case RuleManual:
-		out.Grade = GradeUngradable
-	default:
+		out.Coverage = gradeKeywords(expected, answer)
 		out.Grade = GradeUngradable
 	}
 	return out
+}
+
+func equalAnswer(expected, answer string) bool {
+	got := Normalize(answer)
+	for _, alternative := range strings.Split(expected, ";") {
+		if alt := Normalize(alternative); alt != "" && alt == got {
+			return true
+		}
+	}
+	return false
 }
 
 // GradeChoiceAnswer grades a JSON array of selected option ids. Selection order
@@ -184,18 +206,10 @@ func sameStringSet(left, right map[string]bool) bool {
 	return true
 }
 
-// AutoRule picks the rule from the item's shape: a number on both sides is
-// numeric; a recall or diagnose item with no number on either side is exact; every
-// other item is graded by keyword coverage.
+// AutoRule selects numeric grading only when the key itself is a number form.
 func AutoRule(expected, answer, itemType string) string {
-	_, expectedNumber, _ := firstNumber(expected)
-	_, answerNumber, _ := firstNumber(answer)
-	if expectedNumber && answerNumber {
+	if isNumberForm(expected) {
 		return RuleNumeric
-	}
-	switch itemType {
-	case ItemTypeRecall, ItemTypeDiagnose:
-		return RuleExact
 	}
 	return RuleKeywords
 }
@@ -208,85 +222,183 @@ func Normalize(s string) string {
 	return strings.TrimRight(s, ".,;:!?")
 }
 
-// gradeExact compares the normalised answer with the normalised key, or with any
-// `;`-separated accepted alternative the key lists.
-func gradeExact(expected, answer string) string {
-	got := Normalize(answer)
-	if got == "" {
-		return GradeIncorrect
+var numberFormPattern = regexp.MustCompile(`^(\p{Sc})?(-?\d+(?:[.,]\d+)?)(?:\s*(%|\p{L}+))?$`)
+var numericTokenPattern = regexp.MustCompile(`-?\d+(?:[.,]\d+)?`)
+var ambiguousNumberPattern = regexp.MustCompile(`^-?\d+[.,]\d{3}$`)
+
+type numberForm struct {
+	value float64
+	unit  string
+}
+
+func parseNumberForm(s string) (numberForm, bool) {
+	s = strings.TrimSpace(s)
+	if i := strings.LastIndex(s, "="); i >= 0 {
+		prefix := strings.TrimSpace(s[:i])
+		if !arithmeticPrefix(prefix) {
+			return numberForm{}, false
+		}
+		s = strings.TrimSpace(s[i+1:])
 	}
-	for _, alternative := range strings.Split(expected, ";") {
-		if alt := Normalize(alternative); alt != "" && alt == got {
-			return GradeCorrect
+	s = strings.TrimRightFunc(s, func(r rune) bool { return unicode.IsPunct(r) && r != '%' })
+	m := numberFormPattern.FindStringSubmatch(s)
+	if m == nil || ambiguousGroupedNumber(m[2]) {
+		return numberForm{}, false
+	}
+	if m[1] != "" && (m[3] == "%" || m[3] != "") {
+		return numberForm{}, false
+	}
+	if isMagnitude(m[3]) {
+		return numberForm{}, false
+	}
+	v, err := strconv.ParseFloat(strings.ReplaceAll(m[2], ",", "."), 64)
+	if err != nil {
+		return numberForm{}, false
+	}
+	unit := strings.ToLower(m[3])
+	if m[1] != "" {
+		unit = m[1]
+	}
+	return numberForm{value: v, unit: unit}, true
+}
+
+func parseKeyNumberForm(s string) (numberForm, bool) {
+	s = strings.TrimSpace(s)
+	if strings.HasSuffix(s, ")") {
+		if i := strings.LastIndex(s, "("); i >= 0 {
+			s = strings.TrimSpace(s[:i])
 		}
 	}
-	return GradeIncorrect
+	// A key may name its result in words (`rate = 5.56%`); an answer may not,
+	// because the words can negate it.
+	if i := strings.LastIndex(s, "="); i > 0 && !strings.ContainsRune("!<>~", rune(s[i-1])) {
+		s = s[i+1:]
+	}
+	return parseNumberForm(s)
 }
 
-// numberPattern finds the first number in a string, decimal comma accepted.
-var numberPattern = regexp.MustCompile(`-?\d+(?:[.,]\d+)?`)
-
-// firstNumber returns the first number in a string, whether one was found and
-// whether the string expresses it as a percentage.
-func firstNumber(s string) (float64, bool, bool) {
-	m := numberPattern.FindString(s)
-	if m == "" {
-		return 0, false, false
+func arithmeticPrefix(s string) bool {
+	hasDigit := false
+	for _, r := range s {
+		if unicode.IsDigit(r) {
+			hasDigit = true
+			continue
+		}
+		if strings.ContainsRune(" ., %+-*/×÷x()", r) {
+			continue
+		}
+		return false
 	}
-	v, err := strconv.ParseFloat(strings.ReplaceAll(m, ",", "."), 64)
-	if err != nil {
-		return 0, false, false
-	}
-	return v, true, strings.Contains(s, "%")
+	return hasDigit && s != "" && !strings.ContainsRune("!<>~", rune(s[len(s)-1]))
 }
 
-// gradeNumeric compares the first number of the answer with the key's number. Two
-// percentages are compared in percentage points (±0.1); otherwise the tolerance is
-// 1% of the key.
+func isMagnitude(s string) bool {
+	switch strings.ToLower(s) {
+	case "k", "thousand", "million", "billion", "mila", "mille", "milione", "milioni", "miliardo", "miliardi":
+		return true
+	default:
+		return false
+	}
+}
+
+func ambiguousGroupedNumber(s string) bool {
+	return ambiguousNumberPattern.MatchString(s) && !strings.HasPrefix(strings.TrimLeft(s, "-"), "0")
+}
+
+func isNumberForm(s string) bool {
+	_, ok := parseKeyNumberForm(s)
+	return ok
+}
+
+// gradeNumeric compares parsed number forms, refusing ambiguous units and prose.
 func gradeNumeric(expected, answer string) string {
-	want, wantOK, wantPercent := keyNumber(expected)
+	want, wantOK := parseKeyNumberForm(expected)
+	prose := !wantOK
+	if prose {
+		want, wantOK = singleNumberFromProse(expected)
+	}
 	if !wantOK {
 		return GradeUngradable
 	}
-	got, gotOK, gotPercent := firstNumber(answer)
+	got, gotOK := parseNumberForm(answer)
 	if !gotOK {
-		return GradeIncorrect
+		return GradeUngradable
 	}
-	tolerance := math.Abs(want) * 0.01
-	if wantPercent || gotPercent {
+	// A bare number key accepts any unit; a prose key has to name the answer's.
+	if got.unit != "" && (prose || want.unit != "") && !sameUnit(want.unit, got.unit) {
+		return GradeUngradable
+	}
+	percentMismatch := (want.unit == "%") != (got.unit == "%")
+	tolerance := math.Abs(want.value) * 0.01
+	if want.unit == "%" || got.unit == "%" {
 		tolerance = 0.1
 	}
 	if tolerance == 0 {
 		tolerance = 0.01
 	}
-	if math.Abs(got-want) <= tolerance {
+	if math.Abs(got.value-want.value) <= tolerance {
 		return GradeCorrect
+	}
+	if percentMismatch {
+		return GradeUngradable
 	}
 	return GradeIncorrect
 }
 
-// keyNumber is the number an expected answer states as its result. A key that
-// spells out a derivation (`2/36 = 5.56%`) states the result after the last `=`;
-// without one the first number is the result.
-func keyNumber(expected string) (float64, bool, bool) {
-	if i := strings.LastIndex(expected, "="); i >= 0 {
-		if v, ok, percent := firstNumber(expected[i+1:]); ok {
-			return v, true, percent || strings.Contains(expected, "%")
+func singleNumberFromProse(s string) (numberForm, bool) {
+	if containsMagnitude(s) {
+		return numberForm{}, false
+	}
+	matches := numericTokenPattern.FindAllString(s, -1)
+	if len(matches) != 1 || ambiguousGroupedNumber(matches[0]) {
+		return numberForm{}, false
+	}
+	v, err := strconv.ParseFloat(strings.ReplaceAll(matches[0], ",", "."), 64)
+	form := numberForm{value: v}
+	if err != nil {
+		return numberForm{}, false
+	}
+	if i := strings.Index(s, matches[0]); i >= 0 {
+		rest := strings.TrimSpace(s[i+len(matches[0]):])
+		if fields := strings.FieldsFunc(strings.ToLower(rest), func(r rune) bool { return !unicode.IsLetter(r) }); len(fields) > 0 {
+			form.unit = fields[0]
 		}
 	}
-	v, ok, percent := firstNumber(expected)
-	return v, ok, percent
+	return form, true
+}
+
+func containsMagnitude(s string) bool {
+	for _, field := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) }) {
+		if isMagnitude(field) {
+			return true
+		}
+	}
+	return false
+}
+
+func sameUnit(a, b string) bool {
+	if a == b {
+		return true
+	}
+	return singularUnit(a) == singularUnit(b)
+}
+
+func singularUnit(s string) string {
+	if len([]rune(s)) >= 4 && strings.HasSuffix(s, "s") {
+		return strings.TrimSuffix(s, "s")
+	}
+	return s
 }
 
 // gradeKeywords compares the share of the key's significant words the answer
 // carries. A key with no significant word cannot be graded this way.
-func gradeKeywords(expected, answer string) (string, float64) {
+func gradeKeywords(expected, answer string) float64 {
 	if normalizedExpected, normalizedAnswer := Normalize(expected), Normalize(answer); normalizedExpected != "" && normalizedExpected == normalizedAnswer {
-		return GradeCorrect, 1
+		return 1
 	}
 	words := keywordsOf(expected)
 	if len(words) == 0 {
-		return GradeUngradable, 0
+		return 0
 	}
 	tokens := strings.Fields(Normalize(answer))
 	found := 0
@@ -296,14 +408,7 @@ func gradeKeywords(expected, answer string) (string, float64) {
 		}
 	}
 	coverage := float64(found) / float64(len(words))
-	switch {
-	case coverage >= KeywordCorrectThreshold:
-		return GradeCorrect, coverage
-	case coverage >= KeywordPartialThreshold:
-		return GradePartiallyCorrect, coverage
-	default:
-		return GradeIncorrect, coverage
-	}
+	return coverage
 }
 
 // tokenMatches reports whether any answer token carries a key word. Prefixes match

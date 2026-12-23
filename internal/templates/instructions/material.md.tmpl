@@ -21,9 +21,10 @@ You do not start from the wiki page. You start from an immutable, versioned brie
 `sdt material brief propose <concept> <material-id> <revision>`, review the preview, then keep it
 with `--write`, or edit it and pass it to `sdt material brief create`. Its fields:
 
-- **Reader**: either an exact recipient profile id and revision, or the material-specific
-  knowledge, terminology, register, examples and accessibility needs. A profile is optional for
-  an occasional brief.
+- **Reader**: either `profile` with an exact id and revision, or inline `reader` with
+  `prior_knowledge`, `terminology_familiarity`, `register`, `example_contexts` and
+  `accessibility_needs`. At least one inline field must be filled. Do not include both. You may
+  omit both.
 - **Outcome**: what the reader will be able to decide, explain or do after the material.
 - **Content scope**: the claims and objectives that belong in this material.
 - **Sources**: version-bound claims, objectives, lesson and teaching cases
@@ -32,9 +33,10 @@ with `--write`, or edit it and pass it to `sdt material brief create`. Its field
 - **Explanations**: the reason behind each claim. `brief propose` leaves out a claim whose
   `mechanism` and `counter_case` are both `n/a` and names it in the preview: write its reason,
   or drop the claim.
-- **Exercise data**: per exercise its data, its expected answer and, in `source`, the case they
-  come from. A brief with no case source, for a concept whose package gave none, carries an
-  invented exercise with no `source`, and its teaching example says what mechanism it preserves.
+- **Exercise data** (optional): per exercise its data, its expected answer and, in `source`, the
+  case they come from. A brief with no case source, for a concept whose package gave none,
+  carries an invented exercise with no `source`, and its teaching example says what mechanism it
+  preserves.
 - **Forms**: one or more forms chosen to serve the outcome.
 - **Quotations** (optional): the page quotations for the claims in scope, as `brief propose`
   fills them from the page.
@@ -43,12 +45,18 @@ with `--write`, or edit it and pass it to `sdt material brief create`. Its field
 - **Teaching examples**: each invented teaching example states what source mechanism it
   preserves; label it explicitly rather than presenting its details as source facts.
 
+Without `exercise_data`, omit the guide's `Esercizio` section. With `exercise_data`, include it.
+Bind refuses an exercise that gives its expected answer or uses figures absent from the data.
+Package export also refuses a missing `Esercizio` section when exercise data exists.
+
 Store a profile revision as `context/learning/profiles/<profile-id>/<revision>.yaml` and a brief
 as `context/learning/briefs/<material-id>/<revision>.yaml`. A material id is its path under
 `context/renders/materials`, without `.md`. Create and validate them through
 `sdt material profile create|check` and `sdt material brief create|check`. Bind a completed guide
-with `sdt material brief bind <material-id> <revision>`; the exact binding lives in its
-`.meta.yaml` companion. A later brief revision never rewrites the one a material already cites.
+with `sdt material brief bind <material-id> <revision>`; it creates the `.meta.yaml` companion.
+Never write the companion by hand. Run bind after every guide or deck edit to refresh digests.
+When either file changed, bind returns both review verdicts to pending. An unchanged pair is left
+as it is. A later brief revision never rewrites the one a material already cites.
 Briefs and review sidecars are authoring data and are excluded from reader packages. A referenced
 recipient profile may travel when it is needed to interpret the material and its rights allow the
 package target.

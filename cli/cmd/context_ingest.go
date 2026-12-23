@@ -328,7 +328,9 @@ var contextIngestPlanCmd = &cobra.Command{
 	Long: `Print the run plan for one ingestion source.
 
 The command is read-only unless --write is set. It derives the source status;
-with --artifact it reads the converted artifact and prints the routing counts.
+when a converted artifact is known it reads that artifact and prints the routing
+counts. Without one, a Markdown source is measured directly; --artifact selects
+an explicit artifact instead.
 Coverage counters need the pages' citations and stay "not audited" here: run
 sdt context wiki coverage (or sdt context wiki audit) for the countable block.
 --scope records the bounded units the run will read; --mode records whether the
@@ -357,6 +359,12 @@ the source or a page.`,
 			scope = "all"
 		}
 		artifactRef := getStringFlag(cmd, "artifact", false)
+		if artifactRef == "" {
+			artifactRef = entry.Converted
+			if artifactRef == "" && strings.EqualFold(filepath.Ext(path), ".md") {
+				artifactRef = corpusRelative(path)
+			}
+		}
 		route, headings, lines, units := learnProvenanceUnknown, 0, 0, 0
 		if artifactRef != "" {
 			artifact, aerr := resolveCorpusFile(artifactRef)

@@ -148,7 +148,7 @@ func claimFindings(path string, maxLines, maxUnits int, cache map[string]artifac
 	fm, body := contextwiki.SplitFrontmatter(content)
 	offset := strings.Count(fm, "\n")
 	var findings []claimFinding
-	for _, block := range claimBlocks(body) {
+	for _, block := range claimBlocksForCitationFindings(body) {
 		for _, cite := range distill.ParseCitations(block.Text) {
 			artifact, rerr := resolveCorpusFile(cite.Ref)
 			if rerr != nil {
@@ -186,13 +186,40 @@ func claimFindings(path string, maxLines, maxUnits int, cache map[string]artifac
 	return findings, nil
 }
 
-// claimBlocks splits a body at {#claim-N} anchors. Prose before the first
-// anchor belongs to no claim and is ignored.
+// claimBlocks splits claim prose at anchors and Markdown headings. Prose before
+// the first anchor belongs to no claim and is ignored.
 func claimBlocks(body string) []claimBlock {
+	return splitClaimBlocks(body, true)
+}
+
+// claimBlocksForCitationFindings retains the original anchor-only attribution
+// used by the citation span report.
+func claimBlocksForCitationFindings(body string) []claimBlock {
+	return splitClaimBlocks(body, false)
+}
+
+func splitClaimBlocks(body string, stopAtHeading bool) []claimBlock {
 	lines := strings.Split(body, "\n")
 	var blocks []claimBlock
 	current := -1
+	var fenceChar byte
+	fenceSize := 0
 	for i, line := range lines {
+		if size, char, fence := markdownFence(line); fence {
+			if fenceChar == 0 {
+				fenceChar, fenceSize = char, size
+			} else if char == fenceChar && size >= fenceSize && markdownFenceClose(line, size) {
+				fenceChar, fenceSize = 0, 0
+			}
+			if current >= 0 {
+				blocks[current].Text += "\n" + line
+			}
+			continue
+		}
+		if stopAtHeading && fenceChar == 0 && current >= 0 && markdownHeading(line) {
+			current = -1
+			continue
+		}
 		anchor := contextwiki.ClaimRegexp.FindString(line)
 		if anchor == "" {
 			if current >= 0 {
@@ -205,6 +232,37 @@ func claimBlocks(body string) []claimBlock {
 		current = len(blocks) - 1
 	}
 	return blocks
+}
+
+func markdownHeading(line string) bool {
+	trimmed := strings.TrimLeft(line, " ")
+	indent := len(line) - len(trimmed)
+	if indent > 3 || len(trimmed) == 0 || trimmed[0] != '#' {
+		return false
+	}
+	count := 0
+	for count < len(trimmed) && trimmed[count] == '#' {
+		count++
+	}
+	return count <= 6 && (count == len(trimmed) || trimmed[count] == ' ' || trimmed[count] == '\t')
+}
+
+func markdownFence(line string) (int, byte, bool) {
+	trimmed := strings.TrimLeft(line, " ")
+	if len(line)-len(trimmed) > 3 || len(trimmed) < 3 || (trimmed[0] != '`' && trimmed[0] != '~') {
+		return 0, 0, false
+	}
+	char := trimmed[0]
+	size := 0
+	for size < len(trimmed) && trimmed[size] == char {
+		size++
+	}
+	return size, char, size >= 3
+}
+
+func markdownFenceClose(line string, size int) bool {
+	trimmed := strings.TrimLeft(line, " ")
+	return strings.TrimSpace(trimmed[size:]) == ""
 }
 
 func claimSpan(cite distill.Citation, span artifactSpan) (lines, covered int) {
@@ -409,6 +467,9 @@ func validateRows(path string, horizonDays int, now time.Time) ([]validateRow, e
 	page := corpusRelative(path)
 	blocks := claimBlocks(body)
 	marked := markedClaims(blocks)
+	_, hasCoverage, coverageErr := contextwiki.CoverageBlock(content)
+	// A malformed block still marks a source index page; the lint reports the defect.
+	indexPage := hasCoverage || coverageErr != nil
 
 	row := validateRow{
 		Page: page, Line: offset + 1, Target: validateTargetPage, Claims: len(blocks),
@@ -418,6 +479,12 @@ func validateRows(path string, horizonDays int, now time.Time) ([]validateRow, e
 	if confidence == "low" || confidence == "medium" {
 		row.Signals = append(row.Signals, "confidence")
 		row.Reason = appendReason(row.Reason, fmt.Sprintf("confidence %s: one source only", confidence))
+	}
+	if len(values["confidence"]) == 0 && !indexPage {
+		if sources := pageClaimSources(blocks, values["sources"]); len(sources) == 1 {
+			row.Signals = append(row.Signals, "single-source")
+			row.Reason = appendReason(row.Reason, "single source only: "+sources[0])
+		}
 	}
 	if validity == "evolving" {
 		due, known := validUntilDue(validUntil, horizonDays, now)
@@ -455,6 +522,36 @@ func validateRows(path string, horizonDays int, now time.Time) ([]validateRow, e
 		})
 	}
 	return rows, nil
+}
+
+func pageClaimSources(blocks []claimBlock, declared []string) []string {
+	seen := map[string]bool{}
+	var sources []string
+	for _, block := range blocks {
+		for _, cite := range distill.ParseCitations(block.Text) {
+			path := sourcePath(cite.Ref)
+			if path != "" && !seen[path] {
+				seen[path] = true
+				sources = append(sources, path)
+			}
+		}
+	}
+	if len(sources) == 0 {
+		for _, source := range declared {
+			path := sourcePath(source)
+			if path != "" && !seen[path] {
+				seen[path] = true
+				sources = append(sources, path)
+			}
+		}
+	}
+	return sources
+}
+
+func sourcePath(ref string) string {
+	ref = strings.TrimSpace(ref)
+	ref = strings.TrimPrefix(ref, "context/")
+	return strings.TrimPrefix(ref, "refs/")
 }
 
 // markedClaims lists the claim ids that carry a prose marker, in body order.

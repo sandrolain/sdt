@@ -77,8 +77,9 @@ are always skipped.
 1. Resolve the invocation scope (above).
 2. List the scope with `sdt context ingest list` (the status is derived from the
    filesystem and the manifest; a binary source has no frontmatter). `status`
-   prints one source; `plan` prints the source status, the routing counts when
-   an artifact is known, and the scope/mode.
+   prints one source; `plan` uses the converted artifact it finds, or the
+   Markdown source itself, unless `--artifact` overrides it. It prints the
+   source status, routing counts and scope/mode.
 3. Convert when needed: bring each non-markdown source to markdown (see Reading
    & conversion). The converted artifact, not the source binary, is what the routing test
    measures.
@@ -347,7 +348,8 @@ run does not have.
 - **Proposed once, never silent.** Compute the shortlist with `sdt context wiki
   claims --validate` over the pages this run wrote, present it as a table, and
   take **one** confirmation for the set — a row per target, where a target is a
-  page whose claims all rest on one source or a single claim whose own prose says
+  page whose claims all rest on one source (`confidence` declared `low` or `medium`,
+  or `single-source` when none is declared) or a single claim whose own prose says
   it is inferred. Nothing is fetched before that answer, and a run that skips the
   lane records `validation: none`.
 - **A second source, not a stamp.** Validation acquires a source: captured under

@@ -56,41 +56,71 @@ func Encode(doc Document) ([]byte, error) { return yaml.Marshal(map[string]any(d
 // ReadTarget loads the complete-filename companion for a context-relative
 // artifact and verifies both the path association and exact target bytes.
 func ReadTarget(contextRoot, targetPath string) (Document, bool, error) {
+	doc, found, companion, targetPath, err := readTargetCompanion(contextRoot, targetPath)
+	if err != nil || !found {
+		return doc, found, err
+	}
+	if err := ValidateTarget(contextRoot, targetPath, doc); err != nil {
+		return nil, true, fmt.Errorf("validate %s: %w", filepath.ToSlash(companion), err)
+	}
+	return doc, true, nil
+}
+
+func readTargetCompanion(contextRoot, targetPath string) (Document, bool, string, string, error) {
 	targetPath = filepath.ToSlash(filepath.Clean(filepath.FromSlash(targetPath)))
 	if !strings.HasPrefix(targetPath, "context/") || filepath.IsAbs(targetPath) || strings.HasPrefix(targetPath, "../") {
-		return nil, false, fmt.Errorf("target path %q must be context-relative", targetPath)
+		return nil, false, "", targetPath, fmt.Errorf("target path %q must be context-relative", targetPath)
 	}
 	rootAbs, err := filepath.Abs(contextRoot)
 	if err != nil {
-		return nil, false, err
+		return nil, false, "", targetPath, err
 	}
 	companion := filepath.Join(rootAbs, filepath.FromSlash(targetPath+CompanionSuffix))
 	resolvedRoot, err := filepath.EvalSymlinks(rootAbs)
 	if err != nil {
-		return nil, false, err
+		return nil, false, companion, targetPath, err
 	}
 	resolvedCompanion, err := filepath.EvalSymlinks(companion)
 	if err == nil {
 		inside, relErr := filepath.Rel(resolvedRoot, resolvedCompanion)
 		if relErr != nil || inside == ".." || strings.HasPrefix(inside, ".."+string(filepath.Separator)) {
-			return nil, false, fmt.Errorf("companion path %q escapes project root", targetPath+CompanionSuffix)
+			return nil, false, companion, targetPath, fmt.Errorf("companion path %q escapes project root", targetPath+CompanionSuffix)
 		}
 	} else if !os.IsNotExist(err) {
-		return nil, false, err
+		return nil, false, companion, targetPath, err
 	}
 	data, err := os.ReadFile(companion) // #nosec G304 -- paths are checked below and are corpus-relative
 	if os.IsNotExist(err) {
-		return nil, false, nil
+		return nil, false, companion, targetPath, nil
 	}
 	if err != nil {
-		return nil, false, err
+		return nil, false, companion, targetPath, err
 	}
 	doc, err := Decode(data)
 	if err != nil {
-		return nil, true, fmt.Errorf("decode %s: %w", filepath.ToSlash(companion), err)
+		return nil, true, companion, targetPath, fmt.Errorf("decode %s: %w", filepath.ToSlash(companion), err)
 	}
-	if err := ValidateTarget(contextRoot, targetPath, doc); err != nil {
-		return nil, true, fmt.Errorf("validate %s: %w", filepath.ToSlash(companion), err)
+	return doc, true, companion, targetPath, nil
+}
+
+// ReadTargetForRefresh checks companion identity and containment while allowing
+// artifact digests to be stale so an owner can refresh them.
+func ReadTargetForRefresh(contextRoot, targetPath string) (Document, bool, error) {
+	doc, found, _, targetPath, err := readTargetCompanion(contextRoot, targetPath)
+	if err != nil || !found {
+		return doc, found, err
+	}
+	version, ok := doc["schema_version"].(string)
+	if !ok || version != SchemaVersion {
+		return nil, true, fmt.Errorf("schema_version %q is unsupported (want %q)", version, SchemaVersion)
+	}
+	target, ok := stringMap(doc["target"])
+	if !ok {
+		return nil, true, fmt.Errorf("companion target path does not match artifact %q", targetPath)
+	}
+	path, pathOK := target["path"].(string)
+	if !pathOK || filepath.ToSlash(filepath.Clean(filepath.FromSlash(path))) != targetPath {
+		return nil, true, fmt.Errorf("companion target path does not match artifact %q", targetPath)
 	}
 	return doc, true, nil
 }

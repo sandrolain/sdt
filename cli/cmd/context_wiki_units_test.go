@@ -52,6 +52,34 @@ func TestWikiUnitsCountsAndSkipsFences(t *testing.T) {
 	}
 }
 
+func TestWikiUnitsReportsChapterProseAsOpenSection(t *testing.T) {
+	setupContextProject(t)
+	writeCtxDoc(t, "context/.refs/converted/prose-chapter.md", `---
+source: test
+---
+
+# Chapter 1. Opening
+
+chapter introduction
+
+## Alpha
+
+alpha prose
+`)
+	out := execute(t, contextWikiUnitsCmd, nil, "refs/converted/prose-chapter.md", "--format", "json")
+	var report wikiUnitsReport
+	if err := json.Unmarshal(out, &report); err != nil {
+		t.Fatalf("units json: %v\n%s", err, out)
+	}
+	if report.Stats.Units != 2 || len(report.Units) != 2 {
+		t.Fatalf("chapter prose was not counted as a unit: %+v", report)
+	}
+	chapter := report.Units[0]
+	if chapter.Title != "Chapter 1. Opening" || chapter.Kind != "section" || !chapter.Opens {
+		t.Errorf("chapter unit = %+v, want an opening section", chapter)
+	}
+}
+
 func TestWikiUnitsRefusesOutsidePath(t *testing.T) {
 	setupContextProject(t)
 	if _, err := resolveCorpusFile("/etc/hosts"); err == nil {

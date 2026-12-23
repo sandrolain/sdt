@@ -77,6 +77,45 @@ func TestBuildChunkSectionsSpanOwnsSubsections(t *testing.T) {
 	}
 }
 
+func TestBuildChunkSectionsKeepsChapterIntroductionSeparate(t *testing.T) {
+	doc := `---
+source: test
+---
+
+# Book
+
+# Chapter 1. Opening
+
+chapter introduction
+
+## Alpha
+
+alpha prose
+
+## Beta
+
+beta prose
+
+# Chapter 2. Closing
+
+closing introduction
+`
+	sections := buildChunkSections(doc, "refs/converted/chapters.md", "abcdef12", 3, false)
+	var chapter *chunkSection
+	for i := range sections {
+		if sections[i].Title == "Chapter 1. Opening" {
+			chapter = &sections[i]
+			break
+		}
+	}
+	if chapter == nil {
+		t.Fatalf("chapter introduction chunk missing: %+v", sections)
+	}
+	if !strings.Contains(chapter.Text, "chapter introduction") || strings.Contains(chapter.Text, "alpha prose") || strings.Contains(chapter.Text, "beta prose") {
+		t.Errorf("chapter chunk has the wrong text: %q", chapter.Text)
+	}
+}
+
 func TestChunkSnippetBudget(t *testing.T) {
 	text := strings.Repeat("word ", 200)
 	got := chunkSnippet(text, 20)

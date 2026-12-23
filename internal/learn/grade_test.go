@@ -44,7 +44,7 @@ func TestGradeNumeric(t *testing.T) {
 		{"relative tolerance", "36", "36.3", GradeCorrect},
 		{"relative too far", "36", "40", GradeIncorrect},
 		{"comma decimal", "5,56%", "5.6%", GradeCorrect},
-		{"no number in the answer", "36", "many", GradeIncorrect},
+		{"no number in the answer", "36", "many", GradeUngradable},
 		{"no number in the key", "several", "3", GradeUngradable},
 	}
 	for _, tc := range cases {
@@ -56,16 +56,15 @@ func TestGradeNumeric(t *testing.T) {
 	}
 }
 
-// TestGradeKeywords covers the keyword bands: coverage at or above 60% is correct,
-// 30–60% partial, below 30% wrong, and a key with no significant word is
-// ungradable.
+// TestGradeKeywords proves keyword matches are information only, so they cannot
+// decide a verdict after the equality check.
 func TestGradeKeywords(t *testing.T) {
 	const expected = "names the window and the zero days"
 	cases := []struct{ name, answer, want string }{
 		{"full", "names the window and the zero days", GradeCorrect},
-		{"half", "names the window", GradePartiallyCorrect},
-		{"one word", "window", GradeIncorrect},
-		{"nothing", "no idea", GradeIncorrect},
+		{"half", "names the window", GradeUngradable},
+		{"one word", "window", GradeUngradable},
+		{"nothing", "no idea", GradeUngradable},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -90,8 +89,8 @@ func TestGradeKeywords(t *testing.T) {
 	if got := GradeAnswer(RuleKeywords, "no", "no, it cannot wait", ItemTypeDiagnose).Grade; got != GradeUngradable {
 		t.Errorf("unequal key with no significant word = %q, want ungradable", got)
 	}
-	if got := GradeAnswer(RuleKeywords, "alpha beta; gamma delta", "alpha beta", ItemTypeDiagnose).Grade; got == GradeCorrect {
-		t.Errorf("partial alternative was treated as whole-key equality")
+	if got := GradeAnswer(RuleKeywords, "alpha beta; gamma delta", "alpha beta", ItemTypeDiagnose).Grade; got != GradeCorrect {
+		t.Errorf("accepted alternative = %q, want correct", got)
 	}
 }
 
@@ -140,8 +139,8 @@ func TestGradeChoiceAnswerRefusesMalformedAndUnknownIds(t *testing.T) {
 func TestAutoRulePicksFromTheItem(t *testing.T) {
 	cases := []struct{ name, expected, answer, itemType, want string }{
 		{"numbers", "5.56%", "5.6%", ItemTypeApply, RuleNumeric},
-		{"recall prose", "deployment frequency", "deployment frequency", ItemTypeRecall, RuleExact},
-		{"diagnose prose", "names the window", "the window", ItemTypeDiagnose, RuleExact},
+		{"recall prose", "deployment frequency", "deployment frequency", ItemTypeRecall, RuleKeywords},
+		{"diagnose prose", "names the window", "the window", ItemTypeDiagnose, RuleKeywords},
 		{"apply prose", "names the window and the zero days", "names the window and the zero days", ItemTypeApply, RuleKeywords},
 		{"transfer prose", "names ownership", "ownership", ItemTypeTransfer, RuleKeywords},
 	}
@@ -150,13 +149,75 @@ func TestAutoRulePicksFromTheItem(t *testing.T) {
 			if got := AutoRule(tc.expected, tc.answer, tc.itemType); got != tc.want {
 				t.Errorf("AutoRule = %q, want %q", got, tc.want)
 			}
-			if got := GradeAnswer(RuleAuto, tc.expected, tc.answer, tc.itemType).Rule; got != tc.want {
-				t.Errorf("GradeAnswer(auto).Rule = %q, want %q", got, tc.want)
+			graded := GradeAnswer(RuleAuto, tc.expected, tc.answer, tc.itemType)
+			if graded.Rule != tc.want {
+				t.Errorf("GradeAnswer(auto).Rule = %q, want %q", graded.Rule, tc.want)
+			}
+			if tc.want == RuleKeywords && graded.Coverage == 0 {
+				t.Errorf("auto free-text coverage = 0, want a populated coverage")
 			}
 		})
 	}
 	if got := GradeAnswer("invented", "x", "x", ItemTypeRecall).Grade; got != GradeUngradable {
 		t.Errorf("an unknown rule must be ungradable, got %q", got)
+	}
+}
+
+func TestGradeAnswerVerdictsRequireProof(t *testing.T) {
+	cases := []struct {
+		name, rule, expected, answer, itemType, wantGrade, wantRule string
+	}{
+		{"negated key", RuleAuto, "not 10", "10", ItemTypeApply, GradeUngradable, RuleKeywords},
+		{"paraphrase", RuleKeywords, "deployment frequency", "how often we deploy", ItemTypeApply, GradeUngradable, RuleKeywords},
+		{"auto recall mismatch", RuleAuto, "deployment frequency", "how often we deploy", ItemTypeRecall, GradeUngradable, RuleKeywords},
+		{"declared exact mismatch", RuleExact, "deployment frequency", "how often we deploy", ItemTypeRecall, GradeIncorrect, RuleExact},
+		{"negation and extra numbers", RuleNumeric, "10", "not 10 but 60", ItemTypeApply, GradeUngradable, RuleNumeric},
+		{"one side has a unit", RuleNumeric, "10", "10 hours", ItemTypeApply, GradeCorrect, RuleNumeric},
+		{"key without the answer's unit", RuleAuto, "10 days", "10", ItemTypeApply, GradeCorrect, RuleNumeric},
+		{"key names its result in words", RuleAuto, "rate = 5.56%", "5.6%", ItemTypeApply, GradeCorrect, RuleNumeric},
+		{"blank answer", RuleAuto, "refuse new patients early", "  ", ItemTypeApply, GradeIncorrect, RuleAuto},
+		{"prose key without a unit", RuleNumeric, "the limit is 10", "10 hours", ItemTypeApply, GradeUngradable, RuleNumeric},
+		{"key is an inequality", RuleAuto, "x != 10", "10", ItemTypeApply, GradeUngradable, RuleKeywords},
+		{"outside tolerance", RuleNumeric, "10", "9", ItemTypeApply, GradeIncorrect, RuleNumeric},
+		{"units differ", RuleNumeric, "10 days", "240 hours", ItemTypeApply, GradeUngradable, RuleNumeric},
+		{"singular plural unit", RuleNumeric, "1 day", "1 days", ItemTypeApply, GradeCorrect, RuleNumeric},
+		{"short unit plural stays distinct", RuleNumeric, "5 gb", "5 gbs", ItemTypeApply, GradeUngradable, RuleNumeric},
+		{"m and ms differ", RuleNumeric, "5 ms", "5 m", ItemTypeApply, GradeUngradable, RuleNumeric},
+		{"derivation uses final result", RuleNumeric, "5/0.5 = 10", "10", ItemTypeApply, GradeCorrect, RuleNumeric},
+		{"range", RuleNumeric, "10", "10-12", ItemTypeApply, GradeUngradable, RuleNumeric},
+		{"ambiguous grouped number", RuleNumeric, "10", "1,000", ItemTypeApply, GradeUngradable, RuleNumeric},
+		{"ambiguous dot grouping", RuleNumeric, "10", "40.000", ItemTypeApply, GradeUngradable, RuleNumeric},
+		{"ambiguous decimal grouping", RuleNumeric, "10", "5.125", ItemTypeApply, GradeUngradable, RuleNumeric},
+		{"auto prose mismatch", RuleAuto, "The answer is 42 apples", "43", ItemTypeApply, GradeUngradable, RuleKeywords},
+		{"numeric prose single number", RuleNumeric, "The answer is 42 apples", "42", ItemTypeApply, GradeCorrect, RuleNumeric},
+		{"percent absent outside tolerance", RuleNumeric, "5.56%", "0.0556", ItemTypeApply, GradeUngradable, RuleNumeric},
+		{"percent absent inside tolerance", RuleNumeric, "5.56%", "5.6", ItemTypeApply, GradeCorrect, RuleNumeric},
+		{"percentage point tolerance", RuleNumeric, "5.56%", "5.6%", ItemTypeApply, GradeCorrect, RuleNumeric},
+		{"answer parenthetical is not stripped", RuleNumeric, "10", "10 (or maybe 20)", ItemTypeApply, GradeUngradable, RuleNumeric},
+		{"currency and unit word", RuleNumeric, "10", "$10 million", ItemTypeApply, GradeUngradable, RuleNumeric},
+		{"currency and percent", RuleNumeric, "10", "$10%", ItemTypeApply, GradeUngradable, RuleNumeric},
+		{"magnitude word key", RuleNumeric, "10 million", "10", ItemTypeApply, GradeUngradable, RuleNumeric},
+		{"magnitude word answer", RuleNumeric, "10", "10 million", ItemTypeApply, GradeUngradable, RuleNumeric},
+		{"prose key different unit", RuleNumeric, "wait at most 10 days", "10 hours", ItemTypeApply, GradeUngradable, RuleNumeric},
+		{"prose key matching unit", RuleNumeric, "wait at most 10 days", "10 days", ItemTypeApply, GradeCorrect, RuleNumeric},
+		{"prose key omitted answer unit", RuleNumeric, "wait at most 10 days", "10", ItemTypeApply, GradeCorrect, RuleNumeric},
+		{"prose key wrong value matching unit", RuleNumeric, "wait at most 10 days", "9 days", ItemTypeApply, GradeIncorrect, RuleNumeric},
+		{"valid arithmetic answer prefix", RuleNumeric, "10", "5/0.5 = 10", ItemTypeApply, GradeCorrect, RuleNumeric},
+		{"not equal prefix", RuleNumeric, "10", "!= 10", ItemTypeApply, GradeUngradable, RuleNumeric},
+		{"greater equal prefix", RuleNumeric, "10", ">= 10", ItemTypeApply, GradeUngradable, RuleNumeric},
+		{"less equal prefix", RuleNumeric, "10", "<= 10", ItemTypeApply, GradeUngradable, RuleNumeric},
+		{"prose equality prefix", RuleNumeric, "10", "x is not = 10", ItemTypeApply, GradeUngradable, RuleNumeric},
+		{"auto apply negated answer", RuleAuto, "refuse new patients early", "do not refuse new patients early", ItemTypeApply, GradeUngradable, RuleKeywords},
+		{"auto recall negated answer", RuleAuto, "refuse new patients early", "do not refuse new patients early", ItemTypeRecall, GradeUngradable, RuleKeywords},
+		{"keywords negated answer", RuleKeywords, "refuse new patients early", "do not refuse new patients early", ItemTypeApply, GradeUngradable, RuleKeywords},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := GradeAnswer(tc.rule, tc.expected, tc.answer, tc.itemType)
+			if got.Grade != tc.wantGrade || got.Rule != tc.wantRule {
+				t.Errorf("got grade=%q rule=%q, want grade=%q rule=%q", got.Grade, got.Rule, tc.wantGrade, tc.wantRule)
+			}
+		})
 	}
 }
 

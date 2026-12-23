@@ -77,6 +77,125 @@ func TestParseChapterAndFrontBackPropagation(t *testing.T) {
 	}
 }
 
+func TestParseChapterOpeningSections(t *testing.T) {
+	cases := map[string]struct {
+		source string
+		kind   string
+	}{
+		"chapter with no sections remains container": {
+			source: "# Chapter 1. First\n\n",
+			kind:   UnitContainer,
+		},
+		"chapter without prose before section remains container": {
+			source: "# Chapter 1. First\n\n## Section\nText.\n",
+			kind:   UnitContainer,
+		},
+		"chapter followed immediately by section remains container": {
+			source: "# Chapter 1. First\n## Section\nText.\n",
+			kind:   UnitContainer,
+		},
+		"preface with prose remains container": {
+			source: "# Preface\nIntro text.\n\n## Section\nText.\n",
+			kind:   UnitContainer,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			units, _ := Parse(tc.source, Options{})
+			if units[0].Kind != tc.kind || !units[0].Opens {
+				t.Errorf("opening unit = %+v, want kind %q and Opens", units[0], tc.kind)
+			}
+		})
+	}
+}
+
+func TestParseChapterIntroductionOwnsProse(t *testing.T) {
+	source := "# Chapter 1. First\nIntroduction.\n\n#### Deep heading\nDeep prose.\n\n## Section A\nSection text.\n"
+	units, stats := Parse(source, Options{})
+	if stats.Units != 2 {
+		t.Errorf("units = %d, want 2", stats.Units)
+	}
+	opening, section := units[0], units[1]
+	if opening.Kind != UnitSection || !opening.Opens || opening.Chapter != "" {
+		t.Errorf("opening = %+v, want countable chapter opener", opening)
+	}
+	if opening.End != section.Line-1 {
+		t.Errorf("opening span ends at %d, want %d", opening.End, section.Line-1)
+	}
+	if section.Chapter != opening.Title {
+		t.Errorf("section chapter = %q, want %q", section.Chapter, opening.Title)
+	}
+}
+
+func TestParsePartIntroductionAndImmediateChapter(t *testing.T) {
+	t.Run("part introduction", func(t *testing.T) {
+		units, _ := Parse("# Part I. Mechanics\nPart introduction.\n\n# Chapter 1. First\n## Section\nText.\n", Options{})
+		if units[0].Kind != UnitSection || !units[0].Opens || units[0].End != units[1].Line-1 {
+			t.Errorf("part = %+v, want countable opener ending before chapter", units[0])
+		}
+		if units[1].Kind != UnitContainer || !units[1].Opens || units[1].Chapter != "" || units[2].Chapter != units[1].Title {
+			t.Errorf("chapter/section = %+v, %+v", units[1], units[2])
+		}
+	})
+
+	t.Run("chapter immediately follows part", func(t *testing.T) {
+		units, _ := Parse("# Part I. Mechanics\n# Chapter 1. First\n## Section\nText.\n", Options{})
+		if units[0].Kind != UnitContainer || !units[0].Opens || units[1].Chapter != "" || units[2].Chapter != units[1].Title {
+			t.Errorf("part/chapter/section = %+v, %+v, %+v", units[0], units[1], units[2])
+		}
+	})
+}
+
+func TestParseChapterAfterPrefaceResetsNavigation(t *testing.T) {
+	units, _ := Parse("# Preface\nIntroductory prose.\n\n# Chapter 1. First\nChapter prose.\n\n## Section\nText.\n", Options{})
+	if units[0].Kind != UnitContainer || units[0].Kind == UnitSection {
+		t.Errorf("preface = %+v, want container", units[0])
+	}
+	for _, u := range units {
+		if u.Title == "Chapter 1. First" && u.Navigation {
+			t.Errorf("chapter after Preface is navigation: %+v", u)
+		}
+		if u.Title == "Section" && (u.Navigation || u.Chapter != "Chapter 1. First") {
+			t.Errorf("section after Preface = %+v", u)
+		}
+	}
+}
+
+func TestChapterIntroductionFencesClassifyAndOpen(t *testing.T) {
+	source := "# Chapter 1. First\nIntroduction.\n\n#### Deep heading\nDeep prose.\n\n```md\n# fenced heading\n```\n\n## Section A\nSection text.\n"
+	units, stats := Parse(source, Options{})
+	opening := units[0]
+	if opening.Kind != UnitSection || opening.End != units[1].Line-1 {
+		t.Fatalf("opening = %+v, want section ending before next counted heading", opening)
+	}
+	if stats.OutsideFences != 2 || stats.RawHeadings != 4 {
+		t.Errorf("heading stats = outside %d, raw %d; want 2 and 4", stats.OutsideFences, stats.RawHeadings)
+	}
+	states := []struct {
+		name   string
+		ranges []Range
+		want   string
+	}{
+		{"gap", nil, StateGap},
+		{"part", []Range{{Start: opening.Line + 1, End: opening.Line + 1}}, StatePart},
+		{"ok", []Range{{Start: opening.Line, End: opening.End}}, StateOK},
+	}
+	for _, tc := range states {
+		t.Run(tc.name, func(t *testing.T) {
+			classified := Classify(units, tc.ranges, source)
+			if classified[0].State != tc.want {
+				t.Errorf("state = %q, want %q", classified[0].State, tc.want)
+			}
+			if tc.want == StateGap {
+				open := OpenUnits(classified, nil)
+				if len(open) != 2 || open[0].Unit.Title != opening.Title {
+					t.Errorf("open units = %+v, want chapter introduction and section", open)
+				}
+			}
+		})
+	}
+}
+
 func TestClassifyOKPartGap(t *testing.T) {
 	units, _ := Parse(sample, Options{})
 	var a, b Unit

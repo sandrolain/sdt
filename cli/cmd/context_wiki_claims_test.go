@@ -76,6 +76,56 @@ func TestWikiClaimsFlagsBroadClaim(t *testing.T) {
 	}
 }
 
+func TestWikiClaimsChapterIntroductionAndSectionSpans(t *testing.T) {
+	setupContextProject(t)
+	artifact := `---
+source: test
+---
+
+# Book
+
+# Chapter 1. Opening
+
+chapter introduction
+
+## Alpha
+
+alpha prose
+
+## Beta
+
+beta prose
+
+# Chapter 2. Closing
+
+closing introduction
+`
+	writeCtxDoc(t, "context/.refs/converted/chapters.md", artifact)
+	writeCtxDoc(t, "context/wiki/architecture/claims.md", `---
+kind: wiki
+id: architecture/claims
+title: Claims
+type: concept
+status: active
+summary: Claim span fixture.
+sources:
+  - refs/converted/chapters.md
+---
+
+## Claims
+
+1. {#claim-1} Section only (refs/converted/chapters.md@abcdef12:11-13)
+2. {#claim-2} Introduction and section (refs/converted/chapters.md@abcdef12:9-11)
+`)
+	out := string(execute(t, contextWikiClaimsCmd, nil, "architecture/claims", "--max-units", "1", "--max-lines", "50"))
+	if strings.Contains(out, "claim-1") {
+		t.Fatalf("section citation counted its chapter unit:\n%s", out)
+	}
+	if !strings.Contains(out, "claim-2") || !strings.Contains(out, "units=2") {
+		t.Fatalf("introduction citation did not count the chapter unit:\n%s", out)
+	}
+}
+
 func TestWikiClaimsThresholds(t *testing.T) {
 	setupContextProject(t)
 	stubWikiExit(t)
@@ -257,6 +307,94 @@ func TestWikiClaimsValidateSelectsAnUncorroboratedPage(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("page shortlist row is missing %q:\n%s", want, out)
 		}
+	}
+}
+
+func TestWikiClaimsValidateSelectsSingleSourcePage(t *testing.T) {
+	setupContextProject(t)
+	stubWikiExit(t)
+	writeCtxDoc(t, "context/wiki/architecture/single.md", validatePage("architecture/single", "", "one", "two"))
+	out := execute(t, contextWikiClaimsCmd, nil, "architecture/single", "--validate", "--format", "json")
+	var rows []validateRow
+	if err := json.Unmarshal(out, &rows); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, out)
+	}
+	if len(rows) != 1 || rows[0].Target != "page" || len(rows[0].Signals) != 1 || rows[0].Signals[0] != "single-source" || !strings.Contains(rows[0].Reason, "book.md") {
+		t.Fatalf("one-source page signal missing: %+v\n%s", rows, out)
+	}
+}
+
+func TestWikiClaimsValidateLeavesTwoSourcePageOut(t *testing.T) {
+	setupContextProject(t)
+	stubWikiExit(t)
+	page := strings.Replace(validatePage("architecture/two", "", "one", "two"),
+		"refs/converted/book.md@abcdef12:9", "refs/converted/other.md@abcdef12:9", 1)
+	writeCtxDoc(t, "context/wiki/architecture/two.md", page)
+	out := string(execute(t, contextWikiClaimsCmd, nil, "architecture/two", "--validate"))
+	if out != "" {
+		t.Fatalf("two-source page was selected:\n%s", out)
+	}
+}
+
+func TestWikiClaimsValidateFallsBackToFrontmatterSources(t *testing.T) {
+	setupContextProject(t)
+	stubWikiExit(t)
+	page := strings.Replace(validatePage("architecture/fallback", "", "claim without a citation"),
+		"(refs/converted/book.md@abcdef12:9)", "", 1)
+	writeCtxDoc(t, "context/wiki/architecture/fallback.md", page)
+	out := execute(t, contextWikiClaimsCmd, nil, "architecture/fallback", "--validate", "--format", "json")
+	var rows []validateRow
+	if err := json.Unmarshal(out, &rows); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, out)
+	}
+	if len(rows) != 1 || len(rows[0].Signals) != 1 || rows[0].Signals[0] != "single-source" {
+		t.Fatalf("frontmatter source fallback missing: %+v\n%s", rows, out)
+	}
+}
+
+func TestWikiClaimsValidateConfidenceKeepsExistingBehaviour(t *testing.T) {
+	setupContextProject(t)
+	stubWikiExit(t)
+	writeCtxDoc(t, "context/wiki/architecture/confident.md", validatePage("architecture/confident", "confidence: high\n", "one"))
+	out := string(execute(t, contextWikiClaimsCmd, nil, "architecture/confident", "--validate"))
+	if out != "" {
+		t.Fatalf("declared confidence should keep the page out of single-source selection:\n%s", out)
+	}
+}
+
+func TestWikiClaimsValidateSkipsCoveragePage(t *testing.T) {
+	setupContextProject(t)
+	stubWikiExit(t)
+	page := validatePage("architecture/covered", "", "one")
+	page = strings.Replace(page, "sources:\n", "coverage:\n  units: 1\n  ok: 1\n  part: 0\n  gap: 0\n  no_op: 0\nsources:\n", 1)
+	writeCtxDoc(t, "context/wiki/architecture/covered.md", page)
+	out := string(execute(t, contextWikiClaimsCmd, nil, "architecture/covered", "--validate"))
+	if out != "" {
+		t.Fatalf("coverage page was selected by single-source signal:\n%s", out)
+	}
+}
+
+func TestWikiClaimsValidateNotesHeadingEndsClaim(t *testing.T) {
+	setupContextProject(t)
+	stubWikiExit(t)
+	page := validatePage("architecture/notes", "confidence: high\n", "plain claim") + "\n## Notes\n\nNot stated in the source.\n"
+	writeCtxDoc(t, "context/wiki/architecture/notes.md", page)
+	out := string(execute(t, contextWikiClaimsCmd, nil, "architecture/notes", "--validate"))
+	if out != "" {
+		t.Fatalf("Notes prose was attributed to the preceding claim:\n%s", out)
+	}
+}
+
+func TestWikiClaimsValidateIgnoresFencedHeadingWhenEndingClaim(t *testing.T) {
+	setupContextProject(t)
+	stubWikiExit(t)
+	page := validatePage("architecture/fenced", "confidence: high\n", "plain claim")
+	page = strings.Replace(page, "\n---\n\n## Claims", "\n---\n\n## Claims", 1)
+	page += "\n```markdown\n## Example\n```\n\nNot stated in the source.\n\n### Notes\n\nOther prose.\n"
+	writeCtxDoc(t, "context/wiki/architecture/fenced.md", page)
+	out := string(execute(t, contextWikiClaimsCmd, nil, "architecture/fenced", "--validate"))
+	if !strings.Contains(out, "#claim-1") {
+		t.Fatalf("fenced heading ended the claim before its marker:\n%s", out)
 	}
 }
 

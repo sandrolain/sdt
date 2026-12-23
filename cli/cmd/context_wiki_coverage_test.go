@@ -126,6 +126,60 @@ func TestWikiCoverageClassifiesAndWrites(t *testing.T) {
 	}
 }
 
+func TestWikiCoverageWritesChapterProseAsUnitIdempotently(t *testing.T) {
+	setupContextProject(t)
+	artifact := `---
+source: test
+---
+
+# Book
+
+# Chapter 1. Opening
+
+chapter introduction
+
+## Alpha
+
+alpha prose
+
+## Beta
+
+beta prose
+
+# Chapter 2. Closing
+
+closing introduction
+`
+	writeCtxDoc(t, "context/.refs/converted/chapters.md", artifact)
+	writeCtxDoc(t, "context/wiki/sources/chapters.md", covRunIndexPage)
+	writeCtxDoc(t, "chapter-dispositions.yaml", "L7: no-op\n")
+	writeCtxDoc(t, "chapter-matter.yaml", "L7: none\n")
+
+	execute(t, contextWikiCoverageCmd, nil, "sources/chapters", "--artifact", "refs/converted/chapters.md",
+		"--write", "--dispositions", "chapter-dispositions.yaml", "--matter", "chapter-matter.yaml")
+	first, err := os.ReadFile("context/wiki/sources/chapters.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(first)
+	heading := "### Chapter 1. Opening\n\n- L7 · Chapter 1. Opening · CLOSED · no-op · none"
+	if strings.Count(page, "### Chapter 1. Opening") != 1 || !strings.Contains(page, heading) {
+		t.Fatalf("chapter heading and its own row are not rendered once in order:\n%s", page)
+	}
+	if !strings.Contains(page, "### Chapter 2. Closing\n\n- L19 · Chapter 2. Closing") {
+		t.Fatalf("chapter with prose only is missing its row:\n%s", page)
+	}
+
+	execute(t, contextWikiCoverageCmd, nil, "sources/chapters", "--artifact", "refs/converted/chapters.md", "--write")
+	second, err := os.ReadFile("context/wiki/sources/chapters.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(second) != page {
+		t.Fatalf("second write changed bytes:\nfirst:\n%s\nsecond:\n%s", page, second)
+	}
+}
+
 func TestWikiCoverageReceipt(t *testing.T) {
 	setupContextProject(t)
 	writeCovRunFixture(t)

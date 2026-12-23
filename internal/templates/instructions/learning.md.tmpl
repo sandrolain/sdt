@@ -137,9 +137,15 @@ lesson defect, fixed in the lesson, not in the state.
    partial; `solid` and `durable_success` require unhinted correct answers on
    distinct items tied to the same objective, one retrieval/apply/diagnose and one
    transfer. The review interval is computed with its reason — see
-   `sdt learn record --help`; a success after a failure loses one rung.
-4. `ungradable` writes nothing: hand the answer back and say why. Never invent a
-   verdict, and never record an answer the learner did not give.
+   `sdt schema learn record`; a success after a failure loses one rung.
+4. The check itself writes nothing. Choice items, exact key matches (including a
+   `;` alternative), and numeric answers inside or outside tolerance get certain
+   verdicts. Other free text is `ungradable`, exits 4 and prints the rubric. Judge
+   it against that rubric and tell the learner the judgement. Record it only on
+   request, with the complete `--response`; it is stored as `manual` and
+   `inferred`. A `--grade` that contradicts a certain verdict is refused, and
+   `--basis observed` requires a matching certain verdict. Never invent a verdict
+   or record an answer the learner did not give.
 
 ## Cite
 
@@ -150,7 +156,7 @@ Learner assertions remain observations until an explicit, user-approved wiki
 write. Never report scores, percentages, streaks or XP: report grade, standing and
 coverage separately. Type recurring misconceptions with the learner's wording and
 the concept confused. Close goals only after retrieval and transfer show the
-outcome; see `sdt learn record --help` for flags.
+outcome; see `sdt schema learn record` for flags.
 
 ## Close the session
 

@@ -45,7 +45,8 @@ A page's "## Quotations" table becomes the brief's quotations, for the claims th
 proposal puts in scope: the quote without its marks, with its author and span.
 --write refuses a quotation without an author; the live check reports a quotation
 the page no longer holds identically. The YAML preview comments on claims without
-a usable reason.
+a usable reason. A concept whose cases carry no data gives a valid brief without
+exercises, and the command says so: its guide cannot carry an exercise section.
 
 Examples:
   sdt material brief propose architecture/aggregate course/aggregate.en 1
@@ -67,6 +68,9 @@ Examples:
 				return
 			}
 			outputString(cmd, fmt.Sprintf("created material brief %s@%s\n", brief.ID, brief.Revision))
+			if len(brief.ExerciseData) == 0 {
+				outputString(cmd, proposeNoExerciseNote+"\n")
+			}
 			return
 		}
 		if getFormat(cmd) == fmtJSON {
@@ -87,10 +91,17 @@ Examples:
 		if missing := proposedClaimsWithoutReason(brief); len(missing) > 0 {
 			notes += "# no reason for: " + strings.Join(missing, ", ") + " (write one, or drop the claim)\n"
 		}
+		if len(brief.ExerciseData) == 0 {
+			notes += "# " + proposeNoExerciseNote + "\n"
+		}
 		data = append([]byte(notes), data...)
 		outputBytes(cmd, data)
 	},
 }
+
+// proposeNoExerciseNote tells the writer what a brief without exercise data rules out.
+const proposeNoExerciseNote = "no exercise data: a guide bound to this brief cannot carry an " +
+	materialbrief.ExerciseSection + " section"
 
 func createProposedBrief(root string, brief materialbrief.Brief, stale, inactive []string) error {
 	if len(inactive) > 0 {

@@ -90,21 +90,22 @@ func TestMaterialBriefBindAProposedBrief(t *testing.T) {
 	writeProposeProject(t, contextteaching.MatterPresent)
 	execute(t, materialBriefProposeCmd, nil, "architecture/alpha", proposeID, "1", "--write")
 	writeCtxDoc(t, "context/renders/materials/architect/alpha.it.md", "# Alpha\n\n## Esercizio\n\nTwo teams share 9 tables.\n")
-	if err := bindMaterialBrief(proposeID, "1"); err == nil || !strings.Contains(err.Error(), "goes beyond the data") {
+	if _, _, err := bindMaterialBrief(proposeID, "1"); err == nil || !strings.Contains(err.Error(), "goes beyond the data") {
 		t.Fatalf("bind must gate the exercise, got %v", err)
 	}
 }
 
-// A concept with no case yields a proposal the writer completes by hand.
+// A concept with no case yields a valid brief that says it rules out an exercise.
 func TestMaterialBriefProposeWithoutCases(t *testing.T) {
 	writeProposeProject(t, contextteaching.MatterNone)
 	out := string(execute(t, materialBriefProposeCmd, nil, "architecture/alpha", proposeID, "1"))
-	if !strings.Contains(out, "exercise_data: []") || strings.Contains(out, "kind: case") {
+	if !strings.Contains(out, "exercise_data: []") || strings.Contains(out, "kind: case") || !strings.Contains(out, "# "+proposeNoExerciseNote) {
 		t.Errorf("preview:\n%s", out)
 	}
-	shouldExitWithCode(t, 1, func() string {
-		return string(execute(t, materialBriefProposeCmd, nil, "architecture/alpha", proposeID, "1", "--write"))
-	})
+	out = string(execute(t, materialBriefProposeCmd, nil, "architecture/alpha", proposeID, "1", "--write"))
+	if !strings.Contains(out, "created material brief") || !strings.Contains(out, proposeNoExerciseNote) {
+		t.Errorf("write:\n%s", out)
+	}
 }
 
 func TestMaterialBriefProposeRefusals(t *testing.T) {

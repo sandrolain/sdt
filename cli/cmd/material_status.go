@@ -170,11 +170,21 @@ func materialStatusRowFor(file materialFile, root, concept, syllabus, lang strin
 	if file.Metadata != nil {
 		ledgerPath = metadataPath
 	}
-	review, detail, found := materialStatusReview(file, ledgerPath)
+	review, detail, found := taskFileStatusPending, "", false
+	if materialMetadataProblem(file) == nil {
+		review, detail, found = materialStatusReview(file, ledgerPath)
+	}
 	row := materialStatusRow{
 		Concept: file.Header.Concept, Syllabus: strings.TrimPrefix(file.Header.Syllabus, "syllabi/"),
 		Lang: file.Header.Lang, Freshness: status, CurrencyDetail: currencyDetails[filepath.ToSlash(rel)],
 		Review: review, Classification: file.Header.Classification, Detail: detail,
+	}
+	if problem := materialMetadataProblem(file); problem != nil {
+		row.Freshness = renderStale
+		row.CurrencyDetail = problem.Error()
+		row.Review = taskFileStatusPending
+		row.Detail = projectRelativeText(file.MetadataErr.Error())
+		found = false
 	}
 	fillMaterialTechnical(&row, file.Path, wiki)
 	fillMaterialDistribution(&row)

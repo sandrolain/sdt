@@ -25,15 +25,17 @@ the invocation-time route.
    page, show one worked example, ask one retrieval/application, then one transfer.
    Use the learner's answer to choose a hint or diagnose a misconception; do not
    reveal the key before an attempt.
-5. Grade deterministic answers with `sdt learn answer`. If the response needs a
-   rubric judgement, explain that it is manual and do not present it as a
-   deterministic score. For an explicit record request, retain the complete
-   response using `sdt learn record --response`, along with the grade and hint.
-   Never write learner state as a side effect.
-6. Stop when the mode's budget is spent, the lesson is incomplete, the learner
-   asks to stop, or the remaining answer is ungradable. State what was covered,
-   what remains weak and the next due action. Do not turn an assessment into a
-   new published item or mutate the questionnaire.
+5. Grade with `sdt learn answer`. Choice items, exact key matches (including a
+   `;` alternative), and numeric answers inside or outside tolerance get certain
+   verdicts. Other free text is `ungradable`, exits 4 and prints the rubric. Judge
+   it against the rubric and tell the learner the judgement. On an explicit record
+   request, retain the complete response using `sdt learn record --response`, with
+   the grade and hint; the judgement is stored as manual and inferred. Never write
+   learner state as a side effect.
+6. Stop when the mode's budget is spent, the lesson is incomplete, or the learner
+   asks to stop. An ungradable answer leads to a rubric judgement, not a stop.
+   State what was covered, what remains weak and the next due action. Do not turn
+   an assessment into a new published item or mutate the questionnaire.
 
 Keep every explanation grounded in named wiki claims. Learner responses remain
 local learner evidence and never enter exported content packages.

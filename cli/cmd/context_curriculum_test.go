@@ -98,6 +98,9 @@ func TestNewThemeAndSyllabusScaffold(t *testing.T) {
 	if !strings.Contains(syllabus, "## Themes") {
 		t.Error("the syllabus scaffold carries no `## Themes` section: order has no home")
 	}
+	if got := strings.Index(syllabus, "## Thread"); got < 0 || got > strings.Index(syllabus, "## Themes") {
+		t.Error("the syllabus scaffold must put `## Thread` before `## Themes`")
+	}
 
 	// The two levels are addressable like every other type: a listing finds each
 	// one, and neither hides inside the other's kind.
@@ -161,5 +164,21 @@ func TestLintCourseChecksShapeAndMembership(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("a level carrying an item table produced no finding: %v", issues)
+	}
+}
+
+func TestLintCourseFlagsEmptyThread(t *testing.T) {
+	for _, body := range []string{"", "<!-- explain the thread -->", "<Why these lessons belong together>"} {
+		content := "---\nkind: theme\nid: themes/t\nsummary: s\nstatus: active\n---\n\n## Thread\n\n" + body + "\n\n## Lessons\n\n- architecture/a\n"
+		issues := lintCourse("context/learning/themes/t.theme.md", content, ctxTypeTheme)
+		found := false
+		for _, issue := range issues {
+			if strings.Contains(issue.Message, "## Thread") && strings.Contains(issue.Message, "no content") {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("lint did not flag empty Thread body %q: %v", body, issues)
+		}
 	}
 }

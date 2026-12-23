@@ -418,6 +418,9 @@ func learnCourseRead(bld *contextwiki.Builder, id string) (learnCourseReport, er
 	if got := parseFrontmatterField(content, "kind"); got != "" && got != kind {
 		return learnCourseReport{}, fmt.Errorf("%s: id says %s, frontmatter says kind %q", path, kind, got)
 	}
+	if problem := learnCourseThreadProblem(path, content, kind); problem != "" {
+		return learnCourseReport{}, fmt.Errorf("%s", problem)
+	}
 	return learnCourseReportOf(bld, id, kind, path, content), nil
 }
 

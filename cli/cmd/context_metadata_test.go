@@ -58,6 +58,43 @@ func TestMaterialLedgerMigrationPreservesFieldsAndPerArtifactClaims(t *testing.T
 	}
 }
 
+func TestNewMaterialCompanion(t *testing.T) {
+	root := setupContextProject(t)
+	guideRel := "context/renders/materials/software-architect/alpha.it.md"
+	guidePath := filepath.Join(root, filepath.FromSlash(guideRel))
+	guideBytes := []byte(materialHeaderLine("architecture/alpha", [][2]string{{"c-guide", "aaaaaaaaaaaa"}}) + "\n# Guide\n")
+	header, err := parseMaterialHeader(strings.SplitN(string(guideBytes), "\n", 2)[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, deck, err := newMaterialCompanion(root, guidePath, guideBytes, header)
+	if err != nil || deck {
+		t.Fatalf("guide-only companion: deck=%v err=%v", deck, err)
+	}
+	material := doc["material"].(map[string]any)
+	if _, ok := material[ctxFrontmatterConcept]; !ok {
+		t.Fatal("concept missing")
+	}
+	deckPath := strings.TrimSuffix(guidePath, sdtMarkdownExt) + ".slide" + sdtMarkdownExt
+	deckHeader := materialHeaderLine("architecture/alpha", [][2]string{{"c-slide", "bbbbbbbbbbbb"}})
+	if err := os.MkdirAll(filepath.Dir(deckPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(deckPath, []byte(deckHeader+"\n# Deck\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	doc, deck, err = newMaterialCompanion(root, guidePath, guideBytes, header)
+	if err != nil || !deck || doc["related_artifacts"] == nil {
+		t.Fatalf("with-deck companion: deck=%v err=%v", deck, err)
+	}
+	if err := os.WriteFile(deckPath, []byte(materialHeaderLine("architecture/other", [][2]string{{"c-slide", "bbbbbbbbbbbb"}})+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := newMaterialCompanion(root, guidePath, guideBytes, header); err == nil {
+		t.Fatal("deck of another concept accepted")
+	}
+}
+
 func TestMaterialMetadataReviewUpdatePreservesUnknownFields(t *testing.T) {
 	setupContextProject(t)
 	headerLine := materialHeaderLine("architecture/alpha", [][2]string{{"c-guide", "aaaaaaaaaaaa"}})

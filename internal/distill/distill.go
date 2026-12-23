@@ -17,9 +17,9 @@ import (
 	"github.com/sandrolain/sdt/internal/mdstruct"
 )
 
-// Unit kinds. A container is a chapter/part/back-matter heading that groups
-// units; a section is a countable unit; front-back is navigation or narrative
-// front/back matter, still enumerated and dispositioned but never owed content.
+// Unit kinds. A container heading groups units; a section is countable prose,
+// including prose that opens a chapter or part. Front-back is navigation or
+// narrative front/back matter, still enumerated and dispositioned.
 const (
 	UnitContainer = "container"
 	UnitSection   = "section"
@@ -49,6 +49,9 @@ type Unit struct {
 	Level int    `json:"level" yaml:"level"`
 	Kind  string `json:"kind" yaml:"kind"`
 	Title string `json:"title" yaml:"title"`
+	// Opens marks a chapter or part heading, including one whose prose makes it
+	// a countable section instead of a container.
+	Opens bool `json:"opens,omitempty" yaml:"opens,omitempty"`
 	// State and Disposition are filled by Classify.
 	State       string `json:"state,omitempty" yaml:"state,omitempty"`
 	Disposition string `json:"disposition,omitempty" yaml:"disposition,omitempty"`
@@ -92,10 +95,10 @@ type Options struct {
 	FrontBack *regexp.Regexp
 }
 
-// DefaultContainers is the corpus convention for structural containers. A
-// container groups units and is not itself counted; everything else — front
-// matter, appendices, acknowledgments, index entries, case studies — is a unit,
-// because the doctrine enumerates those too.
+// DefaultContainers is the corpus convention for structural headings. A
+// chapter or part with prose before its next counted heading becomes a section;
+// the other matches remain containers. Everything else is a unit, including
+// front matter, appendices, acknowledgments, index entries and case studies.
 var DefaultContainers = regexp.MustCompile(`^(Part\s+[IVXLC]+.*|Chapter\s+\d+.*|Index|Preface|Foreword|Acknowledgments|About the Authors|Colophon|Revision History|Dedication)$`)
 
 // DefaultFrontBack marks front/back matter and case-study narrative.
@@ -120,12 +123,8 @@ func Parse(source string, opt Options) ([]Unit, Stats) {
 		opt.FrontBack = DefaultFrontBack
 	}
 
-	stats := Stats{ByLevel: map[int]int{}}
-	for _, line := range strings.Split(source, "\n") {
-		if rawHeading.MatchString(line) {
-			stats.RawHeadings++
-		}
-	}
+	lines := strings.Split(source, "\n")
+	stats := Stats{RawHeadings: countRawHeadings(lines), ByLevel: map[int]int{}}
 
 	sections := mdstruct.SplitSections(source)
 	// mdstruct ends a section at the next heading of any level (a good split
@@ -147,7 +146,7 @@ func Parse(source string, opt Options) ([]Unit, Stats) {
 	units := make([]Unit, 0, len(sections))
 	chapter := ""
 	frontBackChapter := false
-	for _, s := range sections {
+	for i, s := range sections {
 		if s.Level == 0 || s.Heading == "" {
 			continue // preamble
 		}
@@ -159,14 +158,9 @@ func Parse(source string, opt Options) ([]Unit, Stats) {
 		if s.Level == 2 || s.Level == 3 {
 			stats.Headings23++
 		}
-		kind := UnitSection
-		switch {
-		case opt.Containers.MatchString(s.Heading):
-			kind = UnitContainer
-		case chapter == "":
-			kind = UnitFrontBack
-		case frontBackChapter, opt.FrontBack.MatchString(s.Heading):
-			kind = UnitFrontBack
+		kind, opens := unitKind(s, i, sections, lines, opt, chapter, frontBackChapter)
+		if opens && kind != UnitContainer {
+			s.EndLine = nextCountedHeading(sections, i, opt.MaxLevel, len(lines)) - 1
 		}
 		u := Unit{
 			Line:    s.StartLine,
@@ -174,12 +168,13 @@ func Parse(source string, opt Options) ([]Unit, Stats) {
 			Level:   s.Level,
 			Kind:    kind,
 			Title:   s.Heading,
+			Opens:   opens,
 			Chapter: chapter,
 		}
-		if kind == UnitContainer {
+		if opens {
+			u.Chapter = ""
 			chapter = s.Heading
 			frontBackChapter = opt.FrontBack.MatchString(s.Heading)
-			u.Chapter = ""
 		}
 		units = append(units, u)
 		if kind != UnitContainer {
@@ -190,6 +185,58 @@ func Parse(source string, opt Options) ([]Unit, Stats) {
 	stats.Chapterless = chapterless(sections, opt)
 	markMatter(units, source, stats.Chapterless, opt.FrontBack)
 	return units, stats
+}
+
+// unitKind decides whether a heading opens a chapter, and whether it is itself
+// countable prose or only a container. Non-container headings retain the
+// existing chapterless and front/back classification rules.
+func unitKind(s mdstruct.Section, index int, sections []mdstruct.Section, lines []string, opt Options, chapter string, frontBackChapter bool) (kind string, opens bool) {
+	kind = UnitSection
+	if opt.Containers.MatchString(s.Heading) {
+		opens = true
+		boundary := nextCountedHeading(sections, index, opt.MaxLevel, len(lines))
+		if opt.FrontBack.MatchString(s.Heading) || !hasNonBlankLine(lines, s.StartLine, boundary) {
+			return UnitContainer, opens
+		}
+		return UnitSection, opens
+	}
+	if chapter == "" || frontBackChapter || opt.FrontBack.MatchString(s.Heading) {
+		return UnitFrontBack, false
+	}
+	return kind, false
+}
+
+// countRawHeadings counts heading-like lines, fenced ones included.
+func countRawHeadings(lines []string) int {
+	count := 0
+	for _, line := range lines {
+		if rawHeading.MatchString(line) {
+			count++
+		}
+	}
+	return count
+}
+
+// nextCountedHeading returns the line of the next outside-fence heading at or
+// above the configured depth, or one past the source when there is none.
+func nextCountedHeading(sections []mdstruct.Section, current, maxLevel, lineCount int) int {
+	for i := current + 1; i < len(sections); i++ {
+		if sections[i].Level > 0 && sections[i].Level <= maxLevel {
+			return sections[i].StartLine
+		}
+	}
+	return lineCount + 1
+}
+
+// hasNonBlankLine reports whether a heading owns prose before the next counted
+// heading. The range excludes the heading line and boundary.
+func hasNonBlankLine(lines []string, headingLine, boundary int) bool {
+	for line := headingLine + 1; line < boundary && line <= len(lines); line++ {
+		if strings.TrimSpace(lines[line-1]) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // markMatter settles the navigation flags, by position in a chaptered source
@@ -251,7 +298,7 @@ func classifyByTitle(units []Unit, frontBack *regexp.Regexp) {
 		for _, a := range above {
 			matter = matter || frontBack.MatchString(a.Title)
 			navigation = navigation || a.Navigation
-			if a.Kind == UnitContainer {
+			if a.Opens {
 				chapter = a.Title
 			}
 		}
@@ -267,14 +314,13 @@ func classifyByTitle(units []Unit, frontBack *regexp.Regexp) {
 	}
 }
 
-// markNavigation flags the units that are navigation by their own title or by
-// their container's.
+// markNavigation flags navigation by title or by the active chapter heading.
 func markNavigation(units []Unit) {
 	chapter := false
 	for i := range units {
 		u := &units[i]
 		own := navigationHeading.MatchString(u.Title)
-		if u.Kind == UnitContainer {
+		if u.Opens {
 			chapter = own
 			u.Navigation = own
 			continue
@@ -290,7 +336,7 @@ type Range struct {
 	Ref   string
 }
 
-// Classify sets State on every non-container unit from the cited ranges. A unit
+// Classify sets State on every countable unit from the cited ranges. A unit
 // is OK when every substantive line (non-blank, outside fenced code) is cited,
 // PART when some are, GAP when none are. Container units keep an empty state.
 func Classify(units []Unit, ranges []Range, source string) []Unit {

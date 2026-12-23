@@ -156,3 +156,67 @@ func TestReadTargetRejectsEscapingCompanionSymlink(t *testing.T) {
 		t.Fatal("escaping companion symlink accepted")
 	}
 }
+
+func TestReadTargetForRefreshAllowsStaleDigest(t *testing.T) {
+	root := t.TempDir()
+	path := "context/item"
+	companion := filepath.Join(root, filepath.FromSlash(CompanionPath(path)))
+	if err := os.MkdirAll(filepath.Dir(companion), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	doc := New(path, Digest([]byte("old")))
+	encoded, err := Encode(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(companion, encoded, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(path)), []byte("new"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, found, err := ReadTargetForRefresh(root, path)
+	if err != nil || !found || got == nil {
+		t.Fatalf("ReadTargetForRefresh() = (%v, %v, %v)", got, found, err)
+	}
+}
+
+func TestReadTargetForRefreshRejectsInvalidCompanion(t *testing.T) {
+	root := t.TempDir()
+	path := "context/item"
+	companion := filepath.Join(root, filepath.FromSlash(CompanionPath(path)))
+	if err := os.MkdirAll(filepath.Dir(companion), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tests := map[string][]byte{
+		"schema":  []byte("schema_version: '2.0'\ntarget:\n  path: context/item\n"),
+		"path":    []byte("schema_version: '1.0'\ntarget:\n  path: context/other\n"),
+		"mapping": []byte("[]\n"),
+	}
+	for name, data := range tests {
+		t.Run(name, func(t *testing.T) {
+			if err := os.WriteFile(companion, data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := ReadTargetForRefresh(root, path); err == nil {
+				t.Fatal("invalid companion accepted")
+			}
+		})
+	}
+	if err := os.Remove(companion); err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := ReadTargetForRefresh(root, path); err != nil || found {
+		t.Fatalf("absent companion = found %v, err %v", found, err)
+	}
+	outside := filepath.Join(t.TempDir(), "outside")
+	if err := os.WriteFile(outside, []byte("schema_version: '1.0'\ntarget:\n  path: context/item\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, companion); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	if _, _, err := ReadTargetForRefresh(root, path); err == nil {
+		t.Fatal("escaping companion symlink accepted")
+	}
+}

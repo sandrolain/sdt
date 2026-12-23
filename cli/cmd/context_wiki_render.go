@@ -507,72 +507,86 @@ func materialReport(bld *contextwiki.Builder) ([]renderRow, error) {
 	}
 	rows := make([]renderRow, 0, len(paths))
 	for _, rel := range paths {
-		row := renderRow{
-			Page:   strings.TrimSuffix(rel, sdtMarkdownExt),
-			Path:   filepath.ToSlash(filepath.Join(materialDir, filepath.FromSlash(rel))),
-			Lane:   materialLane,
-			Status: renderStale,
-		}
-		data, readErr := os.ReadFile(row.Path) //#nosec G304 -- path from the lane walk
-		if readErr != nil {
-			row.Detail = "cannot read the file"
-			rows = append(rows, row)
-			continue
-		}
-		first, rest, _ := strings.Cut(string(data), "\n")
-		header, headerErr := parseMaterialHeader(first)
-		if headerErr != nil {
-			row.Detail = headerErr.Error()
-			rows = append(rows, row)
-			continue
-		}
-		row.Page, row.Stamp = header.Concept, header.Lang
-		page := bld.Resolve(header.Concept)
-		if page == nil {
-			row.Status, row.Detail = renderOrphan, "no page "+header.Concept
-			rows = append(rows, row)
-			continue
-		}
-		live := map[string]string{}
-		for _, claim := range page.Claims() {
-			live[claim.ID] = claim.Digest
-		}
-		moved, gone := 0, 0
-		for _, id := range header.Order {
-			digest, ok := live[id]
-			switch {
-			case !ok:
-				gone++
-			case digest != header.Claims[id]:
-				moved++
-			}
-		}
-		switch {
-		case gone > 0:
-			row.Status, row.Detail = renderMissing, fmt.Sprintf("%d claim(s) the page no longer carries", gone)
-		case moved > 0:
-			row.Status, row.Detail = renderStale, fmt.Sprintf("%d claim(s) moved", moved)
-		default:
-			row.Status = renderFresh
-		}
-		// The header is the file's identity; the prose is what a reader acts on. A
-		// prose that cannot prove its binding is not fresh, whatever the header says.
-		// A deck is exempt: its content is an outline and its speaker notes are prose,
-		// so the claim markers of a guide have no counterpart there (decision/0039).
-		if strings.HasSuffix(rel, ".slide"+sdtMarkdownExt) {
-			// A deck keeps one prose contract with its guide (decision/0046): the
-			// check line, because a reader of the slides alone needs the same pointer.
-			if status, detail := materialCheckIssue(header.Concept, rest); status != "" &&
-				materialRank(status) > materialRank(row.Status) {
-				row.Status, row.Detail = status, detail
-			}
-		} else if status, detail := materialProseIssue(header.Concept, rest, page); status != "" &&
-			materialRank(status) > materialRank(row.Status) {
-			row.Status, row.Detail = status, detail
-		}
-		rows = append(rows, row)
+		rows = append(rows, materialRenderRow(bld, rel))
 	}
 	return rows, nil
+}
+
+func materialRenderRow(bld *contextwiki.Builder, rel string) renderRow {
+	row := renderRow{
+		Page:   strings.TrimSuffix(rel, sdtMarkdownExt),
+		Path:   filepath.ToSlash(filepath.Join(materialDir, filepath.FromSlash(rel))),
+		Lane:   materialLane,
+		Status: renderStale,
+	}
+	data, err := os.ReadFile(row.Path) //#nosec G304 -- path from the lane walk
+	if err != nil {
+		row.Detail = "cannot read the file"
+		return row
+	}
+	first, rest, _ := strings.Cut(string(data), "\n")
+	header, err := parseMaterialHeader(first)
+	if err != nil {
+		row.Detail = err.Error()
+		return row
+	}
+	row.Page, row.Stamp = header.Concept, header.Lang
+	page := bld.Resolve(header.Concept)
+	if page == nil {
+		row.Status, row.Detail = renderOrphan, "no page "+header.Concept
+		return row
+	}
+
+	row.Status, row.Detail = materialClaimCurrency(header, page)
+	// The prose is what a reader acts on, so a guide also proves its binding. A deck
+	// is an outline and is exempt (decision/0039), but it keeps the check line
+	// (decision/0046).
+	if strings.HasSuffix(rel, ".slide"+sdtMarkdownExt) {
+		status, detail := materialCheckIssue(header.Concept, rest)
+		applyMaterialIssue(&row, status, detail)
+	} else {
+		checkMaterialCompanion(&row, header)
+		status, detail := materialProseIssue(header.Concept, rest, page)
+		applyMaterialIssue(&row, status, detail)
+	}
+	return row
+}
+
+func materialClaimCurrency(header materialHeader, page *contextwiki.Page) (string, string) {
+	live := map[string]string{}
+	for _, claim := range page.Claims() {
+		live[claim.ID] = claim.Digest
+	}
+	moved, gone := 0, 0
+	for _, id := range header.Order {
+		digest, ok := live[id]
+		switch {
+		case !ok:
+			gone++
+		case digest != header.Claims[id]:
+			moved++
+		}
+	}
+	switch {
+	case gone > 0:
+		return renderMissing, fmt.Sprintf("%d claim(s) the page no longer carries", gone)
+	case moved > 0:
+		return renderStale, fmt.Sprintf("%d claim(s) moved", moved)
+	default:
+		return renderFresh, ""
+	}
+}
+
+func checkMaterialCompanion(row *renderRow, header materialHeader) {
+	if _, found, err := readMaterialMetadata(row.Path, header); found && err != nil {
+		applyMaterialIssue(row, renderStale, materialMetadataProblem(materialFile{MetadataErr: err}).Error())
+	}
+}
+
+func applyMaterialIssue(row *renderRow, status, detail string) {
+	if status != "" && materialRank(status) > materialRank(row.Status) {
+		row.Status, row.Detail = status, detail
+	}
 }
 
 // pageUpdates maps every wiki page id to its frontmatter `updated`, the stamp a

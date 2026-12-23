@@ -36,12 +36,23 @@ The binder adds draft markers:
 3. lists the sentences that have no claim — the inferences and the case prose — so the delivery
    can say which they are;
 4. writes the header on the first line: concept, syllabus, language, classification, and one
-   claim id with its digest per asserted claim.
+   claim id with its digest per asserted claim. All five keys are required, in this order; claims are
+   separated by a comma without spaces:
+
+   ```text
+   <!-- material: concept=wiki/<concept>; syllabus=syllabi/<syllabus>; lang=<language>; classification=<classification>; claims=<claim-id>@<digest>,<claim-id>@<digest> -->
+   ```
 
 The writing context never sees the markers. `sdt context wiki render --check` is the gate on
 the result. The canonical `<guide-complete-filename>.meta.yaml` companion binds the guide
 and deck bytes and keeps per-artifact claims plus review provenance; legacy `.ledger.json`
-files remain as migration inputs and are not deleted automatically.
+files remain as migration inputs and are not deleted automatically. Bind with
+`sdt material brief bind <material-id> <revision>` after the guide and deck are ready. If the
+guide changes without another bind, `sdt material status` and `sdt context wiki render --check`
+report it as `stale`. Review, privacy and export refuse it and name the bind command.
+
+Use this order: write the header and markers, bind, set privacy, run critic and reader review,
+then export.
 
 Declare `privacy: none|personal|real` on artifacts and source assets; assets use
 `<filename>.meta.yaml`. Set it with `sdt material privacy set|asset`. `personal`/`real` need

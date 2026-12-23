@@ -31,7 +31,9 @@ type learnAnswerReport struct {
 var learnAnswerCmd = &cobra.Command{
 	Use:   "answer --concept <concept> --item <item> --answer <text>",
 	Short: "Grade one answer against an item's frozen key (read-only)",
-	Long: `Grade one answer deterministically and say which rule decided it.
+	Long: `Grade one answer and say which rule decided it. Choice items use their
+scoring rule; a free-text answer the item's rule cannot decide is ungradable and
+needs a rubric judgement.
 
 WHEN — an answer has been given and must be checked before anything is recorded.
 WHEN NOT — you want the questions: use sdt learn quiz. You want the key in bulk:
@@ -80,16 +82,7 @@ EXAMPLE — sdt learn answer --concept architecture/four-key-metrics --item fkm-
 			learnExitWith(learnClaimRefused(page.ID, item, outcome, live, "grading"), 4)
 			return
 		}
-		var verdict learn.Answer
-		if item.Interaction != "" {
-			optionIDs := make([]string, 0, len(item.ChoiceOptions))
-			for _, option := range item.ChoiceOptions {
-				optionIDs = append(optionIDs, option.ID)
-			}
-			verdict = learn.GradeChoiceAnswer(item.Expected, answer, item.Scoring, optionIDs)
-		} else {
-			verdict = learn.GradeAnswer(item.Grading, item.Expected, answer, item.Type)
-		}
+		verdict := learnGradeItem(item, answer)
 		report := learnAnswerReport{
 			Concept: page.ID, Item: item.ID, Type: item.Type,
 			Grade: verdict.Grade, Rule: verdict.Rule,
@@ -105,6 +98,9 @@ EXAMPLE — sdt learn answer --concept architecture/four-key-metrics --item fkm-
 			if item.Rubric != "" {
 				outputString(cmd, "  rubric: "+item.Rubric+"\n")
 			}
+			if verdict.Grade == learn.GradeUngradable && item.Interaction == "" {
+				outputString(cmd, fmt.Sprintf("  Judge it against the rubric, then run: sdt learn record --concept %s --item %s --grade <grade> --response <answer>\n", page.ID, item.ID))
+			}
 			learnSuggestNext(cmd, loadLearnState(cmd), page.ID)
 		})
 		switch verdict.Grade {
@@ -114,6 +110,17 @@ EXAMPLE — sdt learn answer --concept architecture/four-key-metrics --item fkm-
 			learnExitWith(nil, 4)
 		}
 	},
+}
+
+func learnGradeItem(item learnLessonItem, answer string) learn.Answer {
+	if item.Interaction != "" {
+		optionIDs := make([]string, 0, len(item.ChoiceOptions))
+		for _, option := range item.ChoiceOptions {
+			optionIDs = append(optionIDs, option.ID)
+		}
+		return learn.GradeChoiceAnswer(item.Expected, answer, item.Scoring, optionIDs)
+	}
+	return learn.GradeAnswer(item.Grading, item.Expected, answer, item.Type)
 }
 
 // learnExitWith reports a message through the shared logger and exits with the

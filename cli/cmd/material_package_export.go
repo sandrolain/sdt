@@ -138,11 +138,9 @@ func readSyllabusMembers(syllabusID string, wiki *contextwiki.Builder) (learnCou
 		return learnCourseReport{}, nil, nil, fmt.Errorf("%q is not a syllabus", syllabusID)
 	}
 	if len(syllabus.Refusals) > 0 || len(syllabus.Conflicts) > 0 {
-		return learnCourseReport{}, nil, nil, fmt.Errorf("syllabus %s has membership refusals or order conflicts; resolve them before export", syllabusID)
+		return learnCourseReport{}, nil, nil, fmt.Errorf("syllabus %s membership findings: %s", syllabusID, strings.Join(append(append([]string{}, syllabus.Refusals...), syllabus.Conflicts...), "; "))
 	}
-	if syllabus.Ready != syllabus.Total {
-		return learnCourseReport{}, nil, nil, fmt.Errorf("syllabus %s has %d/%d teachable lessons; resolve readiness findings before export", syllabusID, syllabus.Ready, syllabus.Total)
-	}
+
 	themes := make([]learnCourseReport, 0, len(syllabus.Members))
 	lessons := make([]string, 0, syllabus.Total)
 	for _, member := range syllabus.Members {
@@ -151,12 +149,15 @@ func readSyllabusMembers(syllabusID string, wiki *contextwiki.Builder) (learnCou
 			return learnCourseReport{}, nil, nil, readErr
 		}
 		if len(theme.Refusals) > 0 || len(theme.Conflicts) > 0 {
-			return learnCourseReport{}, nil, nil, fmt.Errorf("theme %s has membership refusals or order conflicts; resolve them before export", theme.ID)
+			return learnCourseReport{}, nil, nil, fmt.Errorf("theme %s membership findings: %s", theme.ID, strings.Join(append(append([]string{}, theme.Refusals...), theme.Conflicts...), "; "))
 		}
 		themes = append(themes, theme)
 		for _, lesson := range theme.Members {
 			lessons = append(lessons, lesson.ID)
 		}
+	}
+	if syllabus.Ready != syllabus.Total {
+		return learnCourseReport{}, nil, nil, fmt.Errorf("syllabus %s has %d/%d teachable lessons; resolve readiness findings before export", syllabusID, syllabus.Ready, syllabus.Total)
 	}
 	return syllabus, themes, lessons, nil
 }
@@ -350,7 +351,11 @@ func (w *syllabusPackageWriter) addMaterial(ref materialFile) error {
 	assetDestinations := clonePackageStringMap(w.assetDestinations)
 	includedAssetPaths := clonePackageBoolMap(w.includedAssetPaths)
 	var linkedAssets []materialpackage.InputArtifact
-	guide, err = packageLinkedAssets(w.root, filepath.ToSlash(ref.Path), guideDest, guide, assetDestinations, includedAssetPaths, &linkedAssets)
+	source, err := w.relativeMaterialPath(ref.Path)
+	if err != nil {
+		return err
+	}
+	guide, err = packageLinkedAssets(w.root, source, guideDest, guide, assetDestinations, includedAssetPaths, &linkedAssets)
 	if err != nil {
 		return fmt.Errorf("package assets in material %s: %w", materialID, err)
 	}
@@ -423,6 +428,9 @@ func materialExerciseBlock(brief materialbrief.Brief, ref materialFile) string {
 	}
 	text := sectionOf(string(data), materialbrief.ExerciseSection)
 	if strings.TrimSpace(text) == "" {
+		if len(brief.ExerciseData) == 0 {
+			return ""
+		}
 		return "exercise check: the guide has no " + materialbrief.ExerciseSection + " section"
 	}
 	if findings := brief.ExerciseFindings(text); len(findings) > 0 {
@@ -434,7 +442,11 @@ func materialExerciseBlock(brief materialbrief.Brief, ref materialFile) string {
 func packageMaterialReadinessReason(row materialStatusRow) string {
 	var reasons []string
 	if row.Freshness != renderFresh {
-		reasons = append(reasons, "freshness "+row.Freshness)
+		reason := "freshness " + row.Freshness
+		if strings.TrimSpace(row.CurrencyDetail) != "" {
+			reason += ": " + row.CurrencyDetail
+		}
+		reasons = append(reasons, reason)
 	}
 	if row.Review != materialReviewRecorded {
 		reasons = append(reasons, "review "+row.Review)
@@ -498,12 +510,35 @@ func (w *syllabusPackageWriter) resolveMaterialBrief(ref materialFile, materialI
 }
 
 func (w *syllabusPackageWriter) readCleanMaterial(ref materialFile, materialID string) ([]byte, error) {
-	data, err := readPackageFile(w.root, filepath.ToSlash(ref.Path))
+	source, err := w.relativeMaterialPath(ref.Path)
+	if err != nil {
+		return nil, err
+	}
+	data, err := readPackageFile(w.root, source)
 	if err != nil {
 		return nil, err
 	}
 	cleanText, _ := cleanMaterialText(string(data), w.wiki)
 	return []byte(cleanText), nil
+}
+
+func (w *syllabusPackageWriter) relativeMaterialPath(materialPath string) (string, error) {
+	root, err := filepath.Abs(w.root)
+	if err != nil {
+		return "", err
+	}
+	absolute, err := filepath.Abs(materialPath)
+	if err != nil {
+		return "", err
+	}
+	relative, err := filepath.Rel(root, absolute)
+	if err != nil {
+		return "", err
+	}
+	if relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) || filepath.IsAbs(relative) {
+		return "", fmt.Errorf("material path %q is outside the project", materialPath)
+	}
+	return filepath.ToSlash(relative), nil
 }
 
 func clonePackageStringMap(source map[string]string) map[string]string {
@@ -534,7 +569,11 @@ func (w *syllabusPackageWriter) addDeck(ref materialFile, materialID string, row
 		w.exclusions = append(w.exclusions, materialpackage.Exclusion{ID: "deck:" + materialID, Reason: "deck freshness " + row.Deck})
 		return nil
 	}
-	data, err := readPackageFile(w.root, filepath.ToSlash(deckPath))
+	deckSource, err := w.relativeMaterialPath(deckPath)
+	if err != nil {
+		return err
+	}
+	data, err := readPackageFile(w.root, deckSource)
 	if err != nil {
 		return err
 	}
@@ -548,7 +587,7 @@ func (w *syllabusPackageWriter) addDeck(ref materialFile, materialID string, row
 	assetDestinations := clonePackageStringMap(w.assetDestinations)
 	includedAssetPaths := clonePackageBoolMap(w.includedAssetPaths)
 	var linkedAssets []materialpackage.InputArtifact
-	data, err = packageLinkedAssets(w.root, filepath.ToSlash(deckPath), dest, []byte(clean), assetDestinations, includedAssetPaths, &linkedAssets)
+	data, err = packageLinkedAssets(w.root, deckSource, dest, []byte(clean), assetDestinations, includedAssetPaths, &linkedAssets)
 	if err != nil {
 		return fmt.Errorf("package assets in deck %s: %w", materialID, err)
 	}
@@ -575,6 +614,9 @@ func (w *syllabusPackageWriter) addDeck(ref materialFile, materialID string, row
 
 func (w *syllabusPackageWriter) build(target string) ([]byte, materialpackage.Manifest, error) {
 	instructions := "# Course package\n\nOpen the syllabus under `courses/syllabi/` and follow its relative links. Lessons, guides and available decks are Markdown files; Mermaid diagrams used by included materials are rendered to accessible SVG assets. Files under `qti/` are complete QTI 3.0 packages for an independent QTI reader. No SDT installation or agent runtime is required. The manifest records each included file's identity, source binding, SHA-256 digest and privacy declaration, and explains excluded items. Personal or real data appears only when its manifest clearance records a short review basis.\n"
+	for i := range w.exclusions {
+		w.exclusions[i].Reason = projectRelativeText(w.exclusions[i].Reason)
+	}
 	archive, err := materialpackage.Build(target, w.artifacts, w.exclusions, instructions, time.Now())
 	if err != nil {
 		return nil, materialpackage.Manifest{}, err

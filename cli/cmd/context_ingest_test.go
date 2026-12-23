@@ -182,6 +182,85 @@ two
 	}
 }
 
+func TestContextIngestPlanCountsChapterProse(t *testing.T) {
+	setupContextProject(t)
+	writeCtxDoc(t, "context/ingestion/chapters.epub", "epub-bytes")
+	writeCtxDoc(t, "context/.refs/converted/chapters.md", `---
+source: context/ingestion/chapters.epub
+---
+
+# Book
+
+# Chapter 1. Opening
+
+chapter introduction
+
+## Alpha
+
+alpha prose
+
+## Beta
+
+beta prose
+
+# Chapter 2. Closing
+
+closing introduction
+`)
+	out := string(execute(t, contextIngestPlanCmd, nil,
+		"chapters.epub", "--artifact", "refs/converted/chapters.md", "--mode", "merge"))
+	if !strings.Contains(out, "coverage_units: 5") {
+		t.Fatalf("ingest plan did not count the chapter introduction and sections:\n%s", out)
+	}
+}
+
+func TestContextIngestPlanDefaultsToConvertedArtifact(t *testing.T) {
+	setupContextProject(t)
+	writeCtxDoc(t, "context/ingestion/book.epub", "epub-bytes")
+	writeCtxDoc(t, "context/.refs/converted/book-abcdef123456.md", "---\nsource: context/ingestion/book.epub\n---\n\n# Book\n\n## Alpha\n\nprose\n")
+	out := string(execute(t, contextIngestPlanCmd, nil, "book.epub"))
+	for _, want := range []string{"artifact: refs/converted/book-abcdef123456.md", "route: single-pass", "coverage_units: 2"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("default artifact plan is missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestContextIngestPlanExplicitArtifactWins(t *testing.T) {
+	setupContextProject(t)
+	writeCtxDoc(t, "context/ingestion/book.epub", "epub-bytes")
+	writeCtxDoc(t, "context/.refs/converted/book-auto.md", "---\nsource: context/ingestion/book.epub\n---\n\n# Auto\n\n## First\n")
+	writeCtxDoc(t, "context/.refs/converted/selected.md", "## Selected\n\n## Chapter\n\ntext\n")
+	out := string(execute(t, contextIngestPlanCmd, nil, "book.epub", "--artifact", "refs/converted/selected.md"))
+	for _, want := range []string{"artifact: refs/converted/selected.md", "route_headings: 2", "coverage_units: 2"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("explicit artifact plan is missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestContextIngestPlanMeasuresMarkdownSourceWithoutConversion(t *testing.T) {
+	setupContextProject(t)
+	writeCtxDoc(t, "context/ingestion/notes.md", "# Notes\n\n## Detail\n\ntext\n")
+	out := string(execute(t, contextIngestPlanCmd, nil, "notes.md"))
+	for _, want := range []string{"artifact: ingestion/notes.md", "route: single-pass", "coverage_units: 2"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Markdown source plan is missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestContextIngestPlanWithoutArtifactKeepsUnknownCounts(t *testing.T) {
+	setupContextProject(t)
+	writeCtxDoc(t, "context/ingestion/book.epub", "epub-bytes")
+	out := string(execute(t, contextIngestPlanCmd, nil, "book.epub"))
+	for _, want := range []string{"artifact: -", "route: unknown", "route_headings: 0", "lines: 0", "coverage_units: 0"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("unconverted source plan is missing %q:\n%s", want, out)
+		}
+	}
+}
+
 func TestContextIngestPlanRejectsBadMode(t *testing.T) {
 	setupContextProject(t)
 	writeCtxDoc(t, "context/ingestion/book.epub", "epub-bytes")

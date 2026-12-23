@@ -103,9 +103,9 @@ sdt learn course <id> --coverage   # objective → item → claim, then the two 
 sdt learn course --validate        # every level: refusals and conflicts counted
 ```
 
-- **A refusal exits 1**: a dangling member, an archived one, a duplicate, a
-  member of the wrong kind, and — for a syllabus — an intake that cannot address
-  its reader. Reading one level refuses the same way; `--validate` reads every
+- **A refusal exits 1**: a missing or empty `## Thread`, a dangling member, an
+  archived one, a duplicate, a member of the wrong kind, and — for a syllabus —
+  an intake that cannot address its reader. Reading one level refuses the same way; `--validate` reads every
   level, counts the refusals and the conflicts, and exits 1 when the count is not
   zero.
 - **An order conflict is reported and never resolved.** The verb compares the

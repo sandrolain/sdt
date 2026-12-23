@@ -23,6 +23,7 @@ type Brief struct {
 	Revision      string         `yaml:"revision" json:"revision"`
 	Title         string         `yaml:"title" json:"title"`
 	Profile       *ProfileRef    `yaml:"profile,omitempty" json:"profile,omitempty"`
+	Reader        *Reader        `yaml:"reader,omitempty" json:"reader,omitempty"`
 	Outcome       string         `yaml:"outcome" json:"outcome"`
 	ContentScope  []string       `yaml:"content_scope" json:"content_scope"`
 	Forms         []string       `yaml:"forms" json:"forms"`
@@ -78,6 +79,16 @@ type ExerciseData struct {
 type ProfileRef struct {
 	ID       string `yaml:"id" json:"id"`
 	Revision string `yaml:"revision" json:"revision"`
+}
+
+// Reader is a brief-local description of its intended reader, with the same fields as a
+// reusable recipient profile.
+type Reader struct {
+	PriorKnowledge         []string `yaml:"prior_knowledge" json:"prior_knowledge"`
+	TerminologyFamiliarity []string `yaml:"terminology_familiarity" json:"terminology_familiarity"`
+	Register               string   `yaml:"register" json:"register"`
+	ExampleContexts        []string `yaml:"example_contexts" json:"example_contexts"`
+	AccessibilityNeeds     []string `yaml:"accessibility_needs" json:"accessibility_needs"`
 }
 
 type Length struct {
@@ -169,6 +180,12 @@ func (b Brief) Validate(expectedID, expectedRevision string) error {
 	if err := validateProfileRef(b.Profile); err != nil {
 		return err
 	}
+	if b.Profile != nil && b.Reader != nil {
+		return fmt.Errorf("brief cannot declare both profile and reader")
+	}
+	if err := validateReader(b.Reader); err != nil {
+		return err
+	}
 	if err := validateOverrides(b.Overrides); err != nil {
 		return err
 	}
@@ -182,6 +199,33 @@ func (b Brief) Validate(expectedID, expectedRevision string) error {
 		return err
 	}
 	return validateQuotations(b)
+}
+
+func validateReader(reader *Reader) error {
+	if reader == nil {
+		return nil
+	}
+	fields := map[string][]string{
+		"prior_knowledge":         reader.PriorKnowledge,
+		"terminology_familiarity": reader.TerminologyFamiliarity,
+		"example_contexts":        reader.ExampleContexts,
+		"accessibility_needs":     reader.AccessibilityNeeds,
+	}
+	nonBlank := strings.TrimSpace(reader.Register) != ""
+	for field, values := range fields {
+		if len(values) > 0 {
+			nonBlank = true
+		}
+		for i, value := range values {
+			if strings.TrimSpace(value) == "" {
+				return fmt.Errorf("reader.%s[%d] must not be blank", field, i)
+			}
+		}
+	}
+	if !nonBlank {
+		return fmt.Errorf("reader must state at least one non-blank field")
+	}
+	return nil
 }
 
 // validateQuotations requires every quotation to name a claim source of the brief and to state
@@ -254,7 +298,8 @@ func validateMechanismBasis(b Brief) error {
 	return nil
 }
 
-// validateTeachingBasis requires explanations and exercise data.
+// validateTeachingBasis requires an explanation for every declared reason and validates any
+// exercise data the brief includes.
 func validateTeachingBasis(b Brief) error {
 	if len(b.Explanations) == 0 {
 		return fmt.Errorf("brief requires explanations: one reason per claim")
@@ -263,9 +308,6 @@ func validateTeachingBasis(b Brief) error {
 		if strings.TrimSpace(e.Claim) == "" || strings.TrimSpace(e.Reason) == "" {
 			return fmt.Errorf("explanations[%d] must state claim and reason", i)
 		}
-	}
-	if len(b.ExerciseData) == 0 {
-		return fmt.Errorf("brief requires exercise_data for each exercise")
 	}
 	for i, d := range b.ExerciseData {
 		if strings.TrimSpace(d.Exercise) == "" || strings.TrimSpace(d.Expected) == "" || len(d.Data) == 0 {

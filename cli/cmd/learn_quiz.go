@@ -119,7 +119,13 @@ EXAMPLE — sdt learn quiz backend/auth --format yaml
 					outputString(cmd, "   evidence: "+strings.Join(e.Evidence, ", ")+"\n")
 				}
 				for _, it := range e.Items {
-					outputString(cmd, fmt.Sprintf("   [%s] %s\n", it.Type, it.Prompt))
+					outputString(cmd, fmt.Sprintf("   item %s [%s] %s\n", it.ID, it.Type, it.Prompt))
+					for _, option := range it.Options {
+						outputString(cmd, fmt.Sprintf("      option %s: %s\n", option.ID, option.Text))
+					}
+					if len(it.Options) > 0 {
+						outputString(cmd, "      answer with a JSON array of option ids, e.g. [\"<option-id>\"]\n")
+					}
 				}
 				if e.Note != "" {
 					outputString(cmd, "   note: "+e.Note+"\n")

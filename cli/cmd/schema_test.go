@@ -4,17 +4,46 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/goccy/go-yaml"
+	"github.com/spf13/cobra"
 )
 
 func TestSchemaCmd_all(t *testing.T) {
 	out := execute(t, schemaCmd, nil, "--format", "json")
-	var result map[string]interface{}
+	var result struct {
+		Commands []map[string]interface{} `json:"commands"`
+	}
 	if err := json.Unmarshal(out, &result); err != nil {
 		t.Fatalf("invalid JSON: %v\nout: %s", err, out)
 	}
-	cmds, ok := result["commands"].([]interface{})
-	if !ok || len(cmds) == 0 {
+	if len(result.Commands) == 0 {
 		t.Error("expected non-empty commands array")
+	}
+	for _, command := range result.Commands {
+		if _, ok := command["details"]; ok {
+			t.Errorf("tree schema should omit command details: %v", command["command"])
+		}
+	}
+}
+
+func TestCommandSchemaDetails(t *testing.T) {
+	command := &cobra.Command{
+		Use:     "sample",
+		Short:   "Short description",
+		Long:    "  Long description.  ",
+		Example: "  sdt sample --input value  ",
+	}
+	schema := buildCommandSchema(command)
+	if want := "Long description.\nsdt sample --input value"; schema.Details != want {
+		t.Errorf("details = %q, want %q", schema.Details, want)
+	}
+
+	command.Long = command.Short
+	command.Example = ""
+	schema = buildCommandSchema(command)
+	if schema.Details != "" {
+		t.Errorf("details equal to short description should be omitted, got %q", schema.Details)
 	}
 }
 
@@ -29,6 +58,25 @@ func TestSchemaCmd_singleCommand(t *testing.T) {
 	}
 	if result.Flags == nil {
 		t.Error("expected flags schema")
+	}
+}
+
+func TestSchemaCmd_singleCommandIncludesDetails(t *testing.T) {
+	out := execute(t, schemaCmd, nil, "learn quiz", "--format", "json")
+	var result CommandSchema
+	if err := json.Unmarshal(out, &result); err != nil {
+		t.Fatalf("invalid JSON: %v\nout: %s", err, out)
+	}
+	if !strings.Contains(result.Details, "Build a quiz manifest") || !strings.Contains(result.Details, "sdt learn quiz --validate quiz.yaml") {
+		t.Errorf("single-command details should include trimmed long text and example, got %q", result.Details)
+	}
+
+	yamlOut, err := yaml.Marshal(result)
+	if err != nil {
+		t.Fatalf("marshal YAML: %v", err)
+	}
+	if !strings.Contains(string(yamlOut), "details:") || !strings.Contains(string(yamlOut), "sdt learn quiz --validate quiz.yaml") {
+		t.Errorf("YAML schema omitted details:\n%s", yamlOut)
 	}
 }
 

@@ -223,6 +223,24 @@ func TestLearnQuizChoiceOptionsRemainKeyFreeByDefault(t *testing.T) {
 	if len(keyed) != 1 || keyed[0].Expected != `["yes"]` {
 		t.Fatalf("explicit key did not include the expected option ids: %+v", keyed)
 	}
+
+	plainJSON := string(execute(t, learnQuizCmd, nil, "architecture/v2", "--format", "json"))
+	for _, secret := range []string{`"expected"`, `"rubric"`, `"distractor"`, `["yes"]`, "selects yes", "gamma"} {
+		if strings.Contains(plainJSON, secret) {
+			t.Errorf("zero-hint JSON leaked %q:\n%s", secret, plainJSON)
+		}
+	}
+	plainText := string(execute(t, learnQuizCmd, nil, "architecture/v2"))
+	for _, want := range []string{"item choice-1 [recall] Pick one", "option yes: Yes", "option no: No", `JSON array of option ids, e.g. ["<option-id>"]`} {
+		if !strings.Contains(plainText, want) {
+			t.Errorf("quiz text is missing %q:\n%s", want, plainText)
+		}
+	}
+	for _, secret := range []string{"selects yes", "[\"yes\"]", "expected:", "rubric:", "distractor:", "gamma"} {
+		if strings.Contains(plainText, secret) {
+			t.Errorf("zero-hint text leaked %q:\n%s", secret, plainText)
+		}
+	}
 }
 
 func TestLearnExportQTIExcludesLearnerResponses(t *testing.T) {
@@ -235,7 +253,7 @@ func TestLearnExportQTIExcludesLearnerResponses(t *testing.T) {
 	writeAssessmentFor(t, "architecture/v2", items)
 	privateResponse := "private learner response"
 	execute(t, learnRecordCmd, nil, "--concept", "architecture/v2", "--item", "choice-1",
-		"--grade", "correct", "--response", privateResponse)
+		"--grade", "correct", "--response", `["yes"]`)
 	archive := execute(t, learnExportQTICmd, nil, "architecture/v2")
 	if len(archive) == 0 || strings.Contains(string(archive), privateResponse) {
 		t.Fatal("QTI export was empty or contained learner response data")
@@ -383,7 +401,7 @@ func TestManualRubricAttemptRetainsParaphraseAndEvaluator(t *testing.T) {
 	execute(t, learnRecordCmd, nil, "--concept", "architecture/v2", "--item", "v-4",
 		"--grade", "correct", "--response", response)
 	attempt := loadRecorded(t).Concepts[0].LastAttempt
-	if attempt == nil || attempt.Evaluator != "manual" || attempt.Rule != learn.RuleManual || attempt.Response != response {
+	if attempt == nil || attempt.Evaluator != "manual" || attempt.Rule != learn.RuleManual || attempt.Response != response || attempt.Basis != learn.BasisInferred {
 		t.Fatalf("manual attempt provenance was not preserved: %+v", attempt)
 	}
 }
@@ -435,6 +453,13 @@ func TestLearnQuizKeyIsOptIn(t *testing.T) {
 	if !keyed.Keyed || keyed.Concepts[0].Items[0].Expected != "alpha; beta" {
 		t.Errorf("--with-key must carry the key: %+v", keyed)
 	}
+	keyedJSON := string(execute(t, learnQuizCmd, nil,
+		"architecture/v2", "--with-key", "--format", "json"))
+	for _, want := range []string{"alpha; beta", "both", `"expected"`, `"rubric"`} {
+		if !strings.Contains(keyedJSON, want) {
+			t.Errorf("--with-key JSON is missing %q:\n%s", want, keyedJSON)
+		}
+	}
 	if got := keyed.Concepts[0].Items[0].Frozen; got != "2026-10-01" {
 		t.Errorf("the keyed item must carry its freeze date, got %q", got)
 	}
@@ -458,7 +483,7 @@ func TestLearnRecordGradeTransition(t *testing.T) {
 
 	// A first correct answer never reaches solid, and schedules independently.
 	execute(t, learnRecordCmd, nil,
-		"--concept", "architecture/v2", "--item", "v-1", "--grade", "correct", "--hint", "0", "--response", "retrieval response")
+		"--concept", "architecture/v2", "--item", "v-1", "--grade", "correct", "--hint", "0", "--response", "alpha")
 	c := loadRecorded(t).Concepts[0]
 	if c.LastAssessed.Understanding != learn.UnderstandingPartial {
 		t.Errorf("a first answer must be capped at partial, got %q", c.LastAssessed.Understanding)
@@ -470,7 +495,7 @@ func TestLearnRecordGradeTransition(t *testing.T) {
 		c.LastAttempt.Item != "v-1" || c.LastAttempt.Hint != 0 {
 		t.Errorf("the attempt was not stored: %+v", c.LastAttempt)
 	}
-	if c.LastAttempt.Response != "retrieval response" || c.LastAttempt.Evaluator != "deterministic" || c.LastAttempt.Rule != learn.RuleExact {
+	if c.LastAttempt.Response != "alpha" || c.LastAttempt.Evaluator != "deterministic" || c.LastAttempt.Rule != learn.RuleExact {
 		t.Errorf("response and grading provenance were not stored: %+v", c.LastAttempt)
 	}
 	if c.LastAssessed.Basis != learn.BasisInferred || c.LastAttempt.Basis != learn.BasisInferred {
@@ -490,7 +515,7 @@ func TestLearnRecordGradeTransition(t *testing.T) {
 
 	// A distinct transfer on the same objective completes the evidence pair.
 	execute(t, learnRecordCmd, nil,
-		"--concept", "architecture/v2", "--item", "v-3", "--grade", "correct", "--hint", "0", "--response", "transfer response")
+		"--concept", "architecture/v2", "--item", "v-3", "--grade", "correct", "--hint", "0", "--response", "names the window and the zero days")
 	c = loadRecorded(t).Concepts[0]
 	if c.LastAssessed.Understanding != learn.UnderstandingSolid {
 		t.Errorf("a second demonstration may reach solid, got %q; attempts=%+v", c.LastAssessed.Understanding, c.Attempts)
@@ -566,6 +591,108 @@ func TestLearnRecordGradeRefusals(t *testing.T) {
 	}
 	if _, err := os.Stat(learn.Path(".")); !os.IsNotExist(err) {
 		t.Errorf("a refused record must leave no state, got %v", err)
+	}
+}
+
+func TestLearnRecordGradesTrackVerdictAndRefuseContradictions(t *testing.T) {
+	runInTempDir(t)
+	learnV2Fixture(t)
+	stubContextNow(t, time.Date(2026, 10, 13, 9, 0, 0, 0, time.UTC))
+
+	// An agreeing answer carries the grader's rule and may claim observed provenance.
+	execute(t, learnRecordCmd, nil, "--concept", "architecture/v2", "--item", "v-1",
+		"--grade", "correct", "--response", "alpha", "--basis", "observed")
+	attempt := loadRecorded(t).Concepts[0].LastAttempt
+	if attempt == nil || attempt.Evaluator != "deterministic" || attempt.Rule != learn.RuleExact || attempt.Basis != learn.BasisObserved {
+		t.Fatalf("matching answer provenance = %+v", attempt)
+	}
+
+	// A contradiction must be rejected before the existing state bytes can change.
+	path := learn.Path(".")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shouldExitWithCode(t, 1, func() string {
+		return string(execute(t, learnRecordCmd, nil, "--concept", "architecture/v2", "--item", "v-1",
+			"--grade", "correct", "--response", "gamma"))
+	})
+	after, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("contradictory call changed state bytes: err=%v", err)
+	}
+
+	// No response is a manual judgement even for a deterministic item.
+	execute(t, learnRecordCmd, nil, "--concept", "architecture/v2", "--item", "v-2", "--grade", "correct")
+	attempt = loadRecorded(t).Concepts[0].LastAttempt
+	if attempt.Evaluator != "manual" || attempt.Rule != learn.RuleManual || attempt.Basis != learn.BasisInferred {
+		t.Fatalf("grade without a response must be inferred/manual: %+v", attempt)
+	}
+
+	// A response outside the deterministic rule can still be rubric-judged.
+	rubricResponse := "The measure describes the reporting window."
+	execute(t, learnRecordCmd, nil, "--concept", "architecture/v2", "--item", "v-4",
+		"--grade", "partially_correct", "--response", rubricResponse)
+	attempt = loadRecorded(t).Concepts[0].LastAttempt
+	if attempt.Evaluator != "manual" || attempt.Rule != learn.RuleManual || attempt.Basis != learn.BasisInferred {
+		t.Fatalf("rubric judgement provenance = %+v", attempt)
+	}
+
+	shouldExitWithCode(t, 1, func() string {
+		return string(execute(t, learnRecordCmd, nil, "--concept", "architecture/v2", "--item", "v-3",
+			"--grade", "correct", "--response", "not the required keywords", "--basis", "observed"))
+	})
+	shouldExitWithCode(t, 1, func() string {
+		return string(execute(t, learnRecordCmd, nil, "--concept", "architecture/v2", "--item", "v-4",
+			"--grade", "correct", "--response", "rubric judgement", "--basis", "observed"))
+	})
+}
+
+func TestLearnRecordChoiceVerdictAndLearnAnswerHint(t *testing.T) {
+	runInTempDir(t)
+	learnV2Fixture(t)
+	items := `| id | objective | type | prompt | expected | rubric | distractor | claim | interaction | options | scoring |
+|---|---|---|---|---|---|---|---|---|---|---|
+| choice-1 | 1 | recall | Pick one | ["yes"] | selects yes | no | architecture/v2#c-11111111 | single-choice | [{"id":"yes","text":"Yes"},{"id":"no","text":"No"}] | exact-set |
+`
+	writeAssessmentFor(t, "architecture/v2", items)
+	execute(t, learnRecordCmd, nil, "--concept", "architecture/v2", "--item", "choice-1",
+		"--grade", "correct", "--response", `["yes"]`)
+	attempt := loadRecorded(t).Concepts[0].LastAttempt
+	if attempt.Evaluator != "deterministic" || attempt.Rule != learn.ScoringExactSet {
+		t.Fatalf("matching choice provenance = %+v", attempt)
+	}
+	path := learn.Path(".")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shouldExitWithCode(t, 1, func() string {
+		return string(execute(t, learnRecordCmd, nil, "--concept", "architecture/v2", "--item", "choice-1",
+			"--grade", "correct", "--response", `["no"]`))
+	})
+	after, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("contradictory choice call changed state bytes: err=%v", err)
+	}
+
+	var output string
+	shouldExitWithCode(t, 4, func() string {
+		output = string(execute(t, learnAnswerCmd, nil, "--concept", "architecture/v2", "--item", "choice-1", "--answer", `["missing"]`, "--format", "text"))
+		return output
+	})
+	if strings.Contains(output, "Judge it against the rubric") {
+		t.Fatalf("a malformed choice answer is not a rubric judgement: %s", output)
+	}
+
+	// The fixture's own bank holds the free-text item a rubric decides.
+	learnV2Fixture(t)
+	shouldExitWithCode(t, 4, func() string {
+		output = string(execute(t, learnAnswerCmd, nil, "--concept", "architecture/v2", "--item", "v-4", "--answer", "a paraphrase", "--format", "text"))
+		return output
+	})
+	if !strings.Contains(output, "Judge it against the rubric, then run: sdt learn record --concept architecture/v2 --item v-4 --grade <grade> --response <answer>") {
+		t.Fatalf("ungradable answer hint missing: %s", output)
 	}
 }
 

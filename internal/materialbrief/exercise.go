@@ -27,7 +27,7 @@ var (
 // data entry, in any exercise of the brief.
 func (b Brief) ExerciseFindings(prompt string) []string {
 	if len(b.ExerciseData) == 0 {
-		return []string{"the brief has no exercise_data to check the exercise against"}
+		return []string{"the brief carries no exercise data for it"}
 	}
 	var findings []string
 	flat := normalizeExerciseText(prompt)

@@ -42,6 +42,16 @@ var materialReviewCmd = &cobra.Command{
 			exitWithError(cmd, err)
 			return
 		}
+		if problem := materialMetadataProblem(ref); problem != nil {
+			exitWithError(cmd, problem)
+			return
+		}
+		if ref.Metadata == nil {
+			if _, ledgerErr := os.Stat(materialLedgerPathOf(ref.Path)); os.IsNotExist(ledgerErr) {
+				exitWithError(cmd, fmt.Errorf("material has no review ledger; run sdt material brief bind"))
+				return
+			}
+		}
 		by := strings.TrimSpace(getStringFlag(cmd, "by", false))
 		model := strings.TrimSpace(getStringFlag(cmd, "model", false))
 		ledgerPath := materialLedgerPathOf(ref.Path)

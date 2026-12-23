@@ -124,9 +124,40 @@ func init() {
 // ── resolution ─────────────────────────────────────────────────────────────────
 
 type materialFile struct {
-	Path     string
-	Header   materialHeader
-	Metadata metacomp.Document
+	Path        string
+	Header      materialHeader
+	Metadata    metacomp.Document
+	MetadataErr error
+}
+
+func materialMetadataProblem(ref materialFile) error {
+	if ref.MetadataErr == nil {
+		return nil
+	}
+	return fmt.Errorf("%s; run sdt material brief bind", projectRelativeText(ref.MetadataErr.Error()))
+}
+
+// projectRelativeText removes the project's absolute location from a message, so
+// that a reason stays readable and a package never carries a path of this machine.
+func projectRelativeText(text string) string {
+	root, err := filepath.Abs(filepath.Dir(filepath.Dir(filepath.Dir(materialBaseDir()))))
+	if err != nil {
+		return text
+	}
+	roots := []string{root}
+	if real, err := filepath.EvalSymlinks(root); err == nil && real != root {
+		// The longer spelling first: one can be a suffix of the other (/private/var, /var).
+		roots = []string{real, root}
+		if len(root) > len(real) {
+			roots = []string{root, real}
+		}
+	}
+	for _, prefix := range roots {
+		if prefix != string(filepath.Separator) {
+			text = strings.ReplaceAll(text, prefix+string(filepath.Separator), "")
+		}
+	}
+	return text
 }
 
 func materialBaseDir() string {
@@ -182,14 +213,10 @@ func loadMaterialFiles() ([]materialFile, error) {
 		header, headerErr := parseMaterialHeader(first)
 		if headerErr == nil {
 			metadata, found, metadataErr := readMaterialMetadata(path, header)
-			if metadataErr != nil {
-				_ = root.Close() //nolint:errcheck // return the metadata error
-				return nil, fmt.Errorf("material %s: %w", filepath.ToSlash(path), metadataErr)
-			}
 			if !found {
 				metadata = nil
 			}
-			files = append(files, materialFile{Path: path, Header: header, Metadata: metadata})
+			files = append(files, materialFile{Path: path, Header: header, Metadata: metadata, MetadataErr: metadataErr})
 		}
 	}
 	if err := root.Close(); err != nil {

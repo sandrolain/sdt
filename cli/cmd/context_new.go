@@ -379,7 +379,7 @@ func contextDefaultBody(typ string) string {
 	case ctxTypeTheme:
 		return "## Thread\n\n## Lessons\n\n"
 	case ctxTypeSyllabus:
-		return "## Themes\n\n"
+		return "## Thread\n\n## Themes\n\n"
 	case ctxTypeAssessment:
 		return "## Items\n\n| id | objective | type | prompt | expected | rubric | distractor | claim | grading | provenance | frozen | hash | key_hash |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|\n"
 	case ctxTypePlan:

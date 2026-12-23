@@ -105,6 +105,20 @@ func validateLegacyMaterialLedger(root, materialPath string) error {
 	} else if err != nil {
 		return err
 	}
+	rel, err := filepath.Rel(root, materialPath)
+	if err != nil {
+		return err
+	}
+	companion, found, err := metacomp.ReadTarget(root, filepath.ToSlash(rel))
+	if err != nil {
+		return err
+	}
+	if found {
+		material := metadataMap(companion["material"])
+		if metadataMap(material["brief"]) != nil {
+			return nil
+		}
+	}
 	legacyPlan, err := materialLedgerMigration(root, legacyPath)
 	if err != nil {
 		return fmt.Errorf("legacy material ledger conflicts with canonical companion: %w", err)

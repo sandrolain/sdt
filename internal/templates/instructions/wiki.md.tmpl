@@ -274,7 +274,10 @@ the lint reports a claim without them:
 A book-scale source keeps its coverage **on its index page**: one page per source,
 `type: entity`.
 
-- **Units** come from the source's own chapter-and-section headings, classified
+- **Units** come from the source's own chapter-and-section headings. Text between
+  a chapter or part heading and its next counted heading is a unit of its own,
+  listed under that chapter. A chapter with no such text is only a container.
+  Preface, index and similar material stay front/back matter. Units are classified
   `OK` / `PART` / `GAP`, with every non-`OK` unit dispositioned `gap` / `no-op` /
   `not-conceptual` (`distillation.md`, *Quality gates*). A `GAP` unit
   dispositioned `no-op` or `not-conceptual` displays as `CLOSED`: decided, not

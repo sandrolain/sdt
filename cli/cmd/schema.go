@@ -28,6 +28,7 @@ type JSONSchema struct {
 type CommandSchema struct {
 	Command     string      `json:"command"               yaml:"command"`
 	Description string      `json:"description,omitempty" yaml:"description,omitempty"`
+	Details     string      `json:"details,omitempty"     yaml:"details,omitempty"`
 	Input       *JSONSchema `json:"input"                yaml:"input"`
 	Flags       *JSONSchema `json:"flags"                yaml:"flags"`
 }
@@ -105,9 +106,14 @@ func buildFlagSchema(c *cobra.Command) *JSONSchema {
 
 // buildCommandSchema creates a CommandSchema for a cobra.Command.
 func buildCommandSchema(c *cobra.Command) CommandSchema {
+	details := strings.TrimSpace(strings.TrimSpace(c.Long) + "\n" + strings.TrimSpace(c.Example))
+	if details == c.Short {
+		details = ""
+	}
 	return CommandSchema{
 		Command:     strings.Join(getUseArray(c), " "),
 		Description: c.Short,
+		Details:     details,
 		Input: &JSONSchema{
 			Schema:      "http://json-schema.org/draft-07/schema#",
 			Type:        typeString,
@@ -213,7 +219,9 @@ func collectSchemas(root *cobra.Command, out *[]CommandSchema) {
 		collectCommandTree(sub, "", &leaves)
 	}
 	for _, l := range leaves {
-		*out = append(*out, buildCommandSchema(l.c))
+		schema := buildCommandSchema(l.c)
+		schema.Details = ""
+		*out = append(*out, schema)
 	}
 }
 

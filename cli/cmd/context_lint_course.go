@@ -31,6 +31,54 @@ func learnCourseMembershipSection(kind string) string {
 	return learnCourseLessonsSection
 }
 
+// learnCourseThreadProblem reports a missing or unfinished Thread section. The
+// membership section stays under its existing lint and reader verdicts.
+func learnCourseThreadProblem(path, content, kind string) string {
+	sections := ctxCourseSections(kind)
+	if len(sections) == 0 {
+		return ""
+	}
+	thread := sections[0]
+	headings, bodies := markdownSections(documentBody(content))
+	found := false
+	for _, heading := range headings {
+		if heading == thread {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return fmt.Sprintf("%s: required section `## %s` is missing", path, thread)
+	}
+	if learnCourseThreadEmpty(bodies[thread]) {
+		return fmt.Sprintf("%s: required section `## %s` has no content", path, thread)
+	}
+	return ""
+}
+
+// learnCourseThreadEmpty strips HTML comments and recognizes the placeholder
+// forms used by an untouched scaffold.
+func learnCourseThreadEmpty(body string) bool {
+	for {
+		start := strings.Index(body, "<!--")
+		if start < 0 {
+			break
+		}
+		end := strings.Index(body[start+4:], "-->")
+		if end < 0 {
+			body = body[:start]
+			break
+		}
+		body = body[:start] + body[start+4+end+3:]
+	}
+	text := strings.TrimSpace(body)
+	if text == "" {
+		return true
+	}
+	return strings.HasPrefix(text, "<") && strings.HasSuffix(text, ">") ||
+		strings.EqualFold(text, "TODO") || strings.HasPrefix(strings.ToUpper(text), "TODO:")
+}
+
 // lintCourse validates one level's shape and its membership.
 func lintCourse(path, content, kind string) []ctxLintIssue {
 	if kind != learnCourseTheme && kind != learnCourseSyllabus {
@@ -44,6 +92,10 @@ func lintCourse(path, content, kind string) []ctxLintIssue {
 	body := documentBody(content)
 	headings, _ := markdownSections(body)
 	issues = append(issues, lintSections(path, headings, ctxCourseSections(kind), kind)...)
+	if problem := learnCourseThreadProblem(path, content, kind); problem != "" &&
+		!strings.Contains(problem, "is missing") {
+		add(ctxLintWarning, strings.TrimPrefix(problem, path+": "))
+	}
 
 	members := learnCourseMembership(content, kind)
 	if len(members) == 0 {

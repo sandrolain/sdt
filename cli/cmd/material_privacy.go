@@ -101,10 +101,10 @@ func setMaterialArtifactPrivacy(materialID, artifact, value, basis string) error
 	}
 	_, found, err := readMaterialMetadata(guidePath, header)
 	if err != nil {
-		return err
+		return materialMetadataProblem(materialFile{MetadataErr: err})
 	}
 	if !found {
-		return fmt.Errorf("material %s has no canonical metadata companion", materialID)
+		return fmt.Errorf("material %s has no canonical metadata companion; run sdt material brief bind", materialID)
 	}
 	companionPath := materialMetadataPathOf(guidePath)
 	raw, err := os.ReadFile(companionPath) //#nosec G304 -- companion path derives from validated material id

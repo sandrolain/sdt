@@ -62,11 +62,13 @@ a session ended.
 WHEN NOT — you are about to check an answer: the check is read-only, and only what
 you decide afterwards is recorded here.
 
-RETURNS — what was written to context/learning/learner.yaml. Provenance is explicit:
-` + "`--basis`" + ` says where the grade came from: observed when a deterministic rule graded the
-learner's own response (` + "`sdt learn answer`" + `), inferred when it is a judgement (a rubric, an
-agent, a self-rating). Empty means inferred, the weaker claim; any other value fails. An unknown
-concept fails.
+RETURNS — what was written to context/learning/learner.yaml. A response that gets a
+certain deterministic verdict must match ` + "`--grade`" + ` or the call fails with the verdict
+and rule. Matching responses are evaluated as deterministic; a free-text answer the
+item's rule cannot decide is ungradable and needs a rubric judgement. A blank response or
+ungradable verdict records a manual judgement with inferred basis. ` + "`--basis observed`" + `
+is allowed only for a matching deterministic verdict; a judged grade is inferred.
+Empty basis means inferred; any other value fails. An unknown concept fails.
 
 A graded call (` + "`--grade --item`" + `) is the only way an assessment is written,
 because it is the only one that carries the attempt and the date: the grade sets the
@@ -350,7 +352,6 @@ func learnRecordAssess(st *learn.State, bld *contextwiki.Builder, p *contextwiki
 	created := rec == nil
 	if created {
 		rec = &learn.Concept{ID: learn.ConceptID(p.ID), Wiki: p.ID}
-		st.Concepts = append(st.Concepts, *rec)
 	}
 	basis, err := learnRecordBasis(getStringFlag(cmd, "basis", false))
 	if err != nil {
@@ -394,8 +395,10 @@ func learnRecordAssess(st *learn.State, bld *contextwiki.Builder, p *contextwiki
 	for i := range st.Concepts {
 		if st.Concepts[i].ID == rec.ID {
 			st.Concepts[i] = *rec
+			return rec, created, nil
 		}
 	}
+	st.Concepts = append(st.Concepts, *rec)
 	return rec, created, nil
 }
 
@@ -412,13 +415,30 @@ func learnRecordGradeAttempt(rec *learn.Concept, bld *contextwiki.Builder, p *co
 	if outcome, live := learnItemClaimVerdict(bld, p.ID, item); outcome == learnClaimStale || outcome == learnClaimBroken {
 		return learnRefuseBank(learnClaimRefused(p.ID, item, outcome, live, "recording an attempt"))
 	}
+	verdict := learn.Answer{Grade: learn.GradeUngradable}
+	if strings.TrimSpace(grade.Response) != "" {
+		verdict = learnGradeItem(item, grade.Response)
+		if verdict.Grade != learn.GradeUngradable && verdict.Grade != grade.Grade {
+			return fmt.Errorf("recorded grade %q contradicts grader verdict %q (rule %s)", grade.Grade, verdict.Grade, verdict.Rule)
+		}
+	}
+	if verdict.Grade == learn.GradeUngradable && basis == learn.BasisObserved {
+		return fmt.Errorf("a judged grade is inferred; --basis observed requires a certain matching grader verdict")
+	}
+	if verdict.Grade == learn.GradeUngradable {
+		basis = learn.BasisInferred
+	}
 	attempt := learn.Attempt{
 		At: now.Format(learn.TimeLayout), Item: grade.Item, Type: item.Type,
 		Grade: grade.Grade, Hint: grade.Hint, Basis: basis, Response: grade.Response,
 		KeyHash: item.KeyDigest, ClaimHash: item.Hash,
 		ObjectiveHash: learnObjectiveHash(learningMetadataForConcept(p.ID).Objectives, item.Objective),
 	}
-	learnAttemptEvaluator(&attempt, item, grade.Response)
+	if verdict.Grade == learn.GradeUngradable {
+		attempt.Evaluator, attempt.Rule, attempt.Basis = "manual", learn.RuleManual, learn.BasisInferred
+	} else {
+		attempt.Evaluator, attempt.Rule = "deterministic", verdict.Rule
+	}
 	learnAppendAttempt(rec, attempt)
 	durable := learnHasDistinctRetrievalAndTransfer(p.ID, rec.Attempts, attempt)
 	rec.HintLevel = grade.Hint
@@ -433,22 +453,6 @@ func learnRecordGradeAttempt(rec *learn.Concept, bld *contextwiki.Builder, p *co
 		Understanding: learnUnderstandingFor(grade.Grade, grade.Hint, durable),
 	}
 	return nil
-}
-
-func learnAttemptEvaluator(attempt *learn.Attempt, item learnLessonItem, response string) {
-	if item.Grading == learn.RuleManual {
-		attempt.Evaluator, attempt.Rule = "manual", learn.RuleManual
-		return
-	}
-	attempt.Evaluator = "deterministic"
-	if item.Interaction != "" {
-		attempt.Rule = learnLessonDefault(item.Scoring, learn.ScoringExactSet)
-		return
-	}
-	attempt.Rule = item.Grading
-	if attempt.Rule == "" || attempt.Rule == learn.RuleAuto {
-		attempt.Rule = learn.AutoRule(item.Expected, response, item.Type)
-	}
 }
 
 // learnHasDistinctRetrievalAndTransfer requires two current, unhinted answers on
@@ -667,7 +671,7 @@ func init() {
 	f.String("item", "", "Item id the answer was given on (required with --grade)")
 	f.String("response", "", "Complete learner response to retain with the attempt (local learner state)")
 	f.Int("hint", 0, "Hint rung the answer needed, 0 for none (caps the standing)")
-	f.String("basis", "", "Provenance of the grade: observed (a deterministic rule graded the learner's own response) or inferred (a judgement: rubric, agent, self-rating); default inferred")
+	f.String("basis", "", "Provenance: observed only for a certain matching grader verdict; judged grades are inferred")
 	f.String("misconception", "", "Open misconception to record, as the learner stated it")
 	f.String("misconception-kind", "", "Typed half of the misconception: "+strings.Join(learn.MisconceptionKinds(), ", "))
 	f.StringArray("confused-with", nil, "Wiki id of the concept it was mistaken for (repeatable)")
