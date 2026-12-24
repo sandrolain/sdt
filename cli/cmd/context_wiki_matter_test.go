@@ -146,6 +146,26 @@ func TestWikiCoverageLintsOwedPartAndOpenMatter(t *testing.T) {
 	}
 }
 
+func TestWikiCoverageClearsTheGapOfAnOKUnit(t *testing.T) {
+	setupContextProject(t)
+	writeCovRunFixture(t)
+	matterRun(t, "--write")
+	page := string(mustReadFile(t, "context/wiki/sources/book.md"))
+	if !strings.Contains(page, "- L15 · Beta · PART · gap") {
+		t.Fatalf("fixture has no owed PART unit:\n%s", page)
+	}
+	// Both body lines are cited now, the heading is not.
+	writeCtxDoc(t, "context/wiki/architecture/alpha.md", strings.Replace(covRunConcept, "@abcdef12:15-17)", "@abcdef12:17-18)", 1))
+	matterRun(t, "--write")
+	page = string(mustReadFile(t, "context/wiki/sources/book.md"))
+	if !strings.Contains(page, "- L15 · Beta · OK · — ·") {
+		t.Errorf("a fully cited unit keeps its gap:\n%s", page)
+	}
+	if !strings.Contains(page, "- L20 · Gamma · GAP · gap") {
+		t.Errorf("an uncited unit lost its gap:\n%s", page)
+	}
+}
+
 func TestWikiCoverageLintsOwedPart(t *testing.T) {
 	setupContextProject(t)
 	writeCovRunFixture(t)

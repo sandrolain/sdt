@@ -337,8 +337,10 @@ type Range struct {
 }
 
 // Classify sets State on every countable unit from the cited ranges. A unit
-// is OK when every substantive line (non-blank, outside fenced code) is cited,
-// PART when some are, GAP when none are. Container units keep an empty state.
+// is OK when every substantive line (non-blank, outside fenced code, not a
+// heading) is cited, PART when some are, GAP when none are. A heading states
+// nothing to cite, so it counts only in a unit with no other line. Container
+// units keep an empty state.
 func Classify(units []Unit, ranges []Range, source string) []Unit {
 	merged := MergeRanges(ranges)
 	lines := strings.Split(source, "\n")
@@ -357,34 +359,48 @@ func Classify(units []Unit, ranges []Range, source string) []Unit {
 		if u.Kind == UnitContainer {
 			continue
 		}
-		substantive, cited := 0, 0
-		inFence := fenceStateAt(lines, u.Line)
-		for n := u.Line; n <= u.End && n <= len(lines); n++ {
-			text := strings.TrimSpace(lines[n-1])
-			if isFenceDelimiter(text) {
-				inFence = !inFence
-				continue
-			}
-			if inFence || text == "" {
-				continue
-			}
-			substantive++
-			if covered[n] {
-				cited++
-			}
-		}
-		switch {
-		case substantive == 0:
-			u.State = StateGap
-		case cited == substantive:
-			u.State = StateOK
-		case cited > 0:
-			u.State = StatePart
-		default:
-			u.State = StateGap
-		}
+		u.State = unitState(*u, lines, covered)
 	}
 	return out
+}
+
+// unitState classifies one unit from its cited lines.
+func unitState(u Unit, lines []string, covered []bool) string {
+	substantive, cited := 0, 0
+	headings, citedHeadings := 0, 0
+	inFence := fenceStateAt(lines, u.Line)
+	for n := u.Line; n <= u.End && n <= len(lines); n++ {
+		text := strings.TrimSpace(lines[n-1])
+		if isFenceDelimiter(text) {
+			inFence = !inFence
+			continue
+		}
+		if inFence || text == "" {
+			continue
+		}
+		if rawHeading.MatchString(text) {
+			headings++
+			if covered[n] {
+				citedHeadings++
+			}
+			continue
+		}
+		substantive++
+		if covered[n] {
+			cited++
+		}
+	}
+	if substantive == 0 {
+		substantive, cited = headings, citedHeadings
+	}
+	switch cited {
+	case 0:
+		return StateGap
+	case substantive:
+		return StateOK
+	default:
+		return StatePart
+	}
 }
 
 // MergeRanges sorts and merges overlapping or adjacent ranges.

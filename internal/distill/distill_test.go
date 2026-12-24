@@ -209,7 +209,7 @@ func TestClassifyOKPartGap(t *testing.T) {
 	}
 	ranges := []Range{
 		{Start: a.Line, End: a.End},  // A fully cited
-		{Start: b.Line, End: b.Line}, // B partially cited (heading only)
+		{Start: b.Line, End: b.Line}, // B cited on its heading only
 	}
 	out := Classify(units, ranges, sample)
 	states := map[string]string{}
@@ -219,11 +219,41 @@ func TestClassifyOKPartGap(t *testing.T) {
 	if states["Section A"] != StateOK {
 		t.Errorf("A = %q, want OK", states["Section A"])
 	}
-	if states["Section B"] != StatePart {
-		t.Errorf("B = %q, want PART", states["Section B"])
+	if states["Section B"] != StateGap {
+		t.Errorf("B = %q, want GAP: a heading is not content", states["Section B"])
 	}
 	if states["Why Read This"] != StateGap {
 		t.Errorf("uncited = %q, want GAP", states["Why Read This"])
+	}
+}
+
+func TestClassifyHeadingsAreNotContent(t *testing.T) {
+	source := "# Chapter 1. First\n\n## Section\n\nOne.\n\n#### Detail\n\nTwo.\n\n## Bare\n\n## Coded\n\n```sh\n# comment\n```\n"
+	const section, one, detail, two, bare, coded = 3, 5, 7, 9, 11, 13
+	line := func(n int) Range { return Range{Start: n, End: n} }
+	cases := []struct {
+		name   string
+		title  string
+		ranges []Range
+		want   string
+	}{
+		{"every body line cited, no heading", "Section", []Range{line(one), line(two)}, StateOK},
+		{"one body line cited", "Section", []Range{line(one)}, StatePart},
+		{"own and nested headings cited with one body line", "Section", []Range{line(section), line(one), line(detail)}, StatePart},
+		{"only headings cited", "Section", []Range{line(section), line(detail)}, StateGap},
+		{"heading-only unit, heading cited", "Bare", []Range{line(bare)}, StateOK},
+		{"heading-only unit, uncited", "Bare", nil, StateGap},
+		{"only code below, heading cited", "Coded", []Range{line(coded)}, StateOK},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			units, _ := Parse(source, Options{})
+			for _, u := range Classify(units, tc.ranges, source) {
+				if u.Title == tc.title && u.State != tc.want {
+					t.Errorf("%s = %q, want %q", tc.title, u.State, tc.want)
+				}
+			}
+		})
 	}
 }
 

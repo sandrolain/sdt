@@ -60,7 +60,8 @@ Units are enumerated from the artifact (sdt context wiki units). Citations of th
 form refs/<file>@<sha>:<lines> are read from the wiki pages that cite it (all
 pages by default, or --from), and each unit is classified:
 
-  OK    every substantive line of the span is cited (non-blank, outside fences)
+  OK    every substantive line of the span is cited (non-blank, outside fences,
+        headings aside)
   PART  some lines are cited
   GAP   none are cited
 
@@ -197,6 +198,7 @@ func buildCoverageReport(cmd *cobra.Command, pageRef, artifactRef string) (wikiC
 	}
 	rows := matterRows(relArtifact)
 	units = distill.ApplyMatter(units, rows)
+	units = clearSettledGaps(units)
 	counts := distill.Count(units)
 	outOfSpan := citationsOutsideUnits(ranges, units)
 	for _, c := range outOfSpan {
@@ -432,6 +434,17 @@ func applyDefaultDispositions(units []distill.Unit) []distill.Unit {
 			default:
 				u.Disposition = distill.DispositionGap
 			}
+		}
+	}
+	return units
+}
+
+// clearSettledGaps drops a recorded "gap" from an OK unit: it says content is
+// owed, and none is. Other recorded dispositions are decisions and stay.
+func clearSettledGaps(units []distill.Unit) []distill.Unit {
+	for i := range units {
+		if units[i].State == distill.StateOK && units[i].Disposition == distill.DispositionGap {
+			units[i].Disposition = "—"
 		}
 	}
 	return units

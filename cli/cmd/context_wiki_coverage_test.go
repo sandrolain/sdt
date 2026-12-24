@@ -72,7 +72,7 @@ Alpha is the first concept.
 ## Claims
 
 1. {#claim-1} Alpha (refs/converted/book-abcdef123456.md@abcdef12:9-14)
-2. {#claim-2} Beta starts here (refs/converted/book-abcdef123456.md@abcdef12:15)
+2. {#claim-2} Beta starts here (refs/converted/book-abcdef123456.md@abcdef12:15-17)
 `
 
 func writeCovRunFixture(t *testing.T) {
