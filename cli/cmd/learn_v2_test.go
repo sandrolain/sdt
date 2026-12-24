@@ -167,6 +167,7 @@ func TestLearnLessonLintAcceptsOptionalColumns(t *testing.T) {
 	runInTempDir(t)
 	learnV2Fixture(t)
 	_, items := splitAssessSection(learnV2LessonOptional)
+	items = strings.Replace(items, "alpha; beta", "alpha, beta", 1) // one answer of two parts, not two alternatives
 	bank := "## Items\n\n" + freezeTable(items) + "\n"
 	if issues := lintAssessment("assessment.md", bank, ctxTypeAssessment); len(issues) != 0 {
 		t.Fatalf("an assessment with the optional columns produced findings: %+v", issues)

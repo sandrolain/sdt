@@ -297,3 +297,18 @@ func TestActivePackageNamesUnrecordedClaims(t *testing.T) {
 		t.Errorf("a claim the page lacks is reported elsewhere: %s", got)
 	}
 }
+
+func TestSeedKeyWithAlternativesIsNamedOnce(t *testing.T) {
+	seeds := strings.Replace(goodSeed, "| one root |", "| one root; one lock |", 1) +
+		"| s2 | c-bbbbbbbb | recall | name both | the root; the parts | both | neither | m1 |\n" +
+		"| s3 | c-bbbbbbbb | recall | name it | the root; | it | the parts | m1 |\n"
+	var got []Issue
+	for _, i := range check(t, pkg("", goodMatter, seeds)) {
+		if strings.Contains(i.Message, "separates alternatives") {
+			got = append(got, i)
+		}
+	}
+	if len(got) != 1 || got[0].Severity != Suggestion || !strings.Contains(got[0].Message, "seed(s) s1, s2 has") {
+		t.Fatalf("want one suggestion naming s1 and s2, got %v", got)
+	}
+}

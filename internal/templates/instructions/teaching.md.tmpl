@@ -91,7 +91,8 @@ matter from this source.
 One table, columns `id | claim | type | prompt | expected | rubric | distractor | rooted_in`.
 A seed is a question written while the claim is fresh, not a finished item: a lesson reshapes
 it. `id` is a slug unique in the package. `type` is `recall`, `diagnose`, `apply` or
-`transfer`. `prompt` is the question, `expected` the answer a reader must reach, `rubric` the
+`transfer`. `prompt` is the question, `expected` the answer a reader must reach (a `;` separates
+alternative answers, each complete by itself, never the parts of one), `rubric` the
 one-line rule for grading a free answer (what a correct answer must contain), and `distractor`
 the text of a real wrong model, taken from a pitfall or from the claim's own counter-case and
 never equal to `expected`. `rooted_in` names that origin: a matter row id of this package, or

@@ -96,7 +96,7 @@ value the cell holds. A cell that disagrees with its row is refused on read
 ```markdown
 | id | objective | type | prompt | expected | rubric | distractor | claim | grading | provenance | frozen | hash | key_hash | interaction | options | scoring | explanation_prompt |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| four-key-metrics-1 | 1 | recall | Name the four metrics. | deployment frequency; lead time for changes; change failure rate; time to restore service | all four, no extras | the four are individual performance targets | architecture/four-key-metrics#c-ab12cd34 | exact | material | 2026-10-28 | 4af036062f63 | 9f1c2d7a4b06 |  |  |  |  |
+| four-key-metrics-1 | 1 | recall | Name the four metrics. | deployment frequency, lead time for changes, change failure rate, time to restore service | all four, no extras | the four are individual performance targets | architecture/four-key-metrics#c-ab12cd34 | auto | material | 2026-10-28 | 4af036062f63 | 9f1c2d7a4b06 |  |  |  |  |
 ```
 
 The four optional trailing columns enable portable QTI choice interactions.
@@ -133,7 +133,9 @@ The package carries assessment content only, never learner identity or attempts.
 - **`type`** is `recall`, `diagnose`, `apply` or `transfer`, an ordered ladder
   separate from page difficulty. An `apply` may use the worked example; say so in
   its rubric.
-- **`expected`** is the answer, not a hint. For numeric answers, state unit,
+- **`expected`** is the answer, not a hint. A `;` separates alternative answers, each
+  complete by itself (`rollback; revert`): any one of them is graded correct. Separate
+  the parts of one answer with commas or sentences. For numeric answers, state unit,
   rounding and tolerance. Mark unsupported answers **not in the corpus**; derive
   keys from the page, never from a worked-example span.
 - **`distractor`** is a real wrong model — the page's counter-case or a

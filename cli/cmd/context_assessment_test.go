@@ -187,6 +187,28 @@ func TestAssessmentLintRejectsEachItemDefect(t *testing.T) {
 	}
 }
 
+// TestAssessmentLintNamesKeysWithAlternatives covers the grader's `;`: a free-text
+// key that holds one is named, a manual one and a choice key are not.
+func TestAssessmentLintNamesKeysWithAlternatives(t *testing.T) {
+	header := []string{"id", "expected", "grading", "interaction"}
+	rows := [][]string{
+		{"m-1", "the root; the parts", "auto", ""},
+		{"m-2", "the root, the parts", "auto", ""},
+		{"m-3", "the root; the parts", "manual", ""},
+		{"m-4", `["a;b"]`, "auto", "single-choice"},
+		{"m-5", "the root; the parts", "exact", ""},
+	}
+	var got []ctxLintIssue
+	for _, i := range lintAssessmentKeys("x", lessonColumnIndex(header), rows) {
+		if strings.Contains(i.Message, "separates alternatives") {
+			got = append(got, i)
+		}
+	}
+	if len(got) != 1 || got[0].Priority != ctxLintSuggestion || !strings.Contains(got[0].Message, "item(s) m-1, m-5 has") {
+		t.Fatalf("want one suggestion naming m-1 and m-5, got %+v", got)
+	}
+}
+
 // TestAssessmentLintIgnoresOtherKinds keeps the check scoped: a lesson is not an
 // assessment and must not be judged by its shape.
 func TestAssessmentLintIgnoresOtherKinds(t *testing.T) {

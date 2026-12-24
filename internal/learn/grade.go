@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -111,13 +112,20 @@ func GradeAnswer(rule, expected, answer, itemType string) Answer {
 }
 
 func equalAnswer(expected, answer string) bool {
-	got := Normalize(answer)
+	return slices.Contains(KeyAlternatives(expected), Normalize(answer))
+}
+
+// KeyAlternatives returns the normalized answers a free-text key accepts. A `;`
+// separates them and any one is a full answer, so a key that uses it between the
+// parts of one answer accepts half of it.
+func KeyAlternatives(expected string) []string {
+	var out []string
 	for _, alternative := range strings.Split(expected, ";") {
-		if alt := Normalize(alternative); alt != "" && alt == got {
-			return true
+		if alt := Normalize(alternative); alt != "" {
+			out = append(out, alt)
 		}
 	}
-	return false
+	return out
 }
 
 // GradeChoiceAnswer grades a JSON array of selected option ids. Selection order

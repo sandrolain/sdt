@@ -19,6 +19,7 @@ import (
 	"github.com/goccy/go-yaml"
 
 	"github.com/sandrolain/sdt/internal/contextwiki"
+	"github.com/sandrolain/sdt/internal/learn"
 )
 
 // Severity is the weight of a finding. The CLI maps both to its own priorities.
@@ -474,7 +475,22 @@ func checkSeeds(d *Doc, matterIDs map[string]bool, page map[string]string, pageO
 			add(Warning, "seed %q is rooted in %q: neither a matter row of this package nor `counter_case`", label, rooted)
 		}
 	}
-	return issues
+	return append(issues, checkSeedAlternatives(rows)...)
+}
+
+// checkSeedAlternatives names the seeds whose expected answer the grader would
+// read as several alternatives. It can be meant, so it is a suggestion.
+func checkSeedAlternatives(rows [][]string) []Issue {
+	var split []string
+	for _, r := range rows {
+		if len(r) == len(SeedColumns) && len(learn.KeyAlternatives(r[4])) > 1 {
+			split = append(split, r[0])
+		}
+	}
+	if len(split) == 0 {
+		return nil
+	}
+	return []Issue{{Severity: Suggestion, Message: "the expected answer of seed(s) " + strings.Join(split, ", ") + " has a `;`, which separates alternatives: any one part is graded correct. Keep it only between complete answers"}}
 }
 
 var changedAxes = []string{"names", "numbers", "setting"}

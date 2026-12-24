@@ -114,6 +114,7 @@ func lintAssessmentKeys(path string, index map[string]int, items [][]string) []c
 	add := func(msg string) {
 		issues = append(issues, ctxLintIssue{Path: path, Priority: ctxLintWarning, Message: msg})
 	}
+	var split []string // free-text items whose key holds several alternatives
 	for i, cells := range items {
 		row := i + 1
 		id := learnLessonCell(cells, index, "id")
@@ -133,6 +134,9 @@ func lintAssessmentKeys(path string, index map[string]int, items [][]string) []c
 			add(fmt.Sprintf("item %q uses its expected answer as the distractor", id))
 		}
 		interaction := learnLessonCell(cells, index, "interaction")
+		if interaction == "" && grading != learn.RuleManual && len(learn.KeyAlternatives(expected)) > 1 {
+			split = append(split, id)
+		}
 		options := learnLessonCell(cells, index, "options")
 		scoring := learnLessonCell(cells, index, "scoring")
 		item := learnLessonItem{
@@ -158,6 +162,9 @@ func lintAssessmentKeys(path string, index map[string]int, items [][]string) []c
 		if interaction != "" && grading != learn.RuleAuto && grading != learn.RuleExact {
 			add(fmt.Sprintf("item %q choice interaction must use auto or exact grading; QTI scoring is declared in scoring", id))
 		}
+	}
+	if len(split) > 0 {
+		issues = append(issues, ctxLintIssue{Path: path, Priority: ctxLintSuggestion, Message: "the expected answer of item(s) " + strings.Join(split, ", ") + " has a `;`, which separates alternatives: any one part is graded correct. Keep it only between complete answers"})
 	}
 	return issues
 }
