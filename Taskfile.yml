@@ -30,16 +30,11 @@ tasks:
       - asdf reshim
 
   # Build tasks
+  # No sources/generates on Go builds: a skipped build would leave the old code
+  # or the old commit in the binary, and Go's own build cache keeps reruns cheap.
   build:
     desc: Build the CLI binary
     deps: [verify:vars]
-    sources:
-      - "cli/**/*.go"
-      - "internal/templates/**/*.tmpl"
-      - "go.mod"
-      - "go.sum"
-    generates:
-      - "{{.BINARY_PATH}}"
     cmds:
       - go build -ldflags="-s -w -X main.version={{.VERSION}} -X main.commit={{.COMMIT}} -X main.date={{.BUILD_DATE}}" -o {{.BINARY_PATH}} "./cli"
 
@@ -69,41 +64,18 @@ tasks:
   build-sdtweb:
     desc: Build the standalone web search and capture CLI
     deps: [verify:vars]
-    sources:
-      - "cmd/sdtweb/**/*.go"
-      - "internal/webcli/**/*.go"
-      - "internal/webcapture/**/*.go"
-      - "internal/websearch/**/*.go"
-      - "go.mod"
-      - "go.sum"
-    generates:
-      - "{{.SDTWEB_BINARY}}"
     cmds:
       - go build -ldflags="-s -w -X main.version={{.VERSION}} -X main.commit={{.COMMIT}} -X main.date={{.BUILD_DATE}}" -o {{.SDTWEB_BINARY}} "./cmd/sdtweb"
 
   build-sdtkb:
     desc: Build the standalone knowledge CLI
     deps: [verify:vars]
-    sources:
-      - "cmd/sdtkb/**/*.go"
-      - "cli/cmd/**/*.go"
-      - "go.mod"
-      - "go.sum"
-    generates:
-      - "{{.SDTKB_BINARY}}"
     cmds:
       - go build -ldflags="-s -w -X main.version={{.VERSION}} -X main.commit={{.COMMIT}} -X main.date={{.BUILD_DATE}}" -o {{.SDTKB_BINARY}} "./cmd/sdtkb"
 
   build-sdtx:
     desc: Build the standalone utility CLI
     deps: [verify:vars]
-    sources:
-      - "cmd/sdtx/**/*.go"
-      - "internal/toolbox/**/*.go"
-      - "go.mod"
-      - "go.sum"
-    generates:
-      - "{{.SDTX_BINARY}}"
     cmds:
       - go build -ldflags="-s -w -X main.version={{.VERSION}} -X main.commit={{.COMMIT}} -X main.date={{.BUILD_DATE}}" -o {{.SDTX_BINARY}} "./cmd/sdtx"
 
