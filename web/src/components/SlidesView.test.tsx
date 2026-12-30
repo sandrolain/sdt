@@ -30,12 +30,16 @@ describe("SlidesView", () => {
   it("navigates with the keyboard", async () => {
     render(<SlidesView markdown={DECK} />);
     await waitFor(() => expect(screen.getByText("1 / 3")).toBeTruthy());
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
-    await waitFor(() => expect(screen.getByText("2 / 3")).toBeTruthy());
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "End" }));
-    await waitFor(() => expect(screen.getByText("3 / 3")).toBeTruthy());
+    // The key listener is attached after the counter is painted, so the first key
+    // is repeated until it is heard; End may be repeated without effect.
+    await waitFor(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "End" }));
+      expect(screen.getByText("3 / 3")).toBeTruthy();
+    });
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Home" }));
     await waitFor(() => expect(screen.getByText("1 / 3")).toBeTruthy());
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+    await waitFor(() => expect(screen.getByText("2 / 3")).toBeTruthy());
   });
 
   it("shows speaker notes for the current slide", async () => {

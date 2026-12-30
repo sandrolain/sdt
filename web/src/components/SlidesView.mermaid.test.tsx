@@ -63,8 +63,12 @@ describe("SlidesView mermaid", () => {
         ?.classList.contains("md-mermaid--contain"),
     ).toBe(true);
 
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
-    await waitFor(() => expect(screen.getByText("2 / 2")).toBeTruthy());
+    // The key listener is attached after the counter is painted, so the key is
+    // repeated until it is heard; on the last slide a repeat changes nothing.
+    await waitFor(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+      expect(screen.getByText("2 / 2")).toBeTruthy();
+    });
     await waitFor(() =>
       expect(document.querySelector('.slides-frame__slide [data-testid="diagram"]')).toBeTruthy(),
     );

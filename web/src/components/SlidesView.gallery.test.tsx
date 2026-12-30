@@ -56,6 +56,20 @@ function press(key: string, times = 1): void {
   }
 }
 
+/**
+ * Waits until the deck answers the keyboard. The counter is painted before the
+ * effect that listens for keys runs, so a key sent on sight of it can be lost.
+ * End is safe to repeat; Home then restores the first slide.
+ */
+async function deckReady(): Promise<void> {
+  await waitFor(() => {
+    press("End");
+    expect(screen.getByText("15 / 15")).toBeTruthy();
+  });
+  press("Home");
+  await waitFor(() => expect(screen.getByText("1 / 15")).toBeTruthy());
+}
+
 afterEach(() => cleanup());
 
 beforeEach(() => {
@@ -99,7 +113,7 @@ describe("SlidesView gallery", () => {
 
   it("resolves the inline image and the background through /api/file", async () => {
     render(<SlidesView markdown={markdown} frontmatter={frontmatter} path={DECK_PATH} />);
-    await waitFor(() => expect(screen.getByText("1 / 15")).toBeTruthy());
+    await deckReady();
 
     press("ArrowRight", 6);
     await waitFor(() => expect(screen.getByText("7 / 15")).toBeTruthy());
@@ -116,7 +130,7 @@ describe("SlidesView gallery", () => {
 
   it("keeps the KaTeX slide's math and the fragmented list markers", async () => {
     render(<SlidesView markdown={markdown} frontmatter={frontmatter} path={DECK_PATH} />);
-    await waitFor(() => expect(screen.getByText("1 / 15")).toBeTruthy());
+    await deckReady();
 
     press("ArrowRight", 4);
     await waitFor(() => expect(screen.getByText("5 / 15")).toBeTruthy());
@@ -131,7 +145,7 @@ describe("SlidesView gallery", () => {
 
   it("renders the Mermaid slide's diagram through the fence plugin", async () => {
     render(<SlidesView markdown={markdown} frontmatter={frontmatter} path={DECK_PATH} />);
-    await waitFor(() => expect(screen.getByText("1 / 15")).toBeTruthy());
+    await deckReady();
 
     press("ArrowRight", 12);
     await waitFor(() => expect(screen.getByText("13 / 15")).toBeTruthy());
