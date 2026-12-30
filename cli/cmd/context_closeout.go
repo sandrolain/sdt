@@ -533,7 +533,7 @@ func closeoutWorklogEntry(planRef string) (string, error) {
 // closeoutTouch refreshes `updated` on the entry so the corpus index sees the
 // close as a change, without rewriting any other field.
 func closeoutTouch(path string) {
-	//#nosec G304 -- corpus document
+	//#nosec G304 G703 -- corpus document
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return
