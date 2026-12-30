@@ -61,6 +61,8 @@ func TestLintLessonCases(t *testing.T) {
 		{"nothing said", []string{"first"}, "Some prose.", invented, "cites no case"},
 		{"invented beside an unused case", []string{"first", "second"}, first, invented, "unused case"},
 		{"one case, transfer invented", []string{"first"}, first, invented, ""},
+		{"one case, worked example invented", []string{"first"}, invented, first, ""},
+		{"both invented beside one case", []string{"first"}, invented, invented, "unused case"},
 		{"no case, both invented", nil, invented, invented, ""},
 		{"two citations", []string{"first", "second"}, first + "\n" + second, invented, "more than one"},
 		{"scaffold", []string{"first"}, "", "", ""},
@@ -72,6 +74,32 @@ func TestLintLessonCases(t *testing.T) {
 			got := caseLintMessages(t, tc.worked, tc.transfer)
 			if (tc.want == "") != (got == "") || !strings.Contains(got, tc.want) {
 				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// A case another lesson cites is used, so it does not forbid an invented example.
+func TestLintLessonCasesUsedByAnotherLesson(t *testing.T) {
+	const invented = "invented: the mechanism it keeps"
+	other := func(kind, body string) string { return "---\nkind: " + kind + "\n---\n\n" + body }
+	cases := []struct {
+		name, path, content string
+		flagged             bool
+	}{
+		{"worked example of another lesson", "context/learning/other.md", other("lesson", "## Worked example\n\ncase: cases/ch01#first\n"), false},
+		{"transfer of a nested lesson", "context/learning/deep/er.md", other("lesson", "## Transfer\n\ncase: cases/ch01#first\n"), false},
+		{"another lesson cites another case", "context/learning/other.md", other("lesson", "## Transfer\n\ncase: cases/ch01#second\n"), true},
+		{"cited outside the two sections", "context/learning/other.md", other("lesson", "## Prerequisites\n\ncase: cases/ch01#first\n"), true},
+		{"the saved copy of the lesson itself", "context/learning/architecture/x.md", other("lesson", "## Transfer\n\ncase: cases/ch01#first\n"), true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			runInIsolatedTempDir(t)
+			writeCasesPackage(t, "first")
+			writeLearningDoc(t, tc.path, tc.content)
+			if got := caseLintMessages(t, invented, invented); strings.Contains(got, "unused case") != tc.flagged {
+				t.Errorf("got %q, want flagged=%v", got, tc.flagged)
 			}
 		})
 	}

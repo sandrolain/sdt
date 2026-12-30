@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -14,7 +16,8 @@ import (
 // A concept with a teaching package takes its worked example and its transfer
 // from the package's cases (instructions/lesson.md): each section cites one case,
 // a different one, or says its example is invented because no unused case is
-// left. A concept with no package is not judged here, and neither is
+// left. A case any lesson cites is used: concepts share cases, and a learner who
+// met one elsewhere has seen it. A concept with no package is not judged here, and neither is
 // teachability: `learn check` never reads these findings.
 
 var (
@@ -32,6 +35,46 @@ func lessonCitedCases(section string) []string {
 		refs = append(refs, m[1])
 	}
 	return refs
+}
+
+// lessonUsedCases returns the cases cited by the teaching sections of the given
+// lesson content and of every other lesson on disk.
+func lessonUsedCases(path, content string) map[string]bool {
+	used := map[string]bool{}
+	collect := func(text string) {
+		_, sections := markdownSections(documentBody(text))
+		for _, name := range []string{lessonWorkedSection, lessonTransferSection} {
+			for _, ref := range lessonCitedCases(sections[name]) {
+				used[ref] = true
+			}
+		}
+	}
+	collect(content)
+	// An unreadable lesson is its own finding; here it cites nothing.
+	_ = filepath.WalkDir(sdtLearningDir, func(p string, d fs.DirEntry, err error) error { //nolint:errcheck // the callback never fails
+		if err != nil || d.IsDir() || filepath.Ext(p) != sdtMarkdownExt || filepath.Clean(p) == filepath.Clean(path) {
+			return nil
+		}
+		if data, readErr := os.ReadFile(p); readErr == nil { // #nosec G304,G122 -- a walked path under the learning directory
+			collect(string(data))
+		}
+		return nil
+	})
+	return used
+}
+
+// lessonHasUnusedCase reports whether a usable case is cited by no lesson.
+func lessonHasUnusedCase(path, content string, usable map[string]bool) bool {
+	if len(usable) == 0 {
+		return false
+	}
+	used := lessonUsedCases(path, content)
+	for ref := range usable {
+		if !used[ref] {
+			return true
+		}
+	}
+	return false
 }
 
 // lintLessonCases checks a lesson's two teaching sections against the cases of
@@ -84,7 +127,7 @@ func lintLessonCases(path, content, kind string) []ctxLintIssue {
 			}
 		case !lessonInventedRegexp.MatchString(section):
 			add("`## %s` cites no case (`case: cases/<unit>#<case-id>`) and is not marked `invented: <mechanism>`", name)
-		case len(usable) > 1 || len(usable) == 1 && !usable[worked]:
+		case lessonHasUnusedCase(path, content, usable):
 			add("`## %s` is invented while the package holds an unused case", name)
 		}
 		if name == lessonWorkedSection && len(refs) == 1 {
